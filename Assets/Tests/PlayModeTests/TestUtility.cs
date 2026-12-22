@@ -289,7 +289,7 @@ namespace Assets.Tests.PlayModeTests
                     if (expectedValue is Array || expectedValue is IList) {
                         // Convert expected value to JArray for comparison
                         JArray expectedArray = JArray.FromObject(expectedValue);
-                        JArray actualArray = (JArray)actualValue;
+                        JArray actualArray = JArray.FromObject(actualValue);
 
                         for (int i = 0; i < actualArray.Count; i++) {
                             Assert.AreEqual(expectedArray[i].ToString(), actualArray[i].ToString());
