@@ -32,8 +32,8 @@ namespace Assets.Tests.PlayModeTests
             internal Action<string> OnToken;
             public bool IsInitializedWithoutError { get; set; }
             public void GetToken(Action<string> result) { OnToken = result; }
-            public void OnNotificationClicked(Action<string, int> result) { }
-            public void OnNotificationReceived(Action<string> result) { }
+            public void OnNotificationClicked(Action<string, int> result) { /* the taps are tested with the real services */ }
+            public void OnNotificationReceived(Action<string> result) { /* not tested here */ }
             public Task<CountlyResponse> ReportPushActionAsync() { return Task.FromResult(default(CountlyResponse)); }
         }
 
@@ -60,13 +60,12 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// Adds a push part on top of a fake native service to the SDK, enabled for the production mode.
         /// </summary>
-        private PushCountlyService StartPush(Countly cly, FakeNotificationsService native)
+        private void StartPush(Countly cly, FakeNotificationsService native)
         {
             cly.Configuration.SetNotificationMode(TestMode.ProductionToken);
             PushCountlyService push = new PushCountlyService(cly.Configuration, TestUtility.CreateLogHelper(), cly.RequestHelper, native, cly.Notifications, cly.Consents);
             cly.Device.Listeners.Add(push);
             push.OnInitializationCompleted();
-            return push;
         }
 
         /// <summary>
@@ -198,7 +197,7 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = InitSDK();
             IOsNotificationsService ios = new IOsNotificationsService(cly.transform, cly.Configuration, TestUtility.CreateLogHelper(), null, cly.Events);
             int tapped = -1;
-            ios.OnNotificationClicked((data, i) => tapped = i);
+            ios.OnNotificationClicked((_, i) => tapped = i);
 
             cly.GetComponentInChildren<IOSBridge>().SendMessage("OnPushNotificationsClicked", message);
             _ = ios.ReportPushActionAsync();
