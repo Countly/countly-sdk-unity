@@ -434,7 +434,7 @@ namespace Assets.Tests.PlayModeTests
         // Throws the same exception on every frame, like a game object with a missing reference
         private class ThrowsOnEveryFrame : MonoBehaviour
         {
-            internal static int Thrown;
+            internal int Thrown { get; private set; }
 
             private void Update()
             {
@@ -449,19 +449,18 @@ namespace Assets.Tests.PlayModeTests
         [UnityTest]
         public IEnumerator AutomaticCrash_ExceptionOnEveryFrameIsReportedOnce()
         {
-            Countly cly = InitWithoutSession();
+            InitWithoutSession();
             LogAssert.ignoreFailingMessages = true;
-            ThrowsOnEveryFrame.Thrown = 0;
-            GameObject enemy = new GameObject("enemy");
-            enemy.AddComponent<ThrowsOnEveryFrame>();
+            ThrowsOnEveryFrame enemy = new GameObject("enemy").AddComponent<ThrowsOnEveryFrame>();
 
             for (int frame = 0; frame < 30; frame++) {
                 yield return null;
             }
-            UnityEngine.Object.DestroyImmediate(enemy);
+            int thrown = enemy.Thrown;
+            UnityEngine.Object.DestroyImmediate(enemy.gameObject);
             LogAssert.ignoreFailingMessages = false;
 
-            Assert.Greater(ThrowsOnEveryFrame.Thrown, 10);
+            Assert.Greater(thrown, 10);
             Assert.AreEqual(1, QueuedCrashes().Count);
             StringAssert.Contains("thrown on every frame", QueuedCrashes()[0]);
         }
