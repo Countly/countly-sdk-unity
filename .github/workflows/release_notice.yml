@@ -91,5 +91,5 @@ jobs:
           title: New ${{ github.repository }} version ${{ env.TAG }} published by ${{ github.actor }}
           description: |
             Release URL: ${{ env.RELEASE_URL }}
-            Click [here](https://github.com/Countly/countly-server/blob/master/CHANGELOG.md) to view the change log.
+            Click [here](${{ github.server_url }}/${{ github.repository }}/blob/${{ env.TAG }}/CHANGELOG.md) to view the change log.
             `${{ steps.notes.outputs.body }}`
