@@ -1,4 +1,5 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using System.Collections.Specialized;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -490,6 +491,28 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
 
             Assert.AreEqual(false, Countly.Instance.UserDetails.ContainsCustomDataKey("Age"));
             Assert.AreEqual(false, Countly.Instance.UserDetails.ContainsCustomDataKey("Distance"));
+
+            string request = Countly.Instance.RequestHelper._requestRepo.Models.Single().RequestData;
+            Assert.AreEqual("{\"custom\":{\"Distance\":{\"$mul\":2.0},\"Age\":{\"$push\":[\"29\"]}}}", CountlyUtils.ParseQueryString(request)["user_details"]);
+        }
+
+        // Changing Device ID without merge while there are custom properties 'SaveAsync' did not send yet
+        // They belong to the user who leaves, so they should be saved with the old device id
+        [Test]
+        public void UserDetailService_ChangeDeviceIdWithoutMerge()
+        {
+            CountlyConfiguration config = TestUtility.CreateBaseConfig().SetDeviceId("alice");
+            config.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(config);
+            Countly.Instance.RequestHelper._requestRepo.Clear();
+
+            Countly.Instance.UserDetails.Set("Clan", "Red");
+            _ = Countly.Instance.Device.ChangeDeviceIdWithoutMerge("bob");
+
+            Assert.AreEqual(false, Countly.Instance.UserDetails.ContainsCustomDataKey("Clan"));
+            string request = Countly.Instance.RequestHelper._requestRepo.Models.Single().RequestData;
+            Assert.AreEqual("alice", CountlyUtils.ParseQueryString(request)["device_id"]);
+            Assert.AreEqual("{\"custom\":{\"Clan\":\"Red\"}}", CountlyUtils.ParseQueryString(request)["user_details"]);
         }
 
         [SetUp]

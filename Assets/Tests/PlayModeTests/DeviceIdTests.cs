@@ -473,6 +473,32 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(0, cly.RequestHelper._requestRepo.Count);
         }
 
+        // Device id changes from a background thread, for example in the callback of a login
+        // Unity stores values and reads device metrics on the main thread only, so all changes should run there, in order
+        [UnityTest]
+        public IEnumerator ChangeDeviceId_FromABackgroundThread()
+        {
+            Countly cly = ConfigureAndInitSDK(isAutomaticSessionTrackingDisabled: true);
+            string generatedId = cly.Device.DeviceId;
+            cly.RequestHelper._requestRepo.Clear();
+
+            Task changes = Task.Run(async () => {
+                await cly.Device.ChangeDeviceIdWithMerge("first_user");
+                cly.Device.SetId("second_user");
+                cly.Device.SetId("third_user");
+            });
+            for (int frame = 0; frame < 100 && !(changes.IsCompleted && cly.Device.DeviceId == "third_user"); frame++) {
+                yield return null;
+            }
+
+            Assert.IsNull(changes.Exception);
+            ValidateDeviceIDAndType(cly, "third_user", DeviceIdType.DeveloperProvided);
+            Assert.AreEqual("third_user", PlayerPrefs.GetString("DeviceID"));
+            NameValueCollection merge = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Models.Single().RequestData);
+            Assert.AreEqual(generatedId, merge["old_device_id"]);
+            Assert.AreEqual("first_user", merge["device_id"]);
+        }
+
         // Request queue at init
         // Earlier versions queued requests without a device id, which the server refuses, so no later request was sent
         // They should be removed at the next init, from memory and from the database, and all others should stay in order
