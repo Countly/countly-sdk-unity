@@ -211,11 +211,12 @@ namespace Plugins.CountlySDK.Services
         /// <summary>
         /// Ends a session
         /// </summary>
-        internal async Task EndSessionAsync()
+        /// <param name="checkConsent">false when the 'Sessions' consent was just removed and the running session still has to end</param>
+        internal async Task EndSessionAsync(bool checkConsent = true)
         {
-            Log.Debug("[SessionCountlyService] EndSessionAsync");
+            Log.Debug($"[SessionCountlyService] EndSessionAsync, checkConsent: [{checkConsent}]");
 
-            if (!_consentService.CheckConsentInternal(Consents.Sessions)) {
+            if (checkConsent && !_consentService.CheckConsentInternal(Consents.Sessions)) {
                 return;
             }
 
@@ -276,11 +277,18 @@ namespace Plugins.CountlySDK.Services
         #region override Methods
         internal override async void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
-            if (updatedConsents.Contains(Consents.Sessions) && newConsentValue) {
+            if (!updatedConsents.Contains(Consents.Sessions)) {
+                return;
+            }
+
+            if (newConsentValue) {
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
                     IsSessionInitiated = false;
                     await BeginSessionAsync();
                 }
+            } else if (action != ConsentChangedAction.DeviceIDChangedNotMerged) {
+                // A device ID change without merge ends the running session itself, before the ID changes
+                await EndSessionAsync(checkConsent: false);
             }
         }
         #endregion

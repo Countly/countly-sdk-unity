@@ -243,13 +243,91 @@ namespace Assets.Tests.PlayModeTests
             Countly.Instance.Session._requestCountlyHelper._requestRepo.Clear();
 
             Countly.Instance.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
-            //RQ will have consent change request and session begin request
-            Assert.AreEqual(1, Countly.Instance.Session._requestCountlyHelper._requestRepo.Count);
+            // RQ will have Session end request and Consent change request
+            Assert.AreEqual(2, Countly.Instance.Session._requestCountlyHelper._requestRepo.Count);
 
             Countly.Instance.Session._requestCountlyHelper._requestRepo.Clear();
             // RQ will have Consent change request and Session begin request
             Countly.Instance.Consents.GiveConsent(new Consents[] { Consents.Sessions });
             Assert.AreEqual(2, Countly.Instance.Session._requestCountlyHelper._requestRepo.Count);
+        }
+
+        /// <summary>
+        /// Removing the 'Sessions' consent while a session is running ends that session.
+        /// Exactly one 'end_session' request with the session duration is queued, before the consent request
+        /// that carries the removed consent, and the session is no longer extended afterwards.
+        /// </summary>
+        [Test]
+        public void SessionEnd_SessionsConsentRemoved()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfigConsent(new Consents[] { Consents.Sessions }));
+            Countly cly = Countly.Instance;
+            Assert.IsTrue(cly.Session.IsSessionInitiated);
+            cly.RequestHelper._requestRepo.Clear();
+            cly.Session._lastSessionRequestTime = DateTime.Now.AddSeconds(-2);
+
+            cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
+
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
+            TestUtility.ValidateRQEQSize(cly, 2, 0);
+
+            NameValueCollection endSession = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            AssertSessionRequest(endSession, "end_session");
+            Assert.AreEqual("2", endSession.Get("session_duration"));
+            Assert.IsNull(endSession.Get("consent"));
+
+            NameValueCollection consent = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            Assert.IsNull(consent.Get("end_session"));
+            Assert.IsFalse(JObject.Parse(consent.Get("consent")).Value<bool>("sessions"));
+
+            _ = cly.Session.ExtendSessionAsync();
+            TestUtility.ValidateRQEQSize(cly, 0, 0);
+        }
+
+        /// <summary>
+        /// Removing the 'Sessions' consent while no session is running sends only the consent request.
+        /// </summary>
+        [Test]
+        public void SessionEnd_SessionsConsentRemoved_NoSession()
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfigConsent(new Consents[] { Consents.Sessions });
+            configuration.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(configuration);
+            Countly cly = Countly.Instance;
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
+            cly.RequestHelper._requestRepo.Clear();
+
+            cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
+
+            TestUtility.ValidateRQEQSize(cly, 1, 0);
+            NameValueCollection consent = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            Assert.IsNull(consent.Get("end_session"));
+            Assert.IsFalse(JObject.Parse(consent.Get("consent")).Value<bool>("sessions"));
+        }
+
+        /// <summary>
+        /// Giving the 'Sessions' consent again after it was removed begins a new session,
+        /// after the consent request.
+        /// </summary>
+        [Test]
+        public void SessionBegin_SessionsConsentGivenAgain()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfigConsent(new Consents[] { Consents.Sessions }));
+            Countly cly = Countly.Instance;
+            cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
+            cly.RequestHelper._requestRepo.Clear();
+
+            cly.Consents.GiveConsent(new Consents[] { Consents.Sessions });
+
+            Assert.IsTrue(cly.Session.IsSessionInitiated);
+            TestUtility.ValidateRQEQSize(cly, 2, 0);
+
+            NameValueCollection consent = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            Assert.IsTrue(JObject.Parse(consent.Get("consent")).Value<bool>("sessions"));
+
+            NameValueCollection beginSession = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            AssertSessionRequest(beginSession, "begin_session", null, true);
         }
 
         /// <summary>

@@ -349,11 +349,18 @@ namespace Plugins.CountlySDK.Services
                 Log.Debug($"[ConsentCountlyService] SetConsentInternal, consent: [{consent}], value: [{value}]");
             }
 
+            // What a removal still sends, such as the end of a running session, is queued before the consent request
+            if (!value) {
+                NotifyListeners(updatedConsents, value, action);
+            }
+
             if (sendRequest && updatedConsents.Count > 0) {
                 await SendConsentChanges();
             }
 
-            NotifyListeners(updatedConsents, value, action);
+            if (value) {
+                NotifyListeners(updatedConsents, value, action);
+            }
         }
 
         /// <summary>
