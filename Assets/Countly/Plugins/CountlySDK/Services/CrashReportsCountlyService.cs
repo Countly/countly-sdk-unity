@@ -76,29 +76,10 @@ namespace Plugins.CountlySDK.Services
         public async Task SendCrashReportAsync(string message, string stackTrace, LogType type,
         IDictionary<string, object> segments = null, bool nonfatal = true)
         {
-            lock (LockObj) {
-                Log.Info($"[CrashReportsCountlyService] SendCrashReportAsync, message: [{message}], stackTrace: [{stackTrace}]");
-                Log.Warning("[CrashReportsCountlyService] SendCrashReportAsync, this overload is deprecated, use 'SendCrashReportAsync(message, stackTrace, segments, nonfatal)' instead");
-                Log.RecordLogCode("w120");
-                Log.RecordUsage(HealthCheckCountlyService.AreaCrashes, "SendCrashReportAsync:d");
-
-                if (!_consentService.CheckConsentInternal(Consents.Crashes)) {
-                    return;
-                }
-
-                if (string.IsNullOrEmpty(message) || string.IsNullOrWhiteSpace(message)) {
-                    Log.Warning("[CrashReportsCountlyService] SendCrashReportAsync, The parameter 'message' can't be null or empty");
-                    Log.RecordLogCode("w700", HealthCheckCountlyService.AreaCrashes);
-                    return;
-                }
-
-                IDictionary<string, object> segmentation = RemoveSegmentInvalidDataTypes(segments);
-                segmentation = FixSegmentKeysAndValues(segmentation);
-
-                CountlyExceptionDetailModel model = ExceptionDetailModel(message, ManipulateStackTrace(stackTrace), nonfatal, segmentation);
-                _ = SendCrashReportInternal(model);
-            }
-
+            Log.Warning("[CrashReportsCountlyService] SendCrashReportAsync, this overload is deprecated, use 'SendCrashReportAsync(message, stackTrace, segments, nonfatal)' instead");
+            Log.RecordLogCode("w120");
+            Log.RecordUsage(HealthCheckCountlyService.AreaCrashes, "SendCrashReportAsync:d");
+            RecordCrashOnMainThread(message, stackTrace, segments, nonfatal);
             await Task.CompletedTask;
         }
 
@@ -113,8 +94,17 @@ namespace Plugins.CountlySDK.Services
         public async Task SendCrashReportAsync(string message, string stackTrace, IDictionary<string, object> segments = null, bool nonfatal = true)
         {
             Log.RecordUsage(HealthCheckCountlyService.AreaCrashes, "record");
-            RecordCrash(message, stackTrace, segments, nonfatal);
+            RecordCrashOnMainThread(message, stackTrace, segments, nonfatal);
             await Task.CompletedTask;
+        }
+
+        /// <summary>
+        /// Records a crash the app reports. Unity gives the details of the device on the main thread only, so a call from another
+        /// thread is recorded there in the next frame.
+        /// </summary>
+        private void RecordCrashOnMainThread(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal)
+        {
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => RecordCrash(message, stackTrace, segments, nonfatal));
         }
 
         /// <summary>
@@ -127,6 +117,10 @@ namespace Plugins.CountlySDK.Services
         /// <param name="stackTrace">the stack trace</param>
         internal void SendAutomaticCrashReport(string message, string stackTrace)
         {
+            if (!_configuration.IsAutomaticCrashReportingEnabled()) {
+                return;
+            }
+
             long crash = ((long)(message ?? "").GetHashCode() << 32) | (uint)(stackTrace ?? "").GetHashCode();
             if (_reportTimes.TryGetValue(crash, out TimeSpan reported) && _clock.Elapsed - reported < RepeatInterval) {
                 return;
@@ -158,35 +152,33 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Queues a crash report, while automatic crash reporting is enabled and crashes have consent.
+        /// Queues a crash report, while crashes have consent.
         /// </summary>
         /// <returns>whether the report was queued</returns>
         private bool RecordCrash(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal)
         {
-            if (_configuration.IsAutomaticCrashReportingEnabled()) {
-                lock (LockObj) {
-                    Log.Info($"[CrashReportsCountlyService] SendCrashReportAsync, message: [{message}], stackTrace: [{stackTrace}]");
+            lock (LockObj) {
+                Log.Info($"[CrashReportsCountlyService] SendCrashReportAsync, message: [{message}], stackTrace: [{stackTrace}]");
 
-                    if (!_consentService.CheckConsentInternal(Consents.Crashes)) {
-                        return false;
-                    }
-
-                    if (string.IsNullOrEmpty(message) || string.IsNullOrWhiteSpace(message)) {
-                        Log.Warning("[CrashReportsCountlyService] SendCrashReportAsync, The parameter 'message' can't be null or empty");
-                        Log.RecordLogCode("w700", HealthCheckCountlyService.AreaCrashes);
-                        return false;
-                    }
-
-                    IDictionary<string, object> segmentation = RemoveSegmentInvalidDataTypes(segments);
-                    segmentation = FixSegmentKeysAndValues(segmentation);
-
-                    CountlyExceptionDetailModel model = ExceptionDetailModel(message, ManipulateStackTrace(stackTrace), nonfatal, segmentation);
-                    _ = SendCrashReportInternal(model);
-                    return true;
+                if (!_consentService.CheckConsentInternal(Consents.Crashes)) {
+                    return false;
                 }
-            }
 
-            return false;
+                if (string.IsNullOrEmpty(message) || string.IsNullOrWhiteSpace(message)) {
+                    Log.Warning("[CrashReportsCountlyService] SendCrashReportAsync, The parameter 'message' can't be null or empty");
+                    Log.RecordLogCode("w700", HealthCheckCountlyService.AreaCrashes);
+                    return false;
+                }
+
+                IDictionary<string, object> segmentation = RemoveSegmentInvalidDataTypes(segments);
+                segmentation = FixSegmentKeysAndValues(segmentation);
+
+                // The server refuses a report without an error, for example of a build without stack traces
+                string error = string.IsNullOrEmpty(stackTrace) ? message : stackTrace;
+                CountlyExceptionDetailModel model = ExceptionDetailModel(message, ManipulateStackTrace(error), nonfatal, segmentation);
+                _ = SendCrashReportInternal(model);
+                return true;
+            }
         }
 
         internal async Task SendCrashReportInternal(CountlyExceptionDetailModel model)
@@ -244,13 +236,13 @@ namespace Plugins.CountlySDK.Services
             return new CountlyExceptionDetailModel {
                 OS = _configuration.metricHelper.OS,
                 OSVersion = SystemInfo.operatingSystem,
-                Device = SystemInfo.deviceName,
+                Device = _configuration.metricHelper.Device,
                 Resolution = Screen.currentResolution.ToString(),
                 AppVersion = Application.version,
                 Cpu = SystemInfo.processorType,
                 Opengl = SystemInfo.graphicsDeviceVersion,
                 RamTotal = SystemInfo.systemMemorySize.ToString(),
-                Battery = SystemInfo.batteryLevel.ToString(),
+                Battery = BatteryPercentage(SystemInfo.batteryLevel),
                 Orientation = Screen.orientation.ToString(),
                 Online = (Application.internetReachability > 0).ToString(),
 
@@ -274,6 +266,17 @@ namespace Plugins.CountlySDK.Services
 #endif
             };
         }
+
+        /// <summary>
+        /// The battery level as the server expects it.
+        /// </summary>
+        /// <param name="level">level of Unity, from 0 to 1, or -1 when it is not known</param>
+        /// <returns>percentage from 0 to 100, or null when it is not known</returns>
+        internal static string BatteryPercentage(float level)
+        {
+            return level < 0 ? null : Math.Round(level * 100).ToString();
+        }
+
         #region override Methods
         internal override void DeviceIdChanged(string deviceId, bool merged)
         {
