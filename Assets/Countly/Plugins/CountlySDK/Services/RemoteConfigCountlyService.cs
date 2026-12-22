@@ -39,7 +39,7 @@ namespace Plugins.CountlySDK.Services
             if (_consentService.CheckConsentInternal(Consents.RemoteConfig)) {
                 Configs = FetchConfigFromDB();
             } else {
-                _configDao.RemoveAll();
+                _configDao?.RemoveAll();
             }
         }
 

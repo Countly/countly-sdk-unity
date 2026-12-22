@@ -118,6 +118,11 @@ namespace Plugins.CountlySDK.Services
                     return;
                 }
 
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, Countly.Instance.Init() has to be called first. The change of the device id is ignored.");
+                    return;
+                }
+
                 //Ignore call if new and old device id are same
                 if (DeviceId == deviceId) {
                     return;
@@ -173,6 +178,11 @@ namespace Plugins.CountlySDK.Services
 
                 if (_countlyUtils.IsNullEmptyOrWhitespace(deviceId)) {
                     Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithMerge, Provided id is null or empty. Will be ignored.");
+                    return;
+                }
+
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithMerge, Countly.Instance.Init() has to be called first. The change of the device id is ignored.");
                     return;
                 }
 

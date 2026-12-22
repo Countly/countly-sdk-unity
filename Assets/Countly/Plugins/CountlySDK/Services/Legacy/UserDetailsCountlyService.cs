@@ -219,15 +219,7 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 userDetailsModel.Custom = FixSegmentKeysAndValues(userDetailsModel.Custom);
-                Dictionary<string, object> requestParams =
-                    new Dictionary<string, object>
-                    {
-                    { "user_details", JsonConvert.SerializeObject(userDetailsModel, Formatting.Indented,
-                        new JsonSerializerSettings{ NullValueHandling = NullValueHandling.Ignore }) },
-                    };
-
-                _requestCountlyHelper.AddToRequestQueue(requestParams);
-                _ = _requestCountlyHelper.ProcessQueue();
+                AddToRequestQueue(userDetailsModel, Formatting.Indented);
             }
 
             await Task.CompletedTask;
@@ -251,18 +243,25 @@ namespace Plugins.CountlySDK.Services
 
             IDictionary<string, object> customDetail = FixSegmentKeysAndValues(segments);
 
-            Dictionary<string, object> requestParams =
-                new Dictionary<string, object>
-                {
-                    { "user_details",
-                        JsonConvert.SerializeObject(
-                            new Dictionary<string, object>
-                            {
-                                { "custom", customDetail }
-                            })
-                    }
-                };
-            _requestCountlyHelper.AddToRequestQueue(requestParams);
+            AddToRequestQueue(new Dictionary<string, object> { { "custom", customDetail } }, Formatting.None);
+        }
+
+        /// <summary>
+        /// Adds user details to the request queue. They are ignored when a value has no JSON form, such as a Vector3.
+        /// </summary>
+        /// <param name="userDetails">the user details</param>
+        /// <param name="formatting">formatting of the JSON</param>
+        private void AddToRequestQueue(object userDetails, Formatting formatting)
+        {
+            string json;
+            try {
+                json = JsonConvert.SerializeObject(userDetails, formatting, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
+            } catch (JsonException ex) {
+                Log.Warning($"[UserDetailsCountlyService] AddToRequestQueue, The user details have no JSON form, ignoring the request: [{ex.Message}]");
+                return;
+            }
+
+            _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "user_details", json } });
             _ = _requestCountlyHelper.ProcessQueue();
         }
 

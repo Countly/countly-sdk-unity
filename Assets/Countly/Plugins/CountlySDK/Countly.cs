@@ -139,13 +139,32 @@ namespace Plugins.CountlySDK
         /// </summary>
         private void Awake()
         {
+            if (_instance != null && _instance != this && _instance.IsSDKInitialized) {
+                // The scene with the prefab was loaded again. The SDK that already works goes on, as it has the database open.
+                Destroy(this);
+                return;
+            }
+
             DontDestroyOnLoad(gameObject);
             Instance = this;
             countlyMainThreadHandler = CountlyMainThreadHandler.Instance;
+            CreateServicesBeforeInit();
             //Auth and Config will not be null in case initializing through countly prefab
             if (Auth != null && Config != null) {
                 Init(new CountlyConfiguration(Auth, Config));
             }
+        }
+
+        /// <summary>
+        /// Creates the services that exist until init, so that an early call does not throw. They have no storage. Nothing has
+        /// consent in them, which makes them ignore every call.
+        /// </summary>
+        private void CreateServicesBeforeInit()
+        {
+            Configuration = new CountlyConfiguration().SetRequiresConsent(true);
+            _logHelper = new CountlyLogHelper(Configuration);
+            Init(new RequestBuilder(), null, null, null);
+            Configuration.IsBeforeInit = true;
         }
 
         public void Init(CountlyConfiguration configuration)
@@ -342,7 +361,7 @@ namespace Plugins.CountlySDK
             UserProfile = new UserProfile(this, Configuration, _logHelper, RequestHelper, countlyUtils, Consents, Events);
             Views = new ViewCountlyService(this, countlyUtils, Configuration, _logHelper, Events, Consents);
             Device = new DeviceIdCountlyService(Configuration, _logHelper, Session, RequestHelper, Events, countlyUtils, Consents);
-            HealthCheck.SetConsentProvider(consent => Consents.CheckConsentInternal(consent));
+            HealthCheck?.SetConsentProvider(consent => Consents.CheckConsentInternal(consent));
 
             CreateListOfIBaseService();
             RegisterListenersToServices();
@@ -621,7 +640,7 @@ namespace Plugins.CountlySDK
 
         private void LogCallback(string condition, string stackTrace, LogType type)
         {
-            if (type == LogType.Exception) {
+            if (type == LogType.Exception && IsSDKInitialized) {
                 CrashReports?.SendAutomaticCrashReport(condition, stackTrace);
             }
         }

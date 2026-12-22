@@ -67,6 +67,11 @@ namespace Plugins.CountlySDK.Services
         /// <returns>Returns "true" if the consent for the checked feature has been provided</returns>
         internal bool CheckConsentInternal(Consents consent)
         {
+            if (_configuration.IsBeforeInit) {
+                Log.Warning($"[ConsentCountlyService] CheckConsentInternal, Countly.Instance.Init() has to be called first. A call that needs the consent [{consent}] is ignored.");
+                return false;
+            }
+
             bool result = !RequiresConsent || CheckConsentRawValue(consent);
             Log.Verbose($"[ConsentCountlyService] CheckConsentInternal, consent: [{consent}], result: [{result}]");
             return result;
@@ -328,6 +333,11 @@ namespace Plugins.CountlySDK.Services
         /// <param name="value">value to be set</param>
         internal async void SetConsentInternal(Consents[] consents, bool value, bool sendRequest = false, ConsentChangedAction action = ConsentChangedAction.ConsentUpdated)
         {
+            if (_configuration.IsBeforeInit) {
+                Log.Warning("[ConsentCountlyService] SetConsentInternal, Countly.Instance.Init() has to be called first. The change of the consent is ignored.");
+                return;
+            }
+
             if (consents == null) {
                 Log.Debug("[ConsentCountlyService] SetConsentInternal, consents: [null]");
                 return;

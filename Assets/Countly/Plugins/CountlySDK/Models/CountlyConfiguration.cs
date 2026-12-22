@@ -149,6 +149,11 @@ namespace Plugins.CountlySDK.Models
         internal Action<string, LogLevel> LogListener = null;
         internal bool HealthCheckEnabled = true;
 
+        /// <summary>
+        /// Set in the configuration of the services that exist until init. They ignore every call with a warning.
+        /// </summary>
+        internal bool IsBeforeInit = false;
+
         internal Consents[] GivenConsent { get; private set; }
         internal string[] EnabledConsentGroups { get; private set; }
         internal List<INotificationListener> NotificationEventListeners;

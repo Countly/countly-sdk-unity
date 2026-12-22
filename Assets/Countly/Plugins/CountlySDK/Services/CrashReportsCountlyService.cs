@@ -222,6 +222,11 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            if (value == null) {
+                Log.Warning("[CrashReportsCountlyService] AddBreadcrumbs, Provided value is null. Will be ignored.");
+                return;
+            }
+
             string validBreadcrumb = value.Length > _configuration.GetMaxValueSize() ? value.Substring(0, _configuration.GetMaxValueSize()) : value;
 
             if (_crashBreadcrumbs.Count >= _configuration.GetMaxBreadcrumbCount()) {

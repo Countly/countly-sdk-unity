@@ -1,12 +1,14 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Plugins.CountlySDK;
+using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -101,13 +103,116 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The database file can be damaged, for example when the device lost its power. The SDK works in memory then, and
+        /// remembers the damage for the next start.
+        /// </summary>
+        [TestCase("random")]
+        [TestCase("zeros")]
+        [TestCase("short")]
+        [TestCase("overwritten")]
+        public void DamagedDatabase_IsNotNeeded(string damage)
+        {
+            byte[] content = DatabaseWithAnEvent();
+            File.WriteAllBytes(UseFolder(damage), Damaged(content, damage));
+
+            Countly cly = Countly.Instance;
+            cly.Init(Config());
+            _ = cly.Events.RecordEventAsync("recorded");
+            cly.UserProfile.SetProperty("level", 5);
+            cly.UserProfile.Save();
+
+            TestUtility.ValidateRQEQSize(cly, 2, 0);
+            Assert.AreEqual(2, cly.StorageHelper.RequestDao.LoadAll().Count);
+            Assert.IsTrue(PlayerPrefs.HasKey("Countly.DatabaseDamaged"));
+        }
+
+        /// <summary>
+        /// The start after one with a damaged database replaces the file.
+        /// </summary>
+        [Test]
+        public void DamagedDatabase_IsReplacedAtTheNextStart()
+        {
+            string file = UseFolder("replaced");
+            File.WriteAllBytes(file, new byte[5000]);
+            PlayerPrefs.SetInt("Countly.DatabaseDamaged", 1);
+
+            Countly.Instance.Init(Config());
+            _ = Countly.Instance.Events.RecordEventAsync("recorded");
+
+            Assert.IsFalse(PlayerPrefs.HasKey("Countly.DatabaseDamaged"));
+            Assert.Greater(new FileInfo(file).Length, 5000);
+            Assert.AreEqual(1, Countly.Instance.StorageHelper.EventDao.LoadAll().Count);
+        }
+
+        /// <summary>
+        /// A second copy of a desktop app cannot open the database of the first one. It works in memory, and the file stays.
+        /// </summary>
+        [Test]
+        public void DatabaseOfAnotherCopy_StaysAsItIs()
+        {
+            string file = UseFolder("used");
+            byte[] content = { 1, 2, 3 };
+            File.WriteAllBytes(file, content);
+
+            using (new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None)) {
+                Countly.Instance.Init(Config());
+                _ = Countly.Instance.Events.RecordEventAsync("recorded");
+                TestUtility.ValidateRQEQSize(Countly.Instance, 0, 1);
+            }
+
+            Assert.IsFalse(PlayerPrefs.HasKey("Countly.DatabaseDamaged"));
+            Assert.AreEqual(content, File.ReadAllBytes(file));
+        }
+
+        /// <summary>
+        /// Lets the SDK use its database in a new folder, as a file it could not open is blocked until the end of the app.
+        /// </summary>
+        /// <returns>path of the database file in that folder</returns>
+        private string UseFolder(string name)
+        {
+            string folder = Path.Combine(Application.persistentDataPath, "countly_" + name + "_" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(folder);
+            StorageAndMigrationHelper.DatabaseFolder = folder;
+            return Path.Combine(folder, "db3.box");
+        }
+
+        /// <summary>
+        /// The content of a database with one recorded event. The SDK that made it is closed.
+        /// </summary>
+        private byte[] DatabaseWithAnEvent()
+        {
+            string file = UseFolder("healthy");
+            Countly.Instance.Init(Config());
+            _ = Countly.Instance.Events.RecordEventAsync("stored");
+            Countly.Instance.CloseDBConnection();
+            UnityEngine.Object.DestroyImmediate(Countly.Instance);
+            return File.ReadAllBytes(file);
+        }
+
+        private byte[] Damaged(byte[] content, string damage)
+        {
+            byte[] random = new byte[200000];
+            new System.Random(1).NextBytes(random);
+            switch (damage) {
+                case "random":
+                    return random;
+                case "zeros":
+                    return new byte[content.Length];
+                case "short":
+                    return content.Take(1000).ToArray();
+                default:
+                    Array.Copy(random, 0, content, 4096, random.Length);
+                    return content;
+            }
+        }
+
+        /// <summary>
         /// A config without automatic sessions and health check, so that the request queue stays empty.
         /// </summary>
         private CountlyConfiguration Config()
         {
             CountlyConfiguration config = new CountlyConfiguration("772c091355076ead703f987fee94490", "https://robust.example").SetDeviceId("robust_device").DisableHealthCheck();
             config.DisableAutomaticSessionTracking();
-            config.DisableLocation();
             return config;
         }
 
@@ -154,6 +259,7 @@ namespace Assets.Tests.PlayModeTests
         public void End()
         {
             TestUtility.TestCleanup();
+            StorageAndMigrationHelper.DatabaseFolder = null;
         }
     }
 }

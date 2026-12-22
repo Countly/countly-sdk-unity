@@ -157,7 +157,11 @@ namespace Plugins.CountlySDK.Services
                     v = TrimValue(k, (string)v);
                 }
 
-                segmentation.Add(k, v);
+                if (segmentation.ContainsKey(k)) {
+                    Log.Warning($"[{GetType().Name}][FixSegmentKeysAndValues]: More than one key is [{k}] after the cut to the key length limit, the last value stays.");
+                }
+
+                segmentation[k] = v;
             }
 
             return segmentation;

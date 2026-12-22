@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Data;
+using System.IO;
 using System.Linq;
 using iBoxDB.LocalServer;
 using Newtonsoft.Json;
@@ -26,6 +27,10 @@ namespace Plugins.CountlySDK.Helpers
 
     internal class StorageAndMigrationHelper
     {
+        /// <summary>
+        /// Folder of the database file, set by tests. By default it is the data folder of the app.
+        /// </summary>
+        internal static string DatabaseFolder;
         private DB _db;
         internal int CurrentVersion = 0;
         private const long _dbNumber = 3;
@@ -59,13 +64,10 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Create database and tables
+        /// Create the tables of a database
         /// </summary>
-        private DB BuildDatabase(long dbNumber)
+        private DB BuildDatabase(DB db)
         {
-            DB.Root(Application.persistentDataPath);
-            DB db = new DB(dbNumber);
-
             db.GetConfig().EnsureTable<SegmentEntity>(EntityType.Configs.ToString(), "Id");
             db.GetConfig().EnsureTable<RequestEntity>(EntityType.Requests.ToString(), "Id");
             db.GetConfig().EnsureTable<EventEntity>(EntityType.NonViewEvents.ToString(), "Id");
@@ -86,9 +88,7 @@ namespace Plugins.CountlySDK.Helpers
         internal void OpenDB()
         {
             _logHelper.Debug("[CountlyStorageHelper] OpenDB");
-            _db = BuildDatabase(_dbNumber);
-            DB.AutoBox auto = _db.Open();
-            _logHelper.Debug($"[CountlyStorageHelper] OpenDB, path: [{Application.persistentDataPath + "/db3.box"}]");
+            DB.AutoBox auto = OpenFile() ?? OpenInMemory();
             EventSegmentDao = new SegmentDao(auto, EntityType.NonViewEventSegments.ToString(), _logHelper);
 
             ConfigDao = new Dao<ConfigEntity>(auto, EntityType.Configs.ToString(), _logHelper);
@@ -107,6 +107,53 @@ namespace Plugins.CountlySDK.Helpers
             EventRepo = new NonViewEventRepository(EventDao, EventSegmentDao, _logHelper);
             EventRepo.Initialize();
             RequestRepo.Initialize();
+        }
+
+        /// <summary>
+        /// Opens the database file. A damaged one is deleted at the next start, as the library does not release it before.
+        /// </summary>
+        /// <returns>the database, or null when its file is damaged or cannot be used now</returns>
+        private DB.AutoBox OpenFile()
+        {
+            string folder = DatabaseFolder ?? Application.persistentDataPath;
+            string file = Path.Combine(folder, "db" + _dbNumber + ".box");
+            _logHelper.Debug($"[CountlyStorageHelper] OpenFile, path: [{file}]");
+
+            try {
+                if (PlayerPrefs.HasKey(Constants.DatabaseDamaged)) {
+                    File.Delete(file);
+                    File.Delete(file + ".swp");
+                    PlayerPrefs.DeleteKey(Constants.DatabaseDamaged);
+                }
+
+                if (File.Exists(file)) {
+                    // Fails when a second copy of the app has the file open. That file is not damaged.
+                    new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
+                }
+            } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
+                _logHelper.Warning($"[CountlyStorageHelper] OpenFile, The database file cannot be used now: [{ex.Message}]");
+                return null;
+            }
+
+            try {
+                DB.Root(folder);
+                _db = BuildDatabase(new DB(_dbNumber));
+                return _db.Open();
+            } catch (Exception ex) {
+                _logHelper.Error($"[CountlyStorageHelper] OpenFile, The database is damaged, the next start replaces it: [{ex.Message}]");
+                PlayerPrefs.SetInt(Constants.DatabaseDamaged, 1);
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Opens a database that is lost when the app ends.
+        /// </summary>
+        private DB.AutoBox OpenInMemory()
+        {
+            _logHelper.Warning("[CountlyStorageHelper] OpenInMemory, The SDK keeps its data in memory until the app ends.");
+            _db = BuildDatabase(new DB(new byte[0]));
+            return _db.Open();
         }
 
         /// <summary>
