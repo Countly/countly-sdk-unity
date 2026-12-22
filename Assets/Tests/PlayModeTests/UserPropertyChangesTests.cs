@@ -1,0 +1,141 @@
+using System.Linq;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
+using NUnit.Framework;
+using Plugins.CountlySDK;
+using Plugins.CountlySDK.Models;
+
+namespace Assets.Tests.PlayModeTests
+{
+    /// <summary>
+    /// What the server gets when an app changes the same user property several times.
+    /// </summary>
+    public class UserPropertyChangesTests
+    {
+        /// <summary>
+        /// Repeated calls of the same method are combined, so that one request has the effect of all of them.
+        /// </summary>
+        [Test]
+        public void SameChanges_AreCombined()
+        {
+            Countly cly = InitSDK();
+
+            cly.UserProfile.Increment("coins");
+            cly.UserProfile.IncrementBy("coins", 5);
+            cly.UserProfile.IncrementBy("coins", -2);
+            cly.UserProfile.Multiply("speed", 2);
+            cly.UserProfile.Multiply("speed", 3);
+            foreach (double score in new double[] { 5, 9, 7 }) {
+                cly.UserProfile.SaveMax("best", score);
+                cly.UserProfile.SaveMin("worst", score);
+            }
+            foreach (string item in new[] { "sword", "bow", "sword" }) {
+                cly.UserProfile.SetOnce("first", item);
+                cly.UserProfile.Push("bag", item);
+                cly.UserProfile.PushUnique("seen", item);
+                cly.UserProfile.Pull("lost", item);
+            }
+            cly.UserProfile.SetProperty("level", 1);
+            cly.UserProfile.SetProperty("level", 2);
+            cly.UserProfile.Save();
+
+            JObject saved = SavedProperties(cly).Single();
+            Assert.AreEqual("{\"$inc\":4.0}", Text(saved["coins"]));
+            Assert.AreEqual("{\"$mul\":6.0}", Text(saved["speed"]));
+            Assert.AreEqual("{\"$max\":9.0}", Text(saved["best"]));
+            Assert.AreEqual("{\"$min\":5.0}", Text(saved["worst"]));
+            Assert.AreEqual("{\"$setOnce\":\"sword\"}", Text(saved["first"]));
+            Assert.AreEqual("{\"$push\":[\"sword\",\"bow\",\"sword\"]}", Text(saved["bag"]));
+            Assert.AreEqual("{\"$addToSet\":[\"sword\",\"bow\",\"sword\"]}", Text(saved["seen"]));
+            Assert.AreEqual("{\"$pull\":[\"sword\",\"bow\",\"sword\"]}", Text(saved["lost"]));
+            Assert.AreEqual("2", Text(saved["level"]));
+        }
+
+        /// <summary>
+        /// The server applies one change per property and request, so different changes go out one after the other.
+        /// </summary>
+        [Test]
+        public void DifferentChanges_AreSentInTheirOrder()
+        {
+            Countly cly = InitSDK();
+
+            cly.UserProfile.SetProperty("coins", 100);
+            cly.UserProfile.IncrementBy("coins", 5);
+            cly.UserProfile.Multiply("coins", 2);
+            cly.UserProfile.SetProperty("coins", 7);
+            cly.UserProfile.Push("bag", "sword");
+            cly.UserProfile.Pull("bag", "bow");
+            cly.UserProfile.Save();
+
+            Assert.AreEqual(new[] {
+                "{\"coins\":100}",
+                "{\"coins\":{\"$inc\":5.0}}",
+                "{\"coins\":{\"$mul\":2.0}}",
+                "{\"coins\":7,\"bag\":{\"$push\":[\"sword\"]}}",
+                "{\"bag\":{\"$pull\":[\"bow\"]}}"
+            }, SavedProperties(cly).Select(Text).ToArray());
+        }
+
+        /// <summary>
+        /// The server takes a request for a repeated one when it has the content and the timestamp of the one before it. A game
+        /// can save the same change several times in one frame, and each of them counts.
+        /// </summary>
+        [Test]
+        public void SavesInOneFrame_HaveTheirOwnTimestamps()
+        {
+            Countly cly = InitSDK();
+
+            for (int i = 0; i < 50; i++) {
+                cly.UserProfile.Increment("coins");
+                cly.UserProfile.Save();
+            }
+            long[] timestamps = cly.RequestHelper._requestRepo.Models.Select(r => long.Parse(CountlyUtils.ParseQueryString(r.RequestData)["timestamp"])).ToArray();
+
+            Assert.AreEqual(50, timestamps.Length);
+            Assert.AreEqual(timestamps.Distinct().OrderBy(t => t).ToArray(), timestamps);
+        }
+
+        /// <summary>
+        /// Events that are recorded in the same millisecond keep their order by their timestamps.
+        /// </summary>
+        [Test]
+        public void EventsInOneFrame_HaveTheirOwnTimestamps()
+        {
+            Countly cly = InitSDK();
+
+            for (int i = 0; i < 50; i++) {
+                _ = cly.Events.RecordEventAsync("coin");
+            }
+            long[] timestamps = cly.Events._eventRepo.Models.Select(e => e.Timestamp).ToArray();
+
+            Assert.AreEqual(50, timestamps.Length);
+            Assert.AreEqual(timestamps.Distinct().OrderBy(t => t).ToArray(), timestamps);
+        }
+
+        private Countly InitSDK()
+        {
+            CountlyConfiguration config = TestUtility.CreateBaseConfig();
+            config.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(config);
+            Countly.Instance.RequestHelper._requestRepo.Clear();
+            return Countly.Instance;
+        }
+
+        /// <summary>
+        /// The custom user properties of every queued request.
+        /// </summary>
+        private JObject[] SavedProperties(Countly cly)
+        {
+            return cly.RequestHelper._requestRepo.Models.Select(r => (JObject)JObject.Parse(CountlyUtils.ParseQueryString(r.RequestData)["user_details"])["custom"]).ToArray();
+        }
+
+        private string Text(JToken value) { return value.ToString(Formatting.None); }
+
+        [SetUp]
+        [TearDown]
+        public void End()
+        {
+            TestUtility.TestCleanup();
+        }
+    }
+}
