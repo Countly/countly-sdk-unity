@@ -107,11 +107,16 @@ namespace Plugins.CountlySDK.Services
         /// Ends current session with old Device Id.
         /// Begins a new session with new Device Id
         /// </summary>
-        /// <param name="deviceId">new device id</param>
+        /// <param name="deviceId">new device id, a null or empty one is ignored</param>
         public async Task ChangeDeviceIdWithoutMerge(string deviceId)
         {
             lock (LockObj) {
                 Log.Info($"[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, deviceId: [{deviceId}]");
+
+                if (_countlyUtils.IsNullEmptyOrWhitespace(deviceId)) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, Provided id is null or empty. Will be ignored.");
+                    return;
+                }
 
                 //Ignore call if new and old device id are same
                 if (DeviceId == deviceId) {
@@ -156,11 +161,16 @@ namespace Plugins.CountlySDK.Services
         /// Continues with the current session.
         /// Merges data for old and new Device Id.
         /// </summary>
-        /// <param name="deviceId">new device id</param>
+        /// <param name="deviceId">new device id, a null or empty one is ignored</param>
         public async Task ChangeDeviceIdWithMerge(string deviceId)
         {
             lock (LockObj) {
                 Log.Info($"[DeviceIdCountlyService] ChangeDeviceIdWithMerge, deviceId: [{deviceId}]");
+
+                if (_countlyUtils.IsNullEmptyOrWhitespace(deviceId)) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithMerge, Provided id is null or empty. Will be ignored.");
+                    return;
+                }
 
                 //Ignore call if new and old device id are same
                 if (DeviceId == deviceId) {
