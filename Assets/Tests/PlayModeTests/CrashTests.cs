@@ -379,6 +379,26 @@ namespace Assets.Tests.PlayModeTests
         }
 
         // 'SendAutomaticCrashReport' method in CrashReportsCountlyService
+        // The same exception comes back after the interval of repeated reports has passed
+        // It should be reported again, so that the server sees that it still happens
+        [UnityTest]
+        public IEnumerator AutomaticCrash_SameExceptionIsReportedAgainAfterTheInterval()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+            Assert.AreEqual(TimeSpan.FromMinutes(1), crashes.RepeatInterval);
+            crashes.RepeatInterval = TimeSpan.FromSeconds(0.5);
+
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            Assert.AreEqual(1, QueuedCrashes().Count);
+
+            yield return new WaitForSecondsRealtime(0.6f);
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            Assert.AreEqual(2, QueuedCrashes().Count);
+        }
+
+        // 'SendAutomaticCrashReport' method in CrashReportsCountlyService
         // An exception happens before the consent for crashes is given, and again right after it
         // The first one is not reported, so it should not hold back the second one
         [Test]
