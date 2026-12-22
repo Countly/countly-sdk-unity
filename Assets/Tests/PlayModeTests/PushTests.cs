@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Notifications;
+using Notifications.Impls.Android;
 using Notifications.Impls.iOs;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
@@ -77,6 +78,30 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// A Firebase token goes with its provider. The server knows no test mode for it.
+        /// </summary>
+        [Test]
+        public void TokenParams_Android()
+        {
+            Dictionary<string, object> parameters = PushCountlyService.TokenParams(RuntimePlatform.Android, TestMode.AndroidTestToken, Token);
+
+            Assert.AreEqual(new Dictionary<string, object> { { "token_session", 1 }, { "token_provider", "FCM" }, { "android_token", Token } }, parameters);
+        }
+
+        /// <summary>
+        /// A token of Apple's push service goes with the environment it belongs to, also for production.
+        /// </summary>
+        [TestCase(TestMode.ProductionToken, 0)]
+        [TestCase(TestMode.iOSTestToken, 1)]
+        [TestCase(TestMode.iOSAdHocToken, 2)]
+        public void TokenParams_iOS(TestMode mode, int environment)
+        {
+            Dictionary<string, object> parameters = PushCountlyService.TokenParams(RuntimePlatform.IPhonePlayer, mode, Token);
+
+            Assert.AreEqual(new Dictionary<string, object> { { "token_session", 1 }, { "test_mode", environment }, { "ios_token", Token } }, parameters);
+        }
+
+        /// <summary>
         /// The token is sent once, also when the native service hands it over again, and again when it changes. An
         /// overridden "_os" metric does not change the name of its parameter.
         /// </summary>
@@ -143,6 +168,22 @@ namespace Assets.Tests.PlayModeTests
             _ = cly.Device.ChangeDeviceIdWithoutMerge("third_user");
             Assert.AreEqual(new[] { Token, "", Token, "" }, TokenRequests(cly).Select(r => r["android_token"]).ToArray());
             Assert.AreEqual(new[] { "push_device", "push_device", "other_user", "other_user" }, TokenRequests(cly).Select(r => r["device_id"]).ToArray());
+        }
+
+        /// <summary>
+        /// The taps the Android library stored become events with the message ID in "i" and the tapped part as a number
+        /// in "b". The server counts no event with other values.
+        /// </summary>
+        [Test]
+        public void AndroidTaps_BecomeEventsTheServerCounts()
+        {
+            string stored = "[{\"action_index\":\"0\",\"messageId\":\"" + MessageId + "\"},{\"action_index\":\"2\",\"messageId\":\"" + MessageId + "\"}]";
+
+            List<CountlyEventModel> events = AndroidNotificationsService.PushActions(stored).ToList();
+
+            Assert.AreEqual(2, events.Count);
+            AssertTap(events[0], 0, "a");
+            AssertTap(events[1], 2, "a");
         }
 
         /// <summary>
