@@ -1,0 +1,147 @@
+using System;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading;
+using Plugins.CountlySDK;
+
+namespace Assets.Tests.PlayModeTests
+{
+    /// <summary>
+    /// Local HTTP server that answers like a Countly server and records the parameters of every request it gets.
+    /// "/i" accepts every request with a result, whatever its "method" is; only "/o/sdk" answers a remote config request.
+    /// </summary>
+    internal sealed class MockServer : IDisposable
+    {
+        internal const string PathKey = "__path";
+        internal const string MethodKey = "__method";
+        internal readonly string Url;
+        internal volatile bool Down;
+
+        /// <summary>
+        /// The remote config of the app as a JSON object. Null answers a remote config request with 400, as a server
+        /// does that cannot read the configuration.
+        /// </summary>
+        internal volatile string RemoteConfig;
+        private readonly HttpListener _listener = new HttpListener();
+        private readonly List<NameValueCollection> _requests = new List<NameValueCollection>();
+        private readonly ManualResetEventSlim _gate = new ManualResetEventSlim(true);
+
+        /// <summary>
+        /// Starts listening on a free local port.
+        /// </summary>
+        internal MockServer()
+        {
+            TcpListener portFinder = new TcpListener(IPAddress.Loopback, 0);
+            portFinder.Start();
+            int port = ((IPEndPoint)portFinder.LocalEndpoint).Port;
+            portFinder.Stop();
+
+            Url = "http://127.0.0.1:" + port;
+            _listener.Prefixes.Add(Url + "/");
+            _listener.Start();
+            new Thread(Serve) { IsBackground = true }.Start();
+        }
+
+        /// <summary>
+        /// Number of received requests.
+        /// </summary>
+        internal int Count { get { lock (_requests) { return _requests.Count; } } }
+
+        /// <summary>
+        /// Returns the parameters of the request at the given index.
+        /// </summary>
+        internal NameValueCollection Request(int index)
+        {
+            lock (_requests) { return _requests[index]; }
+        }
+
+        /// <summary>
+        /// Returns the parameters of all received requests.
+        /// </summary>
+        internal List<NameValueCollection> Requests()
+        {
+            lock (_requests) { return new List<NameValueCollection>(_requests); }
+        }
+
+        /// <summary>
+        /// Keeps the next responses back until Release is called.
+        /// </summary>
+        internal void Hold()
+        {
+            _gate.Reset();
+        }
+
+        /// <summary>
+        /// Sends the responses that were kept back.
+        /// </summary>
+        internal void Release()
+        {
+            _gate.Set();
+        }
+
+        /// <summary>
+        /// Records each request and answers it, or answers with 503 while the server is down.
+        /// </summary>
+        private void Serve()
+        {
+            while (_listener.IsListening) {
+                HttpListenerContext context;
+                try {
+                    context = _listener.GetContext();
+                } catch (Exception) {
+                    return;
+                }
+
+                string data = context.Request.Url.Query.TrimStart('?');
+                if (context.Request.HasEntityBody) {
+                    using (StreamReader reader = new StreamReader(context.Request.InputStream)) {
+                        data = reader.ReadToEnd();
+                    }
+                }
+                NameValueCollection parameters = CountlyUtils.ParseQueryString(data);
+                parameters.Add(PathKey, context.Request.Url.AbsolutePath);
+                parameters.Add(MethodKey, context.Request.HttpMethod);
+                lock (_requests) {
+                    _requests.Add(parameters);
+                }
+
+                _gate.Wait(TimeSpan.FromSeconds(30));
+                try {
+                    int status = 200;
+                    string answer = "{\"result\":\"Success\"}";
+                    if (parameters[PathKey] == "/o/sdk") {
+                        bool configured = parameters["method"] == "fetch_remote_config" && RemoteConfig != null;
+                        status = configured ? 200 : 400;
+                        answer = configured ? RemoteConfig : "{\"result\":\"Error while fetching remote config data.\"}";
+                    }
+                    byte[] body = Encoding.UTF8.GetBytes(answer);
+                    context.Response.StatusCode = Down ? 503 : status;
+                    context.Response.ContentType = "application/json";
+                    context.Response.ContentLength64 = body.Length;
+                    context.Response.OutputStream.Write(body, 0, body.Length);
+                    context.Response.Close();
+                } catch (Exception) {
+                    // the client went away
+                }
+            }
+        }
+
+        /// <summary>
+        /// Stops the server and lets kept back responses go.
+        /// </summary>
+        public void Dispose()
+        {
+            _gate.Set();
+            try {
+                _listener.Stop();
+                _listener.Close();
+            } catch (Exception) {
+                // already stopped
+            }
+        }
+    }
+}
