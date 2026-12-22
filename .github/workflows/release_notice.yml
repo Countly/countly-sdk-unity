@@ -25,7 +25,8 @@ jobs:
       - name: Check out the released tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ env.TAG }}
+          # A full tag ref, as a bare name checks out a branch of the same name instead.
+          ref: refs/tags/${{ env.TAG }}
           persist-credentials: false
       # The notice carries the CHANGELOG.md section of the tag, so it keeps the changelog format whatever is typed into the release form.
       - name: Read the changelog section of the tag
