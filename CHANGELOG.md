@@ -1,5 +1,6 @@
 ## XX.XX.XX
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings. Without it, the push library and Firebase stay out of the build.
+* ! Minor breaking change ! Repeated calls of the same "UserProfile" method for the same property are now combined until they are saved, for example two calls of "IncrementBy" add up. Different changes of the same property are sent one after the other. Until now only the latest call was sent.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
 * Added the health check feature. The SDK now sends a health check request once after each initialization. Like any request, it updates the user's last seen time on the server.
@@ -13,6 +14,7 @@
 * Fixed a bug where an exception thrown on every frame was reported on every frame, which filled the request queue and dropped older requests. An automatically caught exception is now reported once per minute while its message and stack trace stay the same.
 * Fixed a bug where an unsent request could be dropped if the queue changed while a request was being sent.
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
+* Fixed a bug where the server ignored the second of two equal requests from the same millisecond, for example two equal user property changes. Every request and event now has its own timestamp.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.
 * Fixed a bug where, on WebGL, requests carried all of their parameters and the checksum in the URL as well as in the body. They are now sent in the body only, like on the other platforms.

@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -110,6 +112,35 @@ namespace Assets.Tests.PlayModeTests
 
             Assert.AreEqual(50, timestamps.Length);
             Assert.AreEqual(timestamps.Distinct().OrderBy(t => t).ToArray(), timestamps);
+        }
+
+        /// <summary>
+        /// Players change the clock of their device. The timestamps follow a clock that is set back, and a small correction of the
+        /// clock keeps their order.
+        /// </summary>
+        [Test]
+        public void Timestamps_FollowAClockThatIsSetBack()
+        {
+            long now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            long tomorrow = now + 24 * 60 * 60 * 1000;
+
+            Assert.AreEqual(tomorrow, TimeMetricModel.GetUniqueMilliSecTimeStamp(tomorrow));
+            Assert.AreEqual(tomorrow + 1, TimeMetricModel.GetUniqueMilliSecTimeStamp(tomorrow));
+            Assert.AreEqual(tomorrow + 2, TimeMetricModel.GetUniqueMilliSecTimeStamp(tomorrow - 500));
+            Assert.AreEqual(now, TimeMetricModel.GetUniqueMilliSecTimeStamp(now));
+            Assert.AreEqual(now + 1, TimeMetricModel.GetUniqueMilliSecTimeStamp(now));
+        }
+
+        /// <summary>
+        /// The session timer of the SDK creates its requests on a thread of its own.
+        /// </summary>
+        [Test]
+        public void Timestamps_AreUniqueOnTwoThreads()
+        {
+            Task<long[]>[] threads = Enumerable.Range(0, 2).Select(_ => Task.Factory.StartNew(
+                () => Enumerable.Range(0, 1000).Select(i => TimeMetricModel.GetTimeZoneInfoForRequest().Timestamp).ToArray(), TaskCreationOptions.LongRunning)).ToArray();
+
+            Assert.AreEqual(2000, threads.SelectMany(t => t.Result).Distinct().Count());
         }
 
         private Countly InitSDK()
