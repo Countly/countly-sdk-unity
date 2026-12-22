@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
+using Plugins.CountlySDK.Services;
 using Plugins.CountlySDK;
 using UnityEngine.TestTools;
 using System.Threading.Tasks;
@@ -340,10 +341,135 @@ namespace Assets.Tests.PlayModeTests
             AssertCrashRequest(collection, "message", "StackTrace_1\nStackTrace_2\nStackTrace_3", true, expectedSegm);
         }
 
+        // Initializes the SDK without a session, so that only crash reports are in the request queue
+        private Countly InitWithoutSession()
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfig();
+            configuration.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(configuration);
+            return Countly.Instance;
+        }
+
+        // The names of the queued crash reports, oldest first
+        private List<string> QueuedCrashes()
+        {
+            List<string> names = new List<string>();
+            foreach (CountlyRequestModel request in Countly.Instance.RequestHelper._requestRepo.Models) {
+                names.Add((string)JObject.Parse(CountlyUtils.ParseQueryString(request.RequestData)["crash"])["_name"]);
+            }
+            return names;
+        }
+
+        // 'SendAutomaticCrashReport' method in CrashReportsCountlyService
+        // The same exception, with the same message and stack trace, is caught many times in a row
+        // It should be reported once, and any other exception at once
+        [Test]
+        public void AutomaticCrash_SameExceptionIsReportedOnce()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            for (int i = 0; i < 100; i++) {
+                crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+                crashes.SendAutomaticCrashReport("NullReferenceException", "Player.Update ()");
+                crashes.SendAutomaticCrashReport("ArgumentException", "Enemy.Update ()");
+                crashes.SendAutomaticCrashReport("ArgumentException", null);
+            }
+
+            Assert.AreEqual(new List<string> { "NullReferenceException", "NullReferenceException", "ArgumentException", "ArgumentException" }, QueuedCrashes());
+        }
+
+        // 'SendAutomaticCrashReport' method in CrashReportsCountlyService
+        // The same exception comes back after the interval of repeated reports has passed
+        // It should be reported again, so that the server sees that it still happens
+        [UnityTest]
+        public IEnumerator AutomaticCrash_SameExceptionIsReportedAgainAfterTheInterval()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+            Assert.AreEqual(TimeSpan.FromMinutes(1), crashes.RepeatInterval);
+            crashes.RepeatInterval = TimeSpan.FromSeconds(0.5);
+
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            Assert.AreEqual(1, QueuedCrashes().Count);
+
+            yield return new WaitForSecondsRealtime(0.6f);
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            Assert.AreEqual(2, QueuedCrashes().Count);
+        }
+
+        // 'SendAutomaticCrashReport' method in CrashReportsCountlyService
+        // An exception happens before the consent for crashes is given, and again right after it
+        // The first one is not reported, so it should not hold back the second one
+        [Test]
+        public void AutomaticCrash_UnreportedExceptionDoesNotHoldBackTheNext()
+        {
+            CountlyConfiguration configuration = TestUtility.CreateNoConsentConfig();
+            configuration.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(configuration);
+            Countly.Instance.CrashReports.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+
+            Countly.Instance.Consents.GiveConsent(new[] { Plugins.CountlySDK.Enums.Consents.Crashes });
+            Countly.Instance.RequestHelper._requestRepo.Clear();
+            Countly.Instance.CrashReports.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+
+            Assert.AreEqual(new List<string> { "NullReferenceException" }, QueuedCrashes());
+        }
+
+        // 'SendCrashReportAsync' method in CrashReportsCountlyService
+        // The app reports the same handled exception several times
+        // Every report should be sent, as the app decides about them
+        [UnityTest]
+        public IEnumerator ManualCrash_SameExceptionIsReportedEveryTime()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            for (int i = 0; i < 3; i++) {
+                yield return crashes.SendCrashReportAsync("NullReferenceException", "Enemy.Update ()").AsCoroutine();
+            }
+
+            Assert.AreEqual(3, QueuedCrashes().Count);
+        }
+
+        // Throws the same exception on every frame, like a game object with a missing reference
+        private class ThrowsOnEveryFrame : MonoBehaviour
+        {
+            internal int Thrown { get; private set; }
+
+            private void Update()
+            {
+                Thrown++;
+                throw new InvalidOperationException("thrown on every frame");
+            }
+        }
+
+        // Automatic crash reporting, from the exception to the request queue
+        // A game object throws the same exception on every frame while another request waits to be sent
+        // There should be one crash report, and the waiting request should still be there
+        [UnityTest]
+        public IEnumerator AutomaticCrash_ExceptionOnEveryFrameIsReportedOnce()
+        {
+            InitWithoutSession();
+            LogAssert.ignoreFailingMessages = true;
+            ThrowsOnEveryFrame enemy = new GameObject("enemy").AddComponent<ThrowsOnEveryFrame>();
+
+            for (int frame = 0; frame < 30; frame++) {
+                yield return null;
+            }
+            int thrown = enemy.Thrown;
+            UnityEngine.Object.DestroyImmediate(enemy.gameObject);
+            LogAssert.ignoreFailingMessages = false;
+
+            Assert.Greater(thrown, 10);
+            Assert.AreEqual(1, QueuedCrashes().Count);
+            StringAssert.Contains("thrown on every frame", QueuedCrashes()[0]);
+        }
+
         [SetUp]
         [TearDown]
         public void End()
         {
+            LogAssert.ignoreFailingMessages = false;
             TestUtility.TestCleanup();
         }
     }

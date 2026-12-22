@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -15,6 +16,14 @@ namespace Plugins.CountlySDK.Services
         internal bool IsApplicationInBackground { get; set; }
         internal readonly Queue<string> _crashBreadcrumbs = new Queue<string>();
         internal readonly RequestCountlyHelper _requestCountlyHelper;
+
+        /// <summary>
+        /// How long an automatically caught exception is not reported again.
+        /// </summary>
+        internal TimeSpan RepeatInterval = TimeSpan.FromMinutes(1);
+        private const int MaxRememberedCrashes = 1000;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly Dictionary<long, TimeSpan> _reportTimes = new Dictionary<long, TimeSpan>();
 
         internal CrashReportsCountlyService(CountlyConfiguration configuration, CountlyLogHelper logHelper, RequestCountlyHelper requestCountlyHelper, ConsentCountlyService consentService) : base(configuration, logHelper, consentService)
         {
@@ -109,22 +118,43 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Reports an exception Unity caught. While it is reported, the health check counts no method usage and no
-        /// log codes; the crash itself is counted as a stored number that the health check of the next start reports.
+        /// Reports an exception Unity caught. The app keeps running after it, so the same exception can come on every
+        /// frame: it is reported once per RepeatInterval. While it is reported, the health check counts no method usage
+        /// and no log codes; the crash itself is counted as a stored number that the health check of the next start
+        /// reports.
         /// </summary>
         /// <param name="message">the exception message</param>
         /// <param name="stackTrace">the stack trace</param>
         internal void SendAutomaticCrashReport(string message, string stackTrace)
         {
+            long crash = ((long)(message ?? "").GetHashCode() << 32) | (uint)(stackTrace ?? "").GetHashCode();
+            if (_reportTimes.TryGetValue(crash, out TimeSpan reported) && _clock.Elapsed - reported < RepeatInterval) {
+                return;
+            }
+
             HealthCheckCountlyService healthCheck = Log.HealthCheck;
             healthCheck?.StopRecordingForCrash();
             try {
                 if (RecordCrash(message, stackTrace, null, true)) {
+                    RememberCrash(crash);
                     HealthCheckCountlyService.IncrementAutomaticCrashCount();
                 }
             } finally {
                 healthCheck?.ResumeRecordingAfterCrash();
             }
+        }
+
+        /// <summary>
+        /// Remembers when a crash was reported. An app can throw exceptions with a new message each time, so all are
+        /// forgotten once there are MaxRememberedCrashes of them.
+        /// </summary>
+        /// <param name="crash">the hash of the message and the stack trace</param>
+        private void RememberCrash(long crash)
+        {
+            if (_reportTimes.Count >= MaxRememberedCrashes) {
+                _reportTimes.Clear();
+            }
+            _reportTimes[crash] = _clock.Elapsed;
         }
 
         /// <summary>
