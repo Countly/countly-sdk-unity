@@ -94,10 +94,10 @@ namespace Plugins.CountlySDK.Services
         /// <param name="newDeviceId">device id to set</param>
         public void SetId(string newDeviceId)
         {
-            _ = OnMainThread(() => {
+            lock (LockObj) {
                 Log.Info($"[DeviceIdCountlyService] SetId, deviceId: [{newDeviceId}]");
-                SetIdInternal(newDeviceId);
-            });
+                _ = SetIdInternal(newDeviceId);
+            }
         }
 
         /// <summary>
@@ -108,13 +108,7 @@ namespace Plugins.CountlySDK.Services
         /// Begins a new session with new Device Id
         /// </summary>
         /// <param name="deviceId">new device id, a null or empty one is ignored</param>
-        /// <returns>a task that completes when the id is changed: at once on the main thread, otherwise in the next frame</returns>
-        public Task ChangeDeviceIdWithoutMerge(string deviceId)
-        {
-            return OnMainThread(() => ChangeDeviceIdWithoutMergeInternal(deviceId));
-        }
-
-        private void ChangeDeviceIdWithoutMergeInternal(string deviceId)
+        public async Task ChangeDeviceIdWithoutMerge(string deviceId)
         {
             lock (LockObj) {
                 Log.Info($"[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, deviceId: [{deviceId}]");
@@ -155,13 +149,16 @@ namespace Plugins.CountlySDK.Services
                 //Begin new session with new device id
                 //Do not initiate timer again, it is already initiated
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    _ = _sessionCountlyService.BeginSessionAsync();
+                    // begin_session reads device metrics, which Unity allows only on the main thread
+                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => { _ = _sessionCountlyService.BeginSessionAsync(); });
                 }
 
                 NotifyListeners(false);
 
                 _ = _requestCountlyHelper.ProcessQueue();
             }
+
+            await Task.CompletedTask;
         }
 
         /// <summary>
@@ -170,13 +167,7 @@ namespace Plugins.CountlySDK.Services
         /// Merges data for old and new Device Id.
         /// </summary>
         /// <param name="deviceId">new device id, a null or empty one is ignored</param>
-        /// <returns>a task that completes when the id is changed: at once on the main thread, otherwise in the next frame</returns>
-        public Task ChangeDeviceIdWithMerge(string deviceId)
-        {
-            return OnMainThread(() => ChangeDeviceIdWithMergeInternal(deviceId));
-        }
-
-        private void ChangeDeviceIdWithMergeInternal(string deviceId)
+        public async Task ChangeDeviceIdWithMerge(string deviceId)
         {
             lock (LockObj) {
                 Log.Info($"[DeviceIdCountlyService] ChangeDeviceIdWithMerge, deviceId: [{deviceId}]");
@@ -205,30 +196,11 @@ namespace Plugins.CountlySDK.Services
                 _ = _requestCountlyHelper.ProcessQueue();
                 NotifyListeners(true);
             }
+
+            await Task.CompletedTask;
         }
 
-        /// <summary>
-        /// Runs a device id change on the main thread, as Unity stores values and reads device metrics only there.
-        /// </summary>
-        /// <param name="change">change to run</param>
-        /// <returns>a task that completes when the change has run</returns>
-        private Task OnMainThread(Action change)
-        {
-            // The code of the app that waits for the change goes on in its own thread, not in this frame
-            TaskCompletionSource<bool> done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
-                try {
-                    change();
-                    done.SetResult(true);
-                } catch (Exception ex) {
-                    Log.Error($"[DeviceIdCountlyService] OnMainThread, Changing the device id failed: [{ex}]");
-                    done.SetException(ex);
-                }
-            });
-            return done.Task;
-        }
-
-        private void SetIdInternal(string newDeviceId)
+        private async Task SetIdInternal(string newDeviceId)
         {
             if (_countlyUtils.IsNullEmptyOrWhitespace(newDeviceId)) {
                 Log.Warning("[DeviceIdCountlyService] SetId, Provided id to SetId method is null or empty. Will be ignored.");
@@ -248,9 +220,9 @@ namespace Plugins.CountlySDK.Services
             // SDK generated ID
             // we change device ID with merge so that data is combined
             if (DeviceIdType == DeviceIdType.DeveloperProvided) {
-                ChangeDeviceIdWithoutMergeInternal(newDeviceId);
+                await ChangeDeviceIdWithoutMerge(newDeviceId);
             } else {
-                ChangeDeviceIdWithMergeInternal(newDeviceId);
+                await ChangeDeviceIdWithMerge(newDeviceId);
             }
         }
 
@@ -265,9 +237,12 @@ namespace Plugins.CountlySDK.Services
             DeviceId = newDeviceId;
             DeviceIdType = type;
 
-            //Updating Cache
-            PlayerPrefs.SetString(Constants.DeviceIDKey, DeviceId);
-            PlayerPrefs.SetInt(Constants.DeviceIDTypeKey, (int)DeviceIdType);
+            //Updating Cache, which Unity allows only on the main thread. The id itself is in use at once, so that what the
+            //calling thread records next belongs to the new user.
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                PlayerPrefs.SetString(Constants.DeviceIDKey, newDeviceId);
+                PlayerPrefs.SetInt(Constants.DeviceIDTypeKey, (int)type);
+            });
 
             Log.Debug($"[DeviceIdCountlyService] UpdateDeviceId, new device id: [{newDeviceId}]");
         }

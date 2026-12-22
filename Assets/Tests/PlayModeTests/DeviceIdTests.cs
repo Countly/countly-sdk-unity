@@ -474,30 +474,35 @@ namespace Assets.Tests.PlayModeTests
         }
 
         // Device id changes from a background thread, for example in the callback of a login
-        // Unity stores values and reads device metrics on the main thread only, so all changes should run there, in order
+        // The new id should be in use at once, so that what the thread records next belongs to the new user
+        // Unity stores values and reads device metrics on the main thread only, so the id is stored and the session begins there
         [UnityTest]
         public IEnumerator ChangeDeviceId_FromABackgroundThread()
         {
-            Countly cly = ConfigureAndInitSDK(isAutomaticSessionTrackingDisabled: true);
+            Countly cly = ConfigureAndInitSDK();
             string generatedId = cly.Device.DeviceId;
             cly.RequestHelper._requestRepo.Clear();
 
-            Task changes = Task.Run(async () => {
+            Task login = Task.Run(async () => {
                 await cly.Device.ChangeDeviceIdWithMerge("first_user");
                 cly.Device.SetId("second_user");
-                cly.Device.SetId("third_user");
+                cly.UserProfile.SetProperty("name", "Second");
+                cly.UserProfile.Save();
             });
             System.DateTime timeout = System.DateTime.UtcNow.AddSeconds(20);
-            while (!(changes.IsCompleted && cly.Device.DeviceId == "third_user") && System.DateTime.UtcNow < timeout) {
+            while (!(login.IsCompleted && cly.RequestHelper._requestRepo.Count >= 4) && System.DateTime.UtcNow < timeout) {
                 yield return null;
             }
 
-            Assert.IsNull(changes.Exception);
-            ValidateDeviceIDAndType(cly, "third_user", DeviceIdType.DeveloperProvided);
-            Assert.AreEqual("third_user", PlayerPrefs.GetString("DeviceID"));
-            NameValueCollection merge = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Models.Single().RequestData);
-            Assert.AreEqual(generatedId, merge["old_device_id"]);
-            Assert.AreEqual("first_user", merge["device_id"]);
+            Assert.IsNull(login.Exception);
+            ValidateDeviceIDAndType(cly, "second_user", DeviceIdType.DeveloperProvided);
+            Assert.AreEqual("second_user", PlayerPrefs.GetString("DeviceID"));
+            NameValueCollection[] requests = cly.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData)).ToArray();
+            Assert.AreEqual(new[] { "first_user", "first_user", "second_user", "second_user" }, requests.Select(r => r["device_id"]).ToArray());
+            Assert.AreEqual(generatedId, requests[0]["old_device_id"]);
+            Assert.AreEqual("1", requests[1]["end_session"]);
+            Assert.AreEqual("{\"name\":\"Second\"}", requests[2]["user_details"]);
+            Assert.AreEqual("1", requests[3]["begin_session"]);
         }
 
         // Request queue at init

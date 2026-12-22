@@ -20,7 +20,7 @@
 * Fixed a bug where, with manual sessions, a device ID change without merge saved the pending "UserProfile" values of the previous user for the new user.
 * Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing, so that the values of "Set", "Increment" and the other calls before it were lost.
 * Fixed a bug where a "UserProfile" value that has no JSON form, such as a "Vector3", kept all other custom values from being saved.
-* Fixed a bug where a device ID change from a background thread was not stored and not sent to the server. It now runs on the main thread, in the next frame.
+* Fixed a bug where a device ID change from a background thread, for example in the callback of a login, was not stored and not sent to the server.
 * The deprecated "RecordOpenViewAsync", "RecordCloseViewAsync" and the "SendCrashReportAsync" overload with a "LogType" now log a warning that names the call to use instead.
 * Invalid configuration values and a second "Init" call are now logged at warning level instead of error level. Messages of the SDK's own session handling, such as a session that has not started yet, are now logged at debug level.
 * Fixed a bug where Unity left the push library out of Android builds, so that no push notification arrived. The library now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
