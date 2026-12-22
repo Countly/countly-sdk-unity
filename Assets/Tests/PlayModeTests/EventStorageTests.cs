@@ -116,6 +116,23 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(7, cly.Events._eventRepo.Models.Single().Segmentation["level"]);
         }
 
+        /// <summary>
+        /// The rows are removed in portions, so that a database with many of them does not hold up the start of the app.
+        /// </summary>
+        [Test]
+        public void RemoveSome_RemovesUpToTheGivenNumberOfRows()
+        {
+            Countly cly = InitSDK();
+            AddLeftoverRows(cly, 25);
+
+            Assert.AreEqual(10, cly.StorageHelper.EventSegmentDao.RemoveSome(10));
+            Assert.AreEqual(15, cly.StorageHelper.EventSegmentDao.LoadAll().Count);
+            Assert.AreEqual(10, cly.StorageHelper.EventSegmentDao.RemoveSome(10));
+            Assert.AreEqual(5, cly.StorageHelper.EventSegmentDao.RemoveSome(10));
+            Assert.AreEqual(0, cly.StorageHelper.EventSegmentDao.RemoveSome(10));
+            Assert.AreEqual(0, cly.StorageHelper.EventSegmentDao.LoadAll().Count);
+        }
+
         [SetUp]
         [TearDown]
         public void End()

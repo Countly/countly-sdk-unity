@@ -96,6 +96,36 @@ namespace Plugins.iBoxDB
             }
         }
 
+        /// <summary>
+        /// Removes up to the given number of entities in one transaction, which is much faster than one by one.
+        /// </summary>
+        /// <param name="limit">the most entities to remove</param>
+        /// <returns>number of removed entities</returns>
+        internal int RemoveSome(int limit)
+        {
+            try {
+                List<TEntity> list = Auto.Select<TEntity>("from " + Table + " limit 0," + limit);
+                if (list.Count == 0) {
+                    return 0;
+                }
+
+                using (IBox box = Auto.Cube()) {
+                    foreach (TEntity entity in list) {
+                        box[Table, entity.GetId()].Delete();
+                    }
+                    CommitResult result = box.Commit();
+                    if (result.Equals(CommitResult.OK)) {
+                        return list.Count;
+                    }
+                    Log.Info("[Dao] RemoveSome: commit result: [" + result.GetErrorMsg(box) + "]");
+                }
+            } catch (Exception ex) {
+                Log.Error("[Dao] RemoveSome: Couldn't complete db operation, [" + ex.Message + "]");
+            }
+
+            return 0;
+        }
+
         public long GenerateNewId()
         {
             long result;

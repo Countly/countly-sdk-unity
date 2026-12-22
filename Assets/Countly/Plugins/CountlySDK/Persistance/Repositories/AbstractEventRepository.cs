@@ -9,6 +9,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
 {
     public abstract class AbstractEventRepository : Repository<EventEntity, CountlyEventModel>
     {
+        private const int LeftoverRowsPerStart = 10000;
         private readonly SegmentDao _segmentDao;
         protected readonly CountlyLogHelper Log;
 
@@ -19,17 +20,18 @@ namespace Plugins.CountlySDK.Persistance.Repositories
 
         }
 
+        /// <summary>
+        /// Loads the stored events. Each one holds its segmentation. Versions up to 24.8.2 stored the segmentation a
+        /// second time in rows of its own and never removed them, so what is left of these is removed here, in portions
+        /// that do not hold up the start of the app.
+        /// </summary>
         public override void Initialize()
         {
             base.Initialize();
-            foreach (CountlyEventModel model in Models) {
-                SegmentEntity segmentEntity = _segmentDao.GetByEventId(model.Id);
-                if (segmentEntity == null) {
-                    continue;
-                }
 
-                SegmentModel segmentModel = Converter.ConvertSegmentEntityToSegmentModel(segmentEntity);
-                @model.Segmentation = segmentModel;
+            int removed = _segmentDao.RemoveSome(LeftoverRowsPerStart);
+            if (removed > 0) {
+                Log.Debug("[" + GetType().Name + "] Initialize, removed leftover segmentation rows: [" + removed + "]");
             }
         }
 
@@ -52,14 +54,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
                 return false;
             }
 
-            SegmentModel segmentModel = model.Segmentation;
-            if (segmentModel != null) {
-                SegmentEntity segmentEntity = Converter.ConvertSegmentModelToSegmentEntity(segmentModel, _segmentDao.GenerateNewId());
-                segmentEntity.EventId = model.Id;
-                _segmentDao.Save(segmentEntity);
-            }
-
-            Log.Debug("[" + GetType().Name + "] Event repo enqueue: \n" + model + ", segment: " + segmentModel);
+            Log.Debug("[" + GetType().Name + "] Event repo enqueue: \n" + model + ", segment: " + model.Segmentation);
 
             return true;
         }
@@ -67,11 +62,6 @@ namespace Plugins.CountlySDK.Persistance.Repositories
         public override CountlyEventModel Dequeue()
         {
             CountlyEventModel @event = base.Dequeue();
-            SegmentEntity segmentEntity = _segmentDao.GetByEventId(@event.Id);
-            if (segmentEntity != null) {
-                SegmentModel segmentModel = Converter.ConvertSegmentEntityToSegmentModel(segmentEntity);
-                @event.Segmentation = segmentModel;
-            }
 
             Log.Debug("[" + GetType().Name + "] Event repo Dequeue: \n" + @event.ToString() + ", segment: " + @event.Segmentation?.ToString());
             return @event;
