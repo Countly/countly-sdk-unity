@@ -334,7 +334,7 @@ namespace Plugins.CountlySDK.Services
             }
 
             List<Consents> updatedConsents = new List<Consents>(consents.Length);
-            foreach (Consents consent in consents) {
+            foreach (Consents consent in consents.Distinct()) {
                 if (CountlyConsents.ContainsKey(consent) && CountlyConsents[consent] == value) {
                     continue;
                 }
@@ -344,6 +344,13 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 updatedConsents.Add(consent);
+            }
+
+            foreach (AbstractBaseService listener in Listeners ?? new List<AbstractBaseService>()) {
+                listener.ConsentWillChange(updatedConsents, value);
+            }
+
+            foreach (Consents consent in updatedConsents) {
                 CountlyConsents[consent] = value;
 
                 Log.Debug($"[ConsentCountlyService] SetConsentInternal, consent: [{consent}], value: [{value}]");

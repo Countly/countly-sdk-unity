@@ -123,6 +123,10 @@ namespace Plugins.CountlySDK.Services
                     return;
                 }
 
+                foreach (AbstractBaseService listener in Listeners ?? new List<AbstractBaseService>()) {
+                    listener.DeviceIdWillChange();
+                }
+
                 //Add currently recorded events to request queue
                 _eventCountlyService.AddEventsToRequestQueue();
 
@@ -133,10 +137,6 @@ namespace Plugins.CountlySDK.Services
                 //Do not dispose timer object
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
                     _ = _sessionCountlyService.EndSessionAsync();
-                }
-
-                foreach (AbstractBaseService listener in Listeners ?? new List<AbstractBaseService>()) {
-                    listener.DeviceIdWillChange();
                 }
 
                 //Update device id

@@ -206,6 +206,11 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         internal virtual void DeviceIdWillChange() { }
         internal virtual void DeviceIdChanged(string deviceId, bool merged) { }
+
+        /// <summary>
+        /// Called before consents change, while the old values still apply.
+        /// </summary>
+        internal virtual void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue) { }
         internal virtual void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action) { }
     }
 
