@@ -135,6 +135,10 @@ namespace Plugins.CountlySDK.Services
                     _ = _sessionCountlyService.EndSessionAsync();
                 }
 
+                foreach (AbstractBaseService listener in Listeners ?? new List<AbstractBaseService>()) {
+                    listener.DeviceIdWillChange();
+                }
+
                 //Update device id
                 UpdateDeviceIdAndDeviceIdType(deviceId, DeviceIdType.DeveloperProvided);
 

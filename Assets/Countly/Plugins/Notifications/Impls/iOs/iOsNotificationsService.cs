@@ -46,20 +46,9 @@ namespace Notifications.Impls.iOs
 
         public async Task<CountlyResponse> ReportPushActionAsync()
         {
-            string mesageId = _bridge.MessageId;
-            string identifier = _bridge.ButtonIndex;
-
             if (_bridge.MessageId != null) {
-                IDictionary<string, object> segment = new Dictionary<string, object>()
-                {
-                    {"b", mesageId},
-                    {"i", identifier},
-                    {"p", "i"}
-                };
-
-                Log.Debug("[IOsNotificationsService] ReportPushActionAsync key: " + CountlyEventModel.PushActionEvent + ", segments: " + segment);
-
-                CountlyEventModel eventModel = new CountlyEventModel(CountlyEventModel.PushActionEvent, segment);
+                CountlyEventModel eventModel = PushCountlyService.PushActionEvent(_bridge.MessageId, int.Parse(_bridge.ButtonIndex), "i");
+                Log.Debug("[IOsNotificationsService] ReportPushActionAsync, event: " + eventModel);
                 await _eventCountlyService.RecordEventAsync(eventModel);
             }
 

@@ -200,6 +200,11 @@ namespace Plugins.CountlySDK.Services
         }
 
         internal virtual void OnInitializationCompleted() { }
+
+        /// <summary>
+        /// Called before a device ID change without merge, while requests still belong to the leaving user.
+        /// </summary>
+        internal virtual void DeviceIdWillChange() { }
         internal virtual void DeviceIdChanged(string deviceId, bool merged) { }
         internal virtual void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action) { }
     }
