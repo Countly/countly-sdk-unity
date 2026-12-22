@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -274,7 +275,7 @@ namespace Plugins.CountlySDK.Services
         /// <returns>percentage from 0 to 100, or null when it is not known</returns>
         internal static string BatteryPercentage(float level)
         {
-            return level < 0 ? null : Math.Round(level * 100).ToString();
+            return level < 0 ? null : Math.Round(level * 100).ToString(CultureInfo.InvariantCulture);
         }
 
         #region override Methods

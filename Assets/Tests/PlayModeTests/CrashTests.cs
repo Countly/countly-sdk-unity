@@ -534,8 +534,7 @@ namespace Assets.Tests.PlayModeTests
                 new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
 
             Assert.AreEqual("Calculator", (string)report["_device"]);
-            float level = SystemInfo.batteryLevel;
-            Assert.AreEqual(level < 0 ? null : Math.Round(level * 100).ToString(), (string)report["_bat"]);
+            Assert.AreEqual(CrashReportsCountlyService.BatteryPercentage(SystemInfo.batteryLevel), (string)report["_bat"]);
             Assert.AreEqual("85", CrashReportsCountlyService.BatteryPercentage(0.85f));
             Assert.AreEqual("0", CrashReportsCountlyService.BatteryPercentage(0));
             Assert.AreEqual("100", CrashReportsCountlyService.BatteryPercentage(1));
