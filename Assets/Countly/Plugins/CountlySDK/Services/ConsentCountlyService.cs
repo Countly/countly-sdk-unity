@@ -326,7 +326,7 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         /// <param name="consents">List of consent</param>
         /// <param name="value">value to be set</param>
-        internal async void SetConsentInternal(Consents[] consents, bool value, bool sendRequest = false, ConsentChangedAction action = ConsentChangedAction.ConsentUpdated)
+        internal void SetConsentInternal(Consents[] consents, bool value, bool sendRequest = false, ConsentChangedAction action = ConsentChangedAction.ConsentUpdated)
         {
             if (consents == null) {
                 Log.Debug("[ConsentCountlyService] SetConsentInternal, consents: [null]");
@@ -355,7 +355,8 @@ namespace Plugins.CountlySDK.Services
             }
 
             if (sendRequest && updatedConsents.Count > 0) {
-                await SendConsentChanges();
+                // Not awaited: the request is queued already, and what a given consent starts must not wait for the network
+                _ = SendConsentChanges();
             }
 
             if (value) {

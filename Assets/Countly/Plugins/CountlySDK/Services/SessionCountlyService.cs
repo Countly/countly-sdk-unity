@@ -283,7 +283,6 @@ namespace Plugins.CountlySDK.Services
 
             if (newConsentValue) {
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    IsSessionInitiated = false;
                     await BeginSessionAsync();
                 }
             } else if (action != ConsentChangedAction.DeviceIDChangedNotMerged) {
