@@ -17,16 +17,16 @@
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.
 * Fixed a bug where, on WebGL, requests carried all of their parameters and the checksum in the URL as well as in the body. They are now sent in the body only, like on the other platforms.
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server, and "RemoteConfigs.Configs" held "result": "Success" instead.
+* Fixed a bug where, with manual sessions, a device ID change without merge saved the pending "UserProfile" values of the previous user for the new user.
+* Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing, so that the values of "Set", "Increment" and the other calls before it were lost.
+* Fixed a bug where a "UserProfile" value that has no JSON form, such as a "Vector3", kept all other custom values from being saved.
+* Fixed a bug where a device ID change from a background thread was not stored and not sent to the server. It now runs on the main thread, in the next frame.
 * The deprecated "RecordOpenViewAsync", "RecordCloseViewAsync" and the "SendCrashReportAsync" overload with a "LogType" now log a warning that names the call to use instead.
 * Invalid configuration values and a second "Init" call are now logged at warning level instead of error level. Messages of the SDK's own session handling, such as a session that has not started yet, are now logged at debug level.
 * Fixed a bug where Unity left the push library out of Android builds, so that no push notification arrived. The library now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where, on iOS, the app crashed when a notification of another sender opened it, and a tap on a Countly notification that opened the closed app was not recorded.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed. The SDK now clears the push token on the server in these cases.
-* Fixed a bug where, with manual sessions, a device ID change without merge saved the pending "UserProfile" values of the previous user for the new user.
-* Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing, so that the values of "Set", "Increment" and the other calls before it were lost.
-* Fixed a bug where a "UserProfile" value that has no JSON form, such as a "Vector3", kept all other custom values from being saved.
-* Fixed a bug where a device ID change from a background thread was not stored and not sent to the server. It now runs on the main thread, in the next frame.
 
 ## 24.8.2
 * Fixed a bug where adding segmentation to a view more than once ("AddSegmentationToViewWithID"/"AddSegmentationToViewWithName") discarded every call after the first.
