@@ -396,13 +396,8 @@ namespace Assets.Tests.PlayModeTests
         [UnityTest]
         public IEnumerator WebGLTimer_GoesOnWhileTheGameTimeStands()
         {
-            float timeScale = UnityEngine.Time.timeScale;
             UnityEngine.Time.timeScale = 0;
-            try {
-                yield return WebGLTimerSendsEachInterval();
-            } finally {
-                UnityEngine.Time.timeScale = timeScale;
-            }
+            yield return WebGLTimerSendsEachInterval();
         }
 
         /// <summary>
@@ -503,6 +498,7 @@ namespace Assets.Tests.PlayModeTests
         [TearDown]
         public void End()
         {
+            UnityEngine.Time.timeScale = 1;
             TestUtility.TestCleanup();
         }
     }
