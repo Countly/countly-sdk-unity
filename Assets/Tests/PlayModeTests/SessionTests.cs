@@ -243,8 +243,8 @@ namespace Assets.Tests.PlayModeTests
             Countly.Instance.Session._requestCountlyHelper._requestRepo.Clear();
 
             Countly.Instance.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
-            //RQ will have consent change request and session begin request
-            Assert.AreEqual(1, Countly.Instance.Session._requestCountlyHelper._requestRepo.Count);
+            //RQ will have session end request and consent change request
+            Assert.AreEqual(2, Countly.Instance.Session._requestCountlyHelper._requestRepo.Count);
 
             Countly.Instance.Session._requestCountlyHelper._requestRepo.Clear();
             // RQ will have Consent change request and Session begin request

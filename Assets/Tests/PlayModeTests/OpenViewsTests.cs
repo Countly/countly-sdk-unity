@@ -77,7 +77,7 @@ namespace Assets.Tests.PlayModeTests
         [TestCase("RemoveConsentOfGroup")]
         public void RemovedConsent_EndsTheViews(string call)
         {
-            Countly cly = InitSDK(true);
+            Countly cly = InitSDK(true, automaticSessions: false);
             string viewID = cly.Views.StartView("map");
             cly.Views.StartAutoStoppedView("level");
 
@@ -115,9 +115,12 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// Initializes the SDK for the user "alice". When consent is required, she gave it for everything these tests need.
         /// </summary>
-        private Countly InitSDK(bool requiresConsent = false)
+        private Countly InitSDK(bool requiresConsent = false, bool automaticSessions = true)
         {
             CountlyConfiguration config = TestUtility.CreateBaseConfig().SetDeviceId("alice").SetRequiresConsent(requiresConsent);
+            if (!automaticSessions) {
+                config.DisableAutomaticSessionTracking();
+            }
             config.CreateConsentGroup("screens", new[] { Consents.Views, Consents.Clicks });
             config.GiveConsent(new[] { Consents.Sessions, Consents.Views, Consents.Events, Consents.Crashes });
             Countly.Instance.Init(config);

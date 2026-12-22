@@ -274,6 +274,13 @@ namespace Plugins.CountlySDK.Services
         }
 
         #region override Methods
+        internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+        {
+            if (updatedConsents.Contains(Consents.Sessions) && !newConsentValue) {
+                _ = EndSessionAsync();
+            }
+        }
+
         internal override async void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
             if (updatedConsents.Contains(Consents.Sessions) && newConsentValue) {
