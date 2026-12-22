@@ -537,6 +537,10 @@ namespace Plugins.CountlySDK
             }
 
             _logHelper.Debug("[Countly] OnApplicationQuit");
+            if (!Configuration.IsAutomaticSessionTrackingDisabled) {
+                // Its request is stored before the database closes. When there is no time to send it, the next start does.
+                _ = Session?.EndSessionAsync();
+            }
             HealthCheck?.SaveState();
             Session?._sessionTimer?.Dispose();
             StorageHelper?.CloseDB();

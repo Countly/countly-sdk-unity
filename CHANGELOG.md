@@ -11,6 +11,9 @@
 * Added "RemoveDifferentAppKeysFromQueue" function in "Countly.Instance" to remove queued requests of other app keys.
 * Added "AttemptToSendStoredRequests" function in "Countly.Instance" to send stored requests right away.
 * Fixed a bug where an exception thrown on every frame was reported on every frame, which filled the request queue and dropped older requests. An automatically caught exception is now reported once per minute while its message and stack trace stay the same.
+* Fixed a bug where closing a desktop app did not end its session, so that a session shorter than the update interval counted as 0 seconds.
+* Fixed a bug where, on WebGL, the SDK stopped sending the recorded data and extending the session after a pause, while the game time stood still, or with manual sessions.
+* Fixed a bug where the duration of a view could be a second too long or too short.
 * Fixed a bug where an unsent request could be dropped if the queue changed while a request was being sent.
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.

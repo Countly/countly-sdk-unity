@@ -14,7 +14,7 @@ namespace Plugins.CountlySDK.Services
         private class ViewData
         {
             public string ViewID;
-            public long ViewStartTimeSeconds; // If this is 0, the view is not started yet or was paused
+            public long ViewStartTimeMs; // If this is 0, the view is not started yet or was paused
             public string ViewName;
             public bool IsAutoStoppedView; // Views started with "startAutoStoppedView" would have this as "true".
             public bool IsAutoPaused; // This marks that this view automatically paused when going to the background
@@ -310,7 +310,7 @@ namespace Plugins.CountlySDK.Services
             ViewData currentViewData = new ViewData();
             currentViewData.ViewID = safeViewIDGenerator.GenerateValue();
             currentViewData.ViewName = viewName;
-            currentViewData.ViewStartTimeSeconds = _utils.CurrentTimestampSeconds();
+            currentViewData.ViewStartTimeMs = CurrentTimestampMs();
             currentViewData.IsAutoStoppedView = viewShouldBeAutomaticallyStopped;
 
             viewDataMap.Add(currentViewData.ViewID, currentViewData);
@@ -443,7 +443,7 @@ namespace Plugins.CountlySDK.Services
             }
             customViewSegmentation = (Dictionary<string, object>)RemoveSegmentInvalidDataTypes(customViewSegmentation);
 
-            Log.Debug($"[ViewCountlyService] View [{vd.ViewName}], id: [{vd.ViewID}] is getting closed, reporting duration: [{_utils.CurrentTimestampSeconds() - vd.ViewStartTimeSeconds}] s, current timestamp: [{_utils.CurrentTimestampSeconds()}]");
+            Log.Debug($"[ViewCountlyService] View [{vd.ViewName}], id: [{vd.ViewID}] is getting closed, start timestamp: [{vd.ViewStartTimeMs}] ms, current timestamp: [{CurrentTimestampMs()}] ms");
             _utils.TruncateSegmentationValues(customViewSegmentation, _configuration.GetMaxSegmentationValues(), "[ViewCountlyService] StopViewWithIDInternal", Log);
             RecordViewEndEvent(vd, customViewSegmentation, "StopViewWithIDInternal");
             viewDataMap.Remove(vd.ViewID);
@@ -481,7 +481,7 @@ namespace Plugins.CountlySDK.Services
 
             Log.Debug($"[ViewCountlyService] PauseViewWithIDInternal, pausing view for ID: [{viewID}], name: [{vd.ViewName}]");
 
-            if (vd.ViewStartTimeSeconds == 0) {
+            if (vd.ViewStartTimeMs == 0) {
                 Log.Warning($"[ViewCountlyService] PauseViewWithIDInternal, pausing a view that is already paused. ID: [{viewID}], name: [{vd.ViewName}]");
                 Log.RecordLogCode("w731", HealthCheckCountlyService.AreaViews);
                 return;
@@ -489,7 +489,7 @@ namespace Plugins.CountlySDK.Services
 
             vd.IsAutoPaused = pausedAutomatically;
             RecordViewEndEvent(vd, null, "PauseViewWithIDInternal");
-            vd.ViewStartTimeSeconds = 0;
+            vd.ViewStartTimeMs = 0;
         }
 
         /// <summary>
@@ -502,12 +502,12 @@ namespace Plugins.CountlySDK.Services
         {
             long lastElapsedDurationSeconds = 0;
 
-            if (vd.ViewStartTimeSeconds < 0) {
-                Log.Warning($"[ViewCountlyService] {viewRecordingSource}, view start time value is not normal: [{vd.ViewStartTimeSeconds}], ignoring that duration");
-            } else if (vd.ViewStartTimeSeconds == 0) {
+            if (vd.ViewStartTimeMs < 0) {
+                Log.Warning($"[ViewCountlyService] {viewRecordingSource}, view start time value is not normal: [{vd.ViewStartTimeMs}], ignoring that duration");
+            } else if (vd.ViewStartTimeMs == 0) {
                 Log.Info($"[ViewCountlyService] {viewRecordingSource}, view is either paused or didn't run, ignoring start timestamp");
             } else {
-                lastElapsedDurationSeconds = _utils.CurrentTimestampSeconds() - vd.ViewStartTimeSeconds;
+                lastElapsedDurationSeconds = (long)Math.Round((CurrentTimestampMs() - vd.ViewStartTimeMs) / 1000d, MidpointRounding.AwayFromZero);
             }
 
             if (vd.ViewName == null) {
@@ -587,14 +587,23 @@ namespace Plugins.CountlySDK.Services
 
             Log.Debug($"[ViewCountlyService] ResumeViewWithIDInternal, resuming view for ID: [{viewID}], name: [{vd.ViewName}]");
 
-            if (vd.ViewStartTimeSeconds > 0) {
+            if (vd.ViewStartTimeMs > 0) {
                 Log.Warning($"[ViewCountlyService] ResumeViewWithIDInternal, resuming a view that is already running. ID: [{viewID}], name: [{vd.ViewName}]");
                 Log.RecordLogCode("w731", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
-            vd.ViewStartTimeSeconds = _utils.CurrentTimestampSeconds();
+            vd.ViewStartTimeMs = CurrentTimestampMs();
             vd.IsAutoPaused = false;
+        }
+
+        /// <summary>
+        /// Returns the current Unix timestamp in milliseconds. A view that is timed in whole seconds could count a second more
+        /// or less than it was shown.
+        /// </summary>
+        private static long CurrentTimestampMs()
+        {
+            return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
         /// <summary>
