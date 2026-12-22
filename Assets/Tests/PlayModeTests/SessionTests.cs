@@ -336,7 +336,7 @@ namespace Assets.Tests.PlayModeTests
 
                 string[] sent = server.Requests().Skip(sentAtInit)
                     .Select(r => r.Get("begin_session") != null ? "begin" : r.Get("end_session") != null ? "end" : r.Get("consent") != null ? "consent" : "other").ToArray();
-                Assert.AreEqual(new string[] { "consent", "begin", "end", "consent", "consent", "begin" }, sent);
+                Assert.AreEqual(new[] { "consent", "begin", "end", "consent", "consent", "begin" }, sent);
             }
         }
 
@@ -396,7 +396,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.IsTrue(JObject.Parse(consent.Get("consent")).Value<bool>("sessions"));
 
             NameValueCollection beginSession = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
-            AssertSessionRequest(beginSession, "begin_session", null, true);
+            AssertSessionRequest(beginSession, "begin_session", hasMetrics: true);
         }
 
         /// <summary>
