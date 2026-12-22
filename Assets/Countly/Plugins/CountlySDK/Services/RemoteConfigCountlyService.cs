@@ -93,13 +93,7 @@ namespace Plugins.CountlySDK.Services
             requestParams.Add("metrics", metricsJSON);
             string data = _requestBuilder.BuildQueryString(requestParams);
 
-            CountlyResponse response;
-            if (_configuration.IsForcedHttpPostEnabled()) {
-                response = await Task.Run(() => _requestCountlyHelper.PostAsync(_countlyUtils.ServerInputUrl, data));
-            } else {
-                response = await Task.Run(() => _requestCountlyHelper.GetAsync(_countlyUtils.ServerInputUrl, data));
-
-            }
+            CountlyResponse response = await _requestCountlyHelper.FetchAsync(data);
 
             if (response.IsSuccess) {
                 _configDao.RemoveAll();

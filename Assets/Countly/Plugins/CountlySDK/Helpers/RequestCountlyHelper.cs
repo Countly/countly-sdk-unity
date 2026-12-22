@@ -163,24 +163,43 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Decides whether to use a POST or GET method based on configuration and request size, and then send the request accordingly.
+        /// Sends a request to the server's input endpoint.
         /// </summary>
-        private async Task<CountlyResponse> ProcessRequest(CountlyRequestModel model)
+        private Task<CountlyResponse> ProcessRequest(CountlyRequestModel model)
         {
             Log.Verbose($"[RequestCountlyHelper] ProcessRequest, request: [{model}]");
-            bool shouldPost = _config.IsForcedHttpPostEnabled() || model.RequestData.Length > 2000;
+            return SendAsync(_countlyUtils.ServerInputUrl, model.RequestData);
+        }
+
+        /// <summary>
+        /// Asks the server's output endpoint for data right away, outside the request queue, and returns the answer. It
+        /// is not stored and not retried.
+        /// </summary>
+        /// <param name="data">the url encoded request data, with the base request parameters</param>
+        /// <returns>the answer, successful when it is a 2xx with a JSON object</returns>
+        internal Task<CountlyResponse> FetchAsync(string data)
+        {
+            return SendAsync(_countlyUtils.ServerOutputUrl, data);
+        }
+
+        /// <summary>
+        /// Decides whether to use a POST or GET method based on configuration and request size, and then send the request accordingly.
+        /// </summary>
+        private async Task<CountlyResponse> SendAsync(string uri, string data)
+        {
+            bool shouldPost = _config.IsForcedHttpPostEnabled() || data.Length > 2000;
 
 #if UNITY_WEBGL
             // There is not HTTP GET for WebGL. We always do a HTTP POST
-            Log.Debug($"[RequestCountlyHelper] ProcessRequest, Calling StartProcessRequestRoutine for WebGL");
-            return await StartProcessRequestRoutine(_countlyUtils.ServerInputUrl, model.RequestData);
+            Log.Debug($"[RequestCountlyHelper] SendAsync, Calling StartProcessRequestRoutine for WebGL");
+            return await StartProcessRequestRoutine(uri, data);
 #else
             if (shouldPost) {
-                Log.Debug($"[RequestCountlyHelper] ProcessRequest, Using HTTP POST");
-                return await Task.Run(() => PostAsync(_countlyUtils.ServerInputUrl, model.RequestData));
+                Log.Debug($"[RequestCountlyHelper] SendAsync, Using HTTP POST");
+                return await Task.Run(() => PostAsync(uri, data));
             }
-            Log.Debug($"[RequestCountlyHelper] ProcessRequest, Using HTTP GET");
-            return await Task.Run(() => GetAsync(_countlyUtils.ServerInputUrl, model.RequestData));
+            Log.Debug($"[RequestCountlyHelper] SendAsync, Using HTTP GET");
+            return await Task.Run(() => GetAsync(uri, data));
 #endif
         }
 
@@ -252,7 +271,7 @@ namespace Plugins.CountlySDK.Helpers
 
                         countlyResponse.Data = res;
                         countlyResponse.StatusCode = code;
-                        countlyResponse.IsSuccess = IsSuccess(countlyResponse);
+                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
                     }
                 }
             } catch (WebException ex) {
@@ -265,7 +284,7 @@ namespace Plugins.CountlySDK.Helpers
                         string res = await reader.ReadToEndAsync();
                         countlyResponse.StatusCode = code;
                         countlyResponse.Data = res;
-                        countlyResponse.IsSuccess = IsSuccess(countlyResponse);
+                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
                     }
                 }
             }
@@ -305,7 +324,7 @@ namespace Plugins.CountlySDK.Helpers
 
                         countlyResponse.Data = res;
                         countlyResponse.StatusCode = code;
-                        countlyResponse.IsSuccess = IsSuccess(countlyResponse);
+                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
                     }
                 }
             } catch (WebException ex) {
@@ -318,7 +337,7 @@ namespace Plugins.CountlySDK.Helpers
                         string res = await reader.ReadToEndAsync();
                         countlyResponse.StatusCode = code;
                         countlyResponse.Data = res;
-                        countlyResponse.IsSuccess = IsSuccess(countlyResponse);
+                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
                     }
                 }
             }
@@ -383,7 +402,7 @@ namespace Plugins.CountlySDK.Helpers
                 countlyResponse.Data = webRequest.downloadHandler.text;
                 countlyResponse.ErrorMessage = webRequest.error;
                 countlyResponse.StatusCode = code;
-                countlyResponse.IsSuccess = IsSuccess(countlyResponse);
+                countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
                 Log.Debug($"[RequestCountlyHelper] ProcessRequestCoroutine, Request URL: [{uri}], Body: [{body}], Response: [{countlyResponse}]");
             }
             Log.Debug($"[RequestCountlyHelper] ProcessRequestCoroutine, Process completed invoking callback.");
@@ -391,17 +410,19 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Determines if a CountlyResponse indicates a successful request based on the HTTP status code and the presence of a "result" key in the JSON response data.
+        /// Determines if a CountlyResponse indicates a successful request based on the HTTP status code and the JSON response data.
+        /// The input endpoint confirms a request with a "result" key, while the answer of the output endpoint is the data itself.
         /// </summary>
+        /// <param name="uri">The endpoint that answered.</param>
         /// <param name="countlyResponse">The CountlyResponse object to evaluate.</param>
-        /// <returns>True if the status code is between 200 and 299 and the response data contains a "result" key; otherwise, false.</returns>
-        private bool IsSuccess(CountlyResponse countlyResponse)
+        /// <returns>True if the status code is between 200 and 299 and the response data is a JSON object, from the input endpoint one with a "result" key; otherwise, false.</returns>
+        private bool IsSuccess(string uri, CountlyResponse countlyResponse)
         {
             if (countlyResponse.StatusCode >= 200 && countlyResponse.StatusCode < 300) {
                 try {
                     JObject json = JObject.Parse(countlyResponse.Data);
 
-                    if (json.ContainsKey("result")) {
+                    if (uri == _countlyUtils.ServerOutputUrl || json.ContainsKey("result")) {
                         return true;
                     }
                 } catch (JsonException ex) {
