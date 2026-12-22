@@ -59,8 +59,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="key">string with property name to increment</param>
     public void Increment(string key)
     {
-        Log.Info($"[UserProfile] Increment, with key: [{key}]");
-        IncrementInternal(key, 1);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Increment, with key: [{key}]");
+            IncrementInternal(key, 1);
+        }
     }
 
     /// <summary>
@@ -70,8 +72,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value by which to increment</param>
     public void IncrementBy(string key, double value)
     {
-        Log.Info($"[UserProfile] IncrementBy, with key: [{key}] and value: [{value}]");
-        IncrementInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] IncrementBy, with key: [{key}] and value: [{value}]");
+            IncrementInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -81,8 +85,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value to check for max</param>
     public void SaveMax(string key, double value)
     {
-        Log.Info($"[UserProfile] Max, with key: [{key}] and value: [{value}]");
-        MaxInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Max, with key: [{key}] and value: [{value}]");
+            MaxInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -92,8 +98,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value to check for min</param>
     public void SaveMin(string key, double value)
     {
-        Log.Info($"[UserProfile] Min, with key: [{key}] and value: [{value}]");
-        MinInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Min, with key: [{key}] and value: [{value}]");
+            MinInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -103,8 +111,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value by which to multiply</param>
     public void Multiply(string key, double value)
     {
-        Log.Info($"[UserProfile] Multiply, with key: [{key}] and value: [{value}]");
-        MultiplyInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Multiply, with key: [{key}] and value: [{value}]");
+            MultiplyInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -115,8 +125,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">string with value to remove from array</param>
     public void Pull(string key, string value)
     {
-        Log.Info($"[UserProfile] Pull, with key: [{key}] and value: [{value}]");
-        PullInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Pull, with key: [{key}] and value: [{value}]");
+            PullInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -127,8 +139,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">string with value to add to array</param>
     public void Push(string key, string value)
     {
-        Log.Info($"[UserProfile] Push, with key: [{key}] and value: [{value}]");
-        PushInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Push, with key: [{key}] and value: [{value}]");
+            PushInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -139,8 +153,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">string with value to add to array</param>
     public void PushUnique(string key, string value)
     {
-        Log.Info($"[UserProfile] PushUnique, with key: [{key}] and value: [{value}]");
-        PushUniqueInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] PushUnique, with key: [{key}] and value: [{value}]");
+            PushUniqueInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -148,8 +164,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// </summary>
     public void Save()
     {
-        Log.Info("[UserProfile] Save");
-        SaveInternal();
+        lock (LockObj) {
+            Log.Info("[UserProfile] Save");
+            SaveInternal();
+        }
     }
 
     /// <summary>
@@ -159,8 +177,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value string value to set</param>
     public void SetOnce(string key, string value)
     {
-        Log.Info($"[UserProfile] SetOnce, with key: [{key}] and value: [{value}]");
-        SetOnceInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] SetOnce, with key: [{key}] and value: [{value}]");
+            SetOnceInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -170,8 +190,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="data">Dictionary with data to set</param>
     public void SetProperties(Dictionary<string, object> data)
     {
-        LogSegmentation(data, "[UserProfile] SetProperties,");
-        SetPropertiesInternal(data);
+        lock (LockObj) {
+            LogSegmentation(data, "[UserProfile] SetProperties,");
+            SetPropertiesInternal(data);
+        }
     }
 
     /// <summary>
@@ -181,8 +203,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value for the user property to be set. The value should be the allowed data type.</param>
     public void SetProperty(string key, object value)
     {
-        Log.Info($"[UserProfile] SetProperty, with key: [{key}] and value: [{value}]");
-        SetPropertyInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] SetProperty, with key: [{key}] and value: [{value}]");
+            SetPropertyInternal(key, value);
+        }
     }
     #endregion
     #region Internal Calls

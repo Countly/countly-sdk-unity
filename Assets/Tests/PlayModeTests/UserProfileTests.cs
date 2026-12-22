@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Assets.Tests.PlayModeTests.Scenarios;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
@@ -436,6 +437,26 @@ namespace Assets.Tests.PlayModeTests
             cly.UserProfile.Save();
 
             Assert.AreEqual(new[] { "alice {\"custom\":{\"level\":5}}", "alice {\"custom\":{\"level\":6}}" }, UserDetailsRequests(cly));
+        }
+
+        // Changing and saving User Profile Data on two threads, as the session timer of the sdk saves it on a thread of its own
+        // Every change should reach the server once, so none should get lost and none should be sent twice
+        [Test]
+        public void Save_FromTwoThreadsSendsEveryChangeOnce_M()
+        {
+            Countly cly = InitForAlice(false);
+
+            string[] threads = { "a", "b" };
+            Task[] tasks = threads.Select(thread => Task.Factory.StartNew(() => {
+                for (int i = 0; i < 100; i++) {
+                    cly.UserProfile.SetProperty(thread + i, i);
+                    cly.UserProfile.Save();
+                }
+            }, TaskCreationOptions.LongRunning)).ToArray();
+            Assert.IsTrue(Task.WaitAll(tasks, 30000));
+
+            IEnumerable<string> saved = UserDetailsRequests(cly).SelectMany(r => ((JObject)JObject.Parse(r.Substring("alice ".Length))["custom"]).Properties()).Select(p => p.Name);
+            CollectionAssert.AreEquivalent(threads.SelectMany(thread => Enumerable.Range(0, 100).Select(i => thread + i)), saved);
         }
 
         // Initializes the sdk with manual sessions for the user "alice", with an empty request queue

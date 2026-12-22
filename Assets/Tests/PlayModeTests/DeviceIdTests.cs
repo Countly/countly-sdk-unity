@@ -501,8 +501,9 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(new[] { "first_user", "first_user", "second_user", "second_user" }, requests.Select(r => r["device_id"]).ToArray());
             Assert.AreEqual(generatedId, requests[0]["old_device_id"]);
             Assert.AreEqual("1", requests[1]["end_session"]);
-            Assert.AreEqual("{\"name\":\"Second\"}", requests[2]["user_details"]);
-            Assert.AreEqual("1", requests[3]["begin_session"]);
+            // The session of the new user begins on the main thread, before or after the thread saves the name
+            Assert.AreEqual(1, requests.Count(r => r["user_details"] == "{\"name\":\"Second\"}"));
+            Assert.AreEqual(1, requests.Count(r => r["begin_session"] == "1"));
         }
 
         // Request queue at init

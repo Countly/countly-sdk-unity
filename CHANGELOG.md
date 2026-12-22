@@ -18,6 +18,7 @@
 * Fixed a bug where, on WebGL, requests carried all of their parameters and the checksum in the URL as well as in the body. They are now sent in the body only, like on the other platforms.
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server, and "RemoteConfigs.Configs" held "result": "Success" instead.
 * Fixed a bug where, with manual sessions, a device ID change without merge saved the pending "UserProfile" values of the previous user for the new user.
+* Fixed a bug where a "UserProfile" change could be sent twice or get lost when two threads saved the profile at the same time, for example the session timer of the SDK and the app.
 * Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing, so that the values of "Set", "Increment" and the other calls before it were lost.
 * Fixed a bug where a "UserProfile" value that has no JSON form, such as a "Vector3", kept all other custom values from being saved.
 * Fixed a bug where a device ID change from a background thread, for example in the callback of a login, was not stored and not sent to the server.
