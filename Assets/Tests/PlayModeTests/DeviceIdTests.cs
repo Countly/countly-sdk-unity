@@ -448,6 +448,56 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(true, ValidateMergeOccured(requests));
         }
 
+        // 'ChangeDeviceIdWithMerge' and 'ChangeDeviceIdWithoutMerge' methods in DeviceIdCountlyService
+        // We provide null, empty and whitespace ids, over a developer provided and an sdk generated id
+        // Nothing should change: not the id, its type, the consent or a timed event, and no request should be queued
+        [TestCase(null, "device_id")]
+        [TestCase("", "device_id")]
+        [TestCase(" ", "device_id")]
+        [TestCase("", null)]
+        public void ChangeDeviceId_EmptyIdIsIgnored(string emptyId, string currentId)
+        {
+            Countly cly = ConfigureAndInitSDK(currentId, true, new Consents[] { Consents.Events });
+            string deviceId = cly.Device.DeviceId;
+            DeviceIdType type = cly.Device.DeviceIdType;
+            cly.Events.StartEvent("timed_event");
+            cly.RequestHelper._requestRepo.Clear();
+
+            _ = cly.Device.ChangeDeviceIdWithMerge(emptyId);
+            _ = cly.Device.ChangeDeviceIdWithoutMerge(emptyId);
+
+            ValidateDeviceIDAndType(cly, deviceId, type);
+            Assert.AreEqual(deviceId, PlayerPrefs.GetString("DeviceID"));
+            Assert.IsTrue(cly.Consents.CheckConsent(Consents.Events));
+            Assert.IsTrue(cly.Events._timedEvents.ContainsKey("timed_event"));
+            Assert.AreEqual(0, cly.RequestHelper._requestRepo.Count);
+        }
+
+        // Request queue at init
+        // Earlier versions queued requests without a device id, which the server refuses, so no later request was sent
+        // They should be removed at the next init, from memory and from the database, and all others should stay in order
+        [Test]
+        public void StoredRequestsWithoutDeviceId_AreRemovedAtInit()
+        {
+            Countly cly = ConfigureAndInitSDK("device_id", isAutomaticSessionTrackingDisabled: true);
+            foreach (string stored in new[] {
+                "app_key=a&device_id=first&t=0&events=%5B%5D",
+                "app_key=a&device_id=&t=0&begin_session=1",
+                "app_key=a&t=0&old_device_id=first",
+                "app_key=a&device_id=&t=0&old_device_id=first",
+                "device_id=second&app_key=a&t=0",
+                "app_key=a&t=0&device_id=" }) {
+                cly.RequestHelper.AddRequestToQueue(new CountlyRequestModel(null, stored));
+            }
+
+            CloseDBConnectionAndDestroyInstance();
+            cly = ConfigureAndInitSDK(isAutomaticSessionTrackingDisabled: true);
+
+            string[] expected = { "app_key=a&device_id=first&t=0&events=%5B%5D", "device_id=second&app_key=a&t=0" };
+            Assert.AreEqual(expected, cly.RequestHelper._requestRepo.Models.Select(r => r.RequestData.Split(new[] { "&rr=" }, System.StringSplitOptions.None)[0]).ToArray());
+            Assert.AreEqual(2, cly.StorageHelper.RequestDao.LoadAll().Count);
+        }
+
         private bool ValidateMergeOccured(CountlyRequestModel[] requestModels)
         {
             foreach (CountlyRequestModel item in requestModels) {
