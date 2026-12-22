@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
+using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Services;
 using Plugins.CountlySDK;
 using UnityEngine.TestTools;
@@ -358,6 +360,63 @@ namespace Assets.Tests.PlayModeTests
                 names.Add((string)JObject.Parse(CountlyUtils.ParseQueryString(request.RequestData)["crash"])["_name"]);
             }
             return names;
+        }
+
+        // Breadcrumbs of a crash report
+        // We add breadcrumbs, report a crash, and do this again, for both kinds of reports
+        // Each report should have the breadcrumbs since the report before it
+        [Test]
+        public void Breadcrumbs_GoWithOneCrashReport()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            crashes.AddBreadcrumbs("shop opened");
+            crashes.AddBreadcrumbs("item bought");
+            _ = crashes.SendCrashReportAsync("Could not save the game", "SaveGame.Write ()");
+            crashes.AddBreadcrumbs("level started");
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            _ = crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()");
+
+            Assert.AreEqual(new[] { "shop opened\nitem bought", "level started", "" }, QueuedBreadcrumbs());
+        }
+
+        // Breadcrumbs of a crash that is not reported
+        // The same exception comes again within a minute, so it is not reported a second time
+        // Its breadcrumbs should stay for the next report
+        [Test]
+        public void Breadcrumbs_StayWhenACrashIsNotReported()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            crashes.AddBreadcrumbs("level started");
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            _ = crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()");
+
+            Assert.AreEqual(new[] { "", "level started" }, QueuedBreadcrumbs());
+        }
+
+        // Breadcrumbs when the consent for crashes is removed
+        // They were collected with the consent, so they should be gone, also when it is given again
+        [Test]
+        public void Breadcrumbs_AreRemovedWithTheConsent()
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfigConsent(new[] { Consents.Crashes, Consents.Events });
+            configuration.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(configuration);
+            Countly.Instance.CrashReports.AddBreadcrumbs("shop opened");
+
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Events });
+            Assert.AreEqual(1, Countly.Instance.CrashReports._crashBreadcrumbs.Count);
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Crashes });
+            Assert.AreEqual(0, Countly.Instance.CrashReports._crashBreadcrumbs.Count);
+        }
+
+        // The breadcrumbs of every queued crash report
+        private string[] QueuedBreadcrumbs()
+        {
+            return Countly.Instance.RequestHelper._requestRepo.Models
+                .Select(r => (string)JObject.Parse(CountlyUtils.ParseQueryString(r.RequestData)["crash"])["_logs"]).ToArray();
         }
 
         // 'SendAutomaticCrashReport' method in CrashReportsCountlyService
