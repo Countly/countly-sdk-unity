@@ -14,6 +14,7 @@ namespace Assets.Tests.PlayModeTests
     ///  #3 Reserved view keys dropped when custom segmentation fills the value cap
     ///  #4 RemoveSegmentInvalidDataTypes mutating the caller-supplied dictionary
     ///  #6 EndEvent bypassing the sanitize / event-id pipeline
+    ///  #7 Keys that are equal after they are cut to the key length limit
     /// </summary>
     public class SegmentationLogicTests
     {
@@ -35,6 +36,25 @@ namespace Assets.Tests.PlayModeTests
 
             Assert.IsTrue(stopEvent.Segmentation.ContainsKey("a"), "First AddSegmentation key 'a' missing");
             Assert.IsTrue(stopEvent.Segmentation.ContainsKey("b"), "Second AddSegmentation key 'b' was dropped (self-copy bug)");
+        }
+
+        // #7: Two keys can be equal after the cut to the key length limit. The last value stays, as in a dictionary, and
+        // neither the user property call throws nor the event gets lost.
+        [Test]
+        public void KeysThatAreEqualAfterTheCut_KeepTheLastValue()
+        {
+            Countly cly = Countly.Instance;
+            CountlyConfiguration config = TestUtility.CreateBaseConfig().SetMaxKeyLength(10);
+            config.DisableAutomaticSessionTracking();
+            cly.Init(config);
+            Dictionary<string, object> scores = new Dictionary<string, object> { { "best_score_easy", 1 }, { "best_score_hard", 2 } };
+
+            _ = cly.Events.RecordEventAsync("game_over", scores);
+            CountlyEventModel recorded = cly.Events._eventRepo.Dequeue();
+            cly.UserProfile.SetProperties(scores);
+
+            Assert.AreEqual(new Dictionary<string, object> { { "best_score", 2 } }, recorded.Segmentation);
+            Assert.AreEqual(new Dictionary<string, object> { { "best_score", 2 } }, ((UserProfile)cly.UserProfile).CustomDataProperties);
         }
 
         // #2: An over-long custom user-property value must be trimmed to MaxValueSize.
