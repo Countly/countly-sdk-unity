@@ -6,6 +6,23 @@ namespace Plugins.CountlySDK.Helpers
 {
     public class MetricHelper
     {
+        /// <summary>
+        /// The languages Unity reports and their codes, which the server compares with the languages of a translation. They
+        /// are listed by name, as newer Unity versions know more languages, and have two names for Hungarian.
+        /// </summary>
+        private static readonly Dictionary<string, string> LanguageCodes = new Dictionary<string, string>
+        {
+            { "Afrikaans", "af" }, { "Arabic", "ar" }, { "Basque", "eu" }, { "Belarusian", "be" }, { "Bulgarian", "bg" },
+            { "Catalan", "ca" }, { "Chinese", "zh_Hans" }, { "ChineseSimplified", "zh_Hans" }, { "ChineseTraditional", "zh_Hant" },
+            { "Czech", "cs" }, { "Danish", "da" }, { "Dutch", "nl" }, { "English", "en" }, { "Estonian", "et" },
+            { "Faroese", "fo" }, { "Finnish", "fi" }, { "French", "fr" }, { "German", "de" }, { "Greek", "el" },
+            { "Hebrew", "he" }, { "Hindi", "hi" }, { "Hugarian", "hu" }, { "Hungarian", "hu" }, { "Icelandic", "is" },
+            { "Indonesian", "id" }, { "Italian", "it" }, { "Japanese", "ja" }, { "Korean", "ko" }, { "Latvian", "lv" },
+            { "Lithuanian", "lt" }, { "Norwegian", "nb" }, { "Polish", "pl" }, { "Portuguese", "pt" }, { "Romanian", "ro" },
+            { "Russian", "ru" }, { "SerboCroatian", "sh" }, { "Slovak", "sk" }, { "Slovenian", "sl" }, { "Spanish", "es" },
+            { "Swedish", "sv" }, { "Thai", "th" }, { "Turkish", "tr" }, { "Ukrainian", "uk" }, { "Vietnamese", "vi" }
+        };
+
         internal Dictionary<string, string> overridenMetrics;
         readonly string unityPlatform;
 
@@ -88,8 +105,18 @@ namespace Plugins.CountlySDK.Helpers
                 if (overridenMetrics != null && overridenMetrics.ContainsKey("_locale")) {
                     return overridenMetrics["_locale"];
                 }
-                return Application.systemLanguage.ToString();
+                return LanguageCode(Application.systemLanguage);
             }
+        }
+
+        /// <summary>
+        /// The code of a language Unity reports, for example "de" for German.
+        /// </summary>
+        /// <param name="language">language of the device</param>
+        /// <returns>the code, or the name Unity has for it when there is no code, such as "Unknown"</returns>
+        internal static string LanguageCode(SystemLanguage language)
+        {
+            return LanguageCodes.TryGetValue(language.ToString(), out string code) ? code : language.ToString();
         }
 
         public string UnityVersion
