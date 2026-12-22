@@ -537,6 +537,7 @@ namespace Plugins.CountlySDK
             }
 
             _logHelper.Debug("[Countly] OnApplicationQuit");
+            ((ViewCountlyService)Views).StopViewsForBackground();
             if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                 // Its request is stored before the database closes. When there is no time to send it, the next start does.
                 _ = Session?.EndSessionAsync();
@@ -593,6 +594,7 @@ namespace Plugins.CountlySDK
 
                 if (pauseStatus) {
                     HandleAppPauseOrFocus();
+                    ((ViewCountlyService)Views).StopViewsForBackground();
                     HealthCheck?.SaveState();
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                         _ = Session?.EndSessionAsync();
@@ -602,6 +604,7 @@ namespace Plugins.CountlySDK
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                         _ = Session?.BeginSessionAsync();
                     }
+                    ((ViewCountlyService)Views).StartStoppedViews();
                 }
             }
         }

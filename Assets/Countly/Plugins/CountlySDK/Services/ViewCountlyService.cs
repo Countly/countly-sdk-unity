@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Plugins.CountlySDK.Enums;
@@ -17,12 +18,14 @@ namespace Plugins.CountlySDK.Services
             public long ViewStartTimeMs; // If this is 0, the view is not started yet or was paused
             public string ViewName;
             public bool IsAutoStoppedView; // Views started with "startAutoStoppedView" would have this as "true".
-            public bool IsAutoPaused; // This marks that this view automatically paused when going to the background
+            public bool WillStartAgain; // The view was stopped because the app went to the background, and starts again with it
+            public Dictionary<string, object> StartSegmentation; // The segmentation the view was started with
             public Dictionary<string, object> ViewSegmentation;
         }
         private string currentViewID;
         private string previousViewID;
         private readonly string viewEventKey = "[CLY]_view";
+        // By the ID the start call returned. The ID in the view data differs from it once the view started again.
         readonly Dictionary<string, ViewData> viewDataMap = new Dictionary<string, ViewData>();
         readonly Dictionary<string, object> automaticViewSegmentation = new Dictionary<string, object>();
         internal bool _isFirstView = true;
@@ -187,7 +190,7 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info($"[ViewCountlyService] PauseViewWithID, viewID: [{viewID}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "pause");
-                PauseViewWithIDInternal(viewID, false);
+                PauseViewWithIDInternal(viewID);
             }
         }
 
@@ -308,30 +311,85 @@ namespace Plugins.CountlySDK.Services
             AutoCloseRequiredViews(false, null);
 
             ViewData currentViewData = new ViewData();
-            currentViewData.ViewID = safeViewIDGenerator.GenerateValue();
             currentViewData.ViewName = viewName;
-            currentViewData.ViewStartTimeMs = CurrentTimestampMs();
             currentViewData.IsAutoStoppedView = viewShouldBeAutomaticallyStopped;
-
+            currentViewData.StartSegmentation = customViewSegmentation == null ? null : new Dictionary<string, object>(customViewSegmentation);
+            RecordViewStartEvent(currentViewData);
             viewDataMap.Add(currentViewData.ViewID, currentViewData);
+
+            return currentViewData.ViewID;
+        }
+
+        /// <summary>
+        /// Starts the time of a view and records its start event, with a new ID.
+        /// </summary>
+        /// <param name="vd"></param>
+        private void RecordViewStartEvent(ViewData vd)
+        {
+            vd.ViewID = safeViewIDGenerator.GenerateValue();
+            vd.ViewStartTimeMs = CurrentTimestampMs();
             previousViewID = currentViewID;
-            currentViewID = currentViewData.ViewID;
+            currentViewID = vd.ViewID;
 
             Dictionary<string, object> accumulatedEventSegm = new Dictionary<string, object>(automaticViewSegmentation);
 
-            if (customViewSegmentation != null) {
-                _utils.CopyDictionaryToDestination(accumulatedEventSegm, customViewSegmentation, Log);
+            if (vd.StartSegmentation != null) {
+                _utils.CopyDictionaryToDestination(accumulatedEventSegm, vd.StartSegmentation, Log);
             }
 
-            Dictionary<string, object> viewSegmentation = CreateViewEventSegmentation(currentViewData, _isFirstView, true, accumulatedEventSegm);
+            Dictionary<string, object> viewSegmentation = CreateViewEventSegmentation(vd, _isFirstView, true, accumulatedEventSegm);
 
             if (_isFirstView) {
-                Log.Debug($"[ViewCountlyService] StartViewInternal, recording first view in the session, with the viewName: [{viewName}]");
+                Log.Debug($"[ViewCountlyService] RecordViewStartEvent, recording first view in the session, with the viewName: [{vd.ViewName}]");
                 _isFirstView = false;
             }
-            _ = _eventService.RecordEventInternal(viewEventKey, viewSegmentation, 1, 0, null, currentViewData.ViewID);
+            _ = _eventService.RecordEventInternal(viewEventKey, viewSegmentation, 1, 0, null, vd.ViewID);
+        }
 
-            return currentViewData.ViewID;
+        /// <summary>
+        /// Stops the running views when the app goes to the background, so that this time does not count for them. A view the app
+        /// paused itself stays paused.
+        /// </summary>
+        internal void StopViewsForBackground()
+        {
+            lock (LockObj) {
+                foreach (KeyValuePair<string, ViewData> view in viewDataMap.Where(v => v.Value.ViewStartTimeMs > 0).ToList()) {
+                    RecordViewEndEvent(view.Value, null, "StopViewsForBackground");
+                    view.Value.ViewStartTimeMs = 0;
+                    view.Value.WillStartAgain = true;
+
+                    if (!_configuration.RestartViews) {
+                        viewDataMap.Remove(view.Key);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Starts the views again that were stopped because the app went to the background. The auto-stopped one comes last, as it
+        /// was the last one the app started.
+        /// </summary>
+        internal void StartStoppedViews()
+        {
+            if (!_consentService.CheckConsentInternal(Consents.Views)) {
+                Log.Debug("[ViewCountlyService] StartStoppedViews, consent is not given, ignoring the request.");
+                return;
+            }
+
+            lock (LockObj) {
+                foreach (ViewData vd in viewDataMap.Values.Where(v => v.WillStartAgain).OrderBy(v => v.IsAutoStoppedView).ToList()) {
+                    vd.WillStartAgain = false;
+                    RecordViewStartEvent(vd);
+                }
+            }
+        }
+
+        /// <summary>
+        /// The next view is the first one of its session.
+        /// </summary>
+        internal void SessionEnded()
+        {
+            _isFirstView = true;
         }
 
         /// <summary>
@@ -397,7 +455,7 @@ namespace Plugins.CountlySDK.Services
             foreach (var entry in viewDataMap) {
                 ViewData vd = entry.Value;
                 if (closeAllViews || vd.IsAutoStoppedView) {
-                    viewsToRemove.Add(vd.ViewID);
+                    viewsToRemove.Add(entry.Key);
                 }
             }
 
@@ -445,16 +503,17 @@ namespace Plugins.CountlySDK.Services
 
             Log.Debug($"[ViewCountlyService] View [{vd.ViewName}], id: [{vd.ViewID}] is getting closed, start timestamp: [{vd.ViewStartTimeMs}] ms, current timestamp: [{CurrentTimestampMs()}] ms");
             _utils.TruncateSegmentationValues(customViewSegmentation, _configuration.GetMaxSegmentationValues(), "[ViewCountlyService] StopViewWithIDInternal", Log);
-            RecordViewEndEvent(vd, customViewSegmentation, "StopViewWithIDInternal");
-            viewDataMap.Remove(vd.ViewID);
+            if (!vd.WillStartAgain) {
+                RecordViewEndEvent(vd, customViewSegmentation, "StopViewWithIDInternal");
+            }
+            viewDataMap.Remove(viewID);
         }
 
         /// <summary>
         /// Pauses a view with the given ID.
         /// </summary>
         /// <param name="viewID"></param>
-        /// <param name="pausedAutomatically"></param>
-        private void PauseViewWithIDInternal(string viewID, bool pausedAutomatically)
+        private void PauseViewWithIDInternal(string viewID)
         {
             if (!_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] PauseViewWithIDInternal, consent is not given, ignoring the request.");
@@ -475,11 +534,17 @@ namespace Plugins.CountlySDK.Services
 
             ViewData vd = viewDataMap[viewID];
             if (vd == null) {
-                Log.Warning($"[ViewCountlyService] PauseViewWithIDInternal, view id: [{viewID}] has a 'null' value. This should not be happening, auto paused: [{pausedAutomatically}]");
+                Log.Warning($"[ViewCountlyService] PauseViewWithIDInternal, view id: [{viewID}] has a 'null' value. This should not be happening");
                 return;
             }
 
             Log.Debug($"[ViewCountlyService] PauseViewWithIDInternal, pausing view for ID: [{viewID}], name: [{vd.ViewName}]");
+
+            if (vd.WillStartAgain) {
+                // The view already ended when the app went to the background, and now waits for the app to resume it
+                vd.WillStartAgain = false;
+                return;
+            }
 
             if (vd.ViewStartTimeMs == 0) {
                 Log.Warning($"[ViewCountlyService] PauseViewWithIDInternal, pausing a view that is already paused. ID: [{viewID}], name: [{vd.ViewName}]");
@@ -487,7 +552,6 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            vd.IsAutoPaused = pausedAutomatically;
             RecordViewEndEvent(vd, null, "PauseViewWithIDInternal");
             vd.ViewStartTimeMs = 0;
         }
@@ -594,7 +658,7 @@ namespace Plugins.CountlySDK.Services
             }
 
             vd.ViewStartTimeMs = CurrentTimestampMs();
-            vd.IsAutoPaused = false;
+            vd.WillStartAgain = false;
         }
 
         /// <summary>

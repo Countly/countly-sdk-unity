@@ -1,9 +1,11 @@
 ## XX.XX.XX
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings. Without it, the push library and Firebase stay out of the build.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
+* ! Minor breaking change ! Running views now stop when the app goes to the background, and start again as new visits when it comes back. The time in the background no longer counts for a view. The view IDs of the app keep working.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
 * Added the health check feature. The SDK now sends a health check request once after each initialization. Like any request, it updates the user's last seen time on the server.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
+* Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
 * Added "FlushQueues" function in "Countly.Instance" to clear the request and event queues.
@@ -14,6 +16,7 @@
 * Fixed a bug where closing a desktop app did not end its session, so that a session shorter than the update interval counted as 0 seconds.
 * Fixed a bug where, on WebGL, the SDK stopped sending the recorded data and extending the session after a pause, while the game time stood still, or with manual sessions.
 * Fixed a bug where the duration of a view could be a second too long or too short.
+* Fixed a bug where only the first view after the initialization was marked as the first view of a session. It is now the first view of every session.
 * Fixed a bug where an unsent request could be dropped if the queue changed while a request was being sent.
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.

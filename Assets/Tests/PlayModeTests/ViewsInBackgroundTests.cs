@@ -117,6 +117,42 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// An app that starts its views itself when it comes back can turn the restart off. Its views still end in the background.
+        /// </summary>
+        [Test]
+        public void DisabledRestart_LeavesTheViewsStopped()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(Config(false).DisableViewRestartForManualRecording());
+            string viewID = cly.Views.StartView("level");
+            cly.Events._eventRepo.Clear();
+
+            Background(cly);
+            Foreground(cly);
+            cly.Views.StopViewWithID(viewID);
+
+            Assert.AreEqual(new[] { "level idv1 ends after 0 s" }, ViewEvents(cly));
+        }
+
+        /// <summary>
+        /// An app can use its segmentation for something else after the start. A view that starts again has the values of the start.
+        /// </summary>
+        [Test]
+        public void StartSegmentation_IsKeptAsItWas()
+        {
+            Countly cly = InitSDK();
+            Dictionary<string, object> segmentation = new Dictionary<string, object> { { "world", 3 } };
+            cly.Views.StartView("level", segmentation);
+            segmentation["world"] = 4;
+            cly.Events._eventRepo.Clear();
+
+            Background(cly);
+            Foreground(cly);
+
+            Assert.AreEqual("level idv2 starts world=3", ViewEvents(cly)[1]);
+        }
+
+        /// <summary>
         /// The session ends in the background too. A view ends in its session, and is the first view of the next one.
         /// </summary>
         [Test]
