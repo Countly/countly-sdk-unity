@@ -142,6 +142,7 @@ namespace Plugins.CountlySDK.Helpers
             } catch (Exception ex) {
                 _logHelper.Error($"[CountlyStorageHelper] OpenFile, The database is damaged, the next start replaces it: [{ex.Message}]");
                 PlayerPrefs.SetInt(Constants.DatabaseDamaged, 1);
+                PlayerPrefs.Save();
                 return null;
             }
         }

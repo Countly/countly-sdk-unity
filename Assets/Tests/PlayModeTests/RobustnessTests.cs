@@ -61,8 +61,12 @@ namespace Assets.Tests.PlayModeTests
         {
             Countly cly = Countly.Instance;
 
-            LogAssert.Expect(LogType.Warning, new Regex("Countly.Instance.Init"));
+            LogAssert.Expect(LogType.Warning, new Regex("Countly.Instance.Init.*Events"));
             _ = cly.Events.RecordEventAsync("too_early");
+            LogAssert.Expect(LogType.Warning, new Regex("Countly.Instance.Init.*device id"));
+            cly.Device.SetId("too_early");
+            LogAssert.Expect(LogType.Warning, new Regex("Countly.Instance.Init.*AddNotificationListener"));
+            cly.Notifications.AddListener(null);
         }
 
         /// <summary>
