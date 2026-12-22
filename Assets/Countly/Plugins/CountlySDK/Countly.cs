@@ -313,6 +313,10 @@ namespace Plugins.CountlySDK
             StorageHelper.RunMigration(migrationParams);
             Init(requestBuilder, StorageHelper.RequestRepo, StorageHelper.EventRepo, StorageHelper.ConfigDao);
             Device.InitDeviceId(configuration.GetDeviceId());
+            int refused = RequestHelper.RemoveRequestsWithoutDeviceId();
+            if (refused > 0) {
+                _logHelper.Warning($"[Countly] InitInternal, removed stored requests without a device ID, as the server refuses them: [{refused}]");
+            }
             OnInitialisationComplete();
             _logHelper.Debug("[Countly] InitInternal, Finished Initializing SDK.");
         }

@@ -163,6 +163,18 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
+        /// Removes the queued requests that have no device ID. The server refuses such a request every time, so it would
+        /// keep all later ones from being sent. Versions up to 24.8.2 queued them after a device ID change to an empty value.
+        /// </summary>
+        /// <returns>number of removed requests</returns>
+        internal int RemoveRequestsWithoutDeviceId()
+        {
+            const string deviceIdParam = "device_id=";
+            return _requestRepo.RemoveWhere(request => !(request.RequestData ?? "").Split('&')
+                .Any(param => param.StartsWith(deviceIdParam, StringComparison.Ordinal) && param.Length > deviceIdParam.Length));
+        }
+
+        /// <summary>
         /// Decides whether to use a POST or GET method based on configuration and request size, and then send the request accordingly.
         /// </summary>
         private async Task<CountlyResponse> ProcessRequest(CountlyRequestModel model)
