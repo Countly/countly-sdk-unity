@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
@@ -7,6 +8,7 @@ using Plugins.CountlySDK;
 using UnityEngine.TestTools;
 using System.Threading.Tasks;
 using System.Collections.Specialized;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections;
@@ -463,6 +465,77 @@ namespace Assets.Tests.PlayModeTests
             Assert.Greater(thrown, 10);
             Assert.AreEqual(1, QueuedCrashes().Count);
             StringAssert.Contains("thrown on every frame", QueuedCrashes()[0]);
+        }
+
+        // 'SendCrashReportAsync' method in CrashReportsCountlyService
+        // We turn the automatic crash reports off and report an error and an uncaught exception
+        // Only the report the app makes itself should be recorded
+        [Test]
+        public void ManualCrash_IsReportedWhileAutomaticReportsAreOff()
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfig().DisableAutomaticCrashReporting();
+            configuration.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(configuration);
+
+            Countly.Instance.CrashReports.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            _ = Countly.Instance.CrashReports.SendCrashReportAsync("Could not save the game", "SaveGame.Write ()");
+
+            Assert.AreEqual(new List<string> { "Could not save the game" }, QueuedCrashes());
+        }
+
+        // 'SendCrashReportAsync' method in CrashReportsCountlyService
+        // We report an error from a background thread, for example of a download
+        // A report has details of the device that Unity gives on the main thread only, so it should be made there
+        [UnityTest]
+        public IEnumerator ManualCrash_FromABackgroundThread()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            Task report = Task.Run(() => crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()"));
+            DateTime timeout = DateTime.UtcNow.AddSeconds(20);
+            while (!(report.IsCompleted && QueuedCrashes().Count > 0) && DateTime.UtcNow < timeout) {
+                yield return null;
+            }
+
+            Assert.IsNull(report.Exception);
+            Assert.AreEqual(new List<string> { "Download failed" }, QueuedCrashes());
+        }
+
+        // The error of a crash report
+        // We report an error and an uncaught exception that have no stack trace
+        // The server refuses a report without an error, so the message should be the error
+        [TestCase(null)]
+        [TestCase("")]
+        public void CrashWithoutStackTrace_HasTheMessageAsError(string stackTrace)
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            _ = crashes.SendCrashReportAsync("Could not save the game", stackTrace);
+            crashes.SendAutomaticCrashReport("NullReferenceException", stackTrace);
+
+            JObject[] reports = Countly.Instance.RequestHelper._requestRepo.Models.Select(r => JObject.Parse(CountlyUtils.ParseQueryString(r.RequestData)["crash"])).ToArray();
+            Assert.AreEqual(new[] { "Could not save the game", "NullReferenceException" }, reports.Select(r => (string)r["_error"]).ToArray());
+            Assert.AreEqual(new[] { "Could not save the game", "NullReferenceException" }, reports.Select(r => (string)r["_name"]).ToArray());
+        }
+
+        // The device details of a crash report
+        // The device should be its model, like in the metrics of a session, and not the name the user gave to it
+        // The battery level should be a percentage, and left out when Unity does not know it
+        [Test]
+        public void CrashReport_DeviceDetails()
+        {
+            Countly cly = Countly.Instance;
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfig();
+            configuration.DisableAutomaticSessionTracking();
+            configuration.SetMetricOverride(new Dictionary<string, string> { { "_device", "Calculator" } });
+            cly.Init(configuration);
+
+            JObject report = JObject.Parse(JsonConvert.SerializeObject(cly.CrashReports.ExceptionDetailModel("message", "stack trace", true, null),
+                new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
+
+            Assert.AreEqual("Calculator", (string)report["_device"]);
+            float level = SystemInfo.batteryLevel;
+            Assert.AreEqual(level < 0 ? null : Math.Round(level * 100).ToString(), (string)report["_bat"]);
         }
 
         [SetUp]
