@@ -531,7 +531,13 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
 
             if (CustomDataProperties.Count > 0) {
                 utils.TruncateSegmentationValues(CustomDataProperties, config.GetMaxSegmentationValues(), "[UserProfile] ConvertToJSON", Log);
-                ob = JObject.FromObject(CustomDataProperties);
+                foreach (KeyValuePair<string, object> property in CustomDataProperties) {
+                    try {
+                        ob[property.Key] = JToken.FromObject(property.Value);
+                    } catch (JsonException e) {
+                        Log.Warning($"[UserProfile] ConvertToJSON, Value of the property [{property.Key}] has no JSON form, will be skipped: [{e.Message}]");
+                    }
+                }
             }
 
             if (CustomMods.Count > 0) {
@@ -600,12 +606,15 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
         }
     }
 
-    internal override void DeviceIdChanged(string deviceId, bool merged)
+    /// <summary>
+    /// Saves the pending values for the leaving user. What cannot be saved, for example without consent, is dropped, so that
+    /// it does not reach the next user.
+    /// </summary>
+    internal override void DeviceIdWillChange()
     {
-        Log.Info($"[UserProfile] DeviceIdChanged, DeviceId change has occured. New DeviceId: [{deviceId}], Merged: [{merged}]. Calling Save if not merged.");
-        if(!merged) {
-            SaveInternal();
-        }
+        Log.Info("[UserProfile] DeviceIdWillChange, Calling Save for the current user.");
+        SaveInternal();
+        ClearInternal();
     }
     #endregion
 }

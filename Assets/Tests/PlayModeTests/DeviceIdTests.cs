@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
@@ -487,7 +488,8 @@ namespace Assets.Tests.PlayModeTests
                 cly.Device.SetId("second_user");
                 cly.Device.SetId("third_user");
             });
-            for (int frame = 0; frame < 100 && !(changes.IsCompleted && cly.Device.DeviceId == "third_user"); frame++) {
+            DateTime timeout = DateTime.UtcNow.AddSeconds(20);
+            while (!(changes.IsCompleted && cly.Device.DeviceId == "third_user") && DateTime.UtcNow < timeout) {
                 yield return null;
             }
 

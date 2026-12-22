@@ -94,10 +94,10 @@ namespace Plugins.CountlySDK.Services
         /// <param name="newDeviceId">device id to set</param>
         public void SetId(string newDeviceId)
         {
-            lock (LockObj) {
+            _ = OnMainThread(() => {
                 Log.Info($"[DeviceIdCountlyService] SetId, deviceId: [{newDeviceId}]");
-                _ = SetIdInternal(newDeviceId);
-            }
+                SetIdInternal(newDeviceId);
+            });
         }
 
         /// <summary>
@@ -108,7 +108,13 @@ namespace Plugins.CountlySDK.Services
         /// Begins a new session with new Device Id
         /// </summary>
         /// <param name="deviceId">new device id, a null or empty one is ignored</param>
-        public async Task ChangeDeviceIdWithoutMerge(string deviceId)
+        /// <returns>a task that completes when the id is changed: at once on the main thread, otherwise in the next frame</returns>
+        public Task ChangeDeviceIdWithoutMerge(string deviceId)
+        {
+            return OnMainThread(() => ChangeDeviceIdWithoutMergeInternal(deviceId));
+        }
+
+        private void ChangeDeviceIdWithoutMergeInternal(string deviceId)
         {
             lock (LockObj) {
                 Log.Info($"[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, deviceId: [{deviceId}]");
@@ -156,8 +162,6 @@ namespace Plugins.CountlySDK.Services
 
                 _ = _requestCountlyHelper.ProcessQueue();
             }
-
-            await Task.CompletedTask;
         }
 
         /// <summary>
@@ -166,7 +170,13 @@ namespace Plugins.CountlySDK.Services
         /// Merges data for old and new Device Id.
         /// </summary>
         /// <param name="deviceId">new device id, a null or empty one is ignored</param>
-        public async Task ChangeDeviceIdWithMerge(string deviceId)
+        /// <returns>a task that completes when the id is changed: at once on the main thread, otherwise in the next frame</returns>
+        public Task ChangeDeviceIdWithMerge(string deviceId)
+        {
+            return OnMainThread(() => ChangeDeviceIdWithMergeInternal(deviceId));
+        }
+
+        private void ChangeDeviceIdWithMergeInternal(string deviceId)
         {
             lock (LockObj) {
                 Log.Info($"[DeviceIdCountlyService] ChangeDeviceIdWithMerge, deviceId: [{deviceId}]");
@@ -195,11 +205,30 @@ namespace Plugins.CountlySDK.Services
                 _ = _requestCountlyHelper.ProcessQueue();
                 NotifyListeners(true);
             }
-
-            await Task.CompletedTask;
         }
 
-        private async Task SetIdInternal(string newDeviceId)
+        /// <summary>
+        /// Runs a device id change on the main thread, as Unity stores values and reads device metrics only there.
+        /// </summary>
+        /// <param name="change">change to run</param>
+        /// <returns>a task that completes when the change has run</returns>
+        private Task OnMainThread(Action change)
+        {
+            // The code of the app that waits for the change goes on in its own thread, not in this frame
+            TaskCompletionSource<bool> done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                try {
+                    change();
+                    done.SetResult(true);
+                } catch (Exception ex) {
+                    Log.Error($"[DeviceIdCountlyService] OnMainThread, Changing the device id failed: [{ex}]");
+                    done.SetException(ex);
+                }
+            });
+            return done.Task;
+        }
+
+        private void SetIdInternal(string newDeviceId)
         {
             if (_countlyUtils.IsNullEmptyOrWhitespace(newDeviceId)) {
                 Log.Warning("[DeviceIdCountlyService] SetId, Provided id to SetId method is null or empty. Will be ignored.");
@@ -219,9 +248,9 @@ namespace Plugins.CountlySDK.Services
             // SDK generated ID
             // we change device ID with merge so that data is combined
             if (DeviceIdType == DeviceIdType.DeveloperProvided) {
-                await ChangeDeviceIdWithoutMerge(newDeviceId);
+                ChangeDeviceIdWithoutMergeInternal(newDeviceId);
             } else {
-                await ChangeDeviceIdWithMerge(newDeviceId);
+                ChangeDeviceIdWithMergeInternal(newDeviceId);
             }
         }
 
