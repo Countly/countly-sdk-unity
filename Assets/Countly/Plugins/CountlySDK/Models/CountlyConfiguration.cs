@@ -152,7 +152,7 @@ namespace Plugins.CountlySDK.Models
         /// <summary>
         /// Set in the configuration of the services that exist until init. They ignore every call with a warning.
         /// </summary>
-        internal bool IsBeforeInit = false;
+        internal bool IsBeforeInit;
 
         internal Consents[] GivenConsent { get; private set; }
         internal string[] EnabledConsentGroups { get; private set; }

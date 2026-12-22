@@ -30,7 +30,7 @@ namespace Plugins.CountlySDK.Helpers
         /// <summary>
         /// Folder of the database file, set by tests. By default it is the data folder of the app.
         /// </summary>
-        internal static string DatabaseFolder;
+        internal static string DatabaseFolder { get; set; }
         private DB _db;
         internal int CurrentVersion = 0;
         private const long _dbNumber = 3;
