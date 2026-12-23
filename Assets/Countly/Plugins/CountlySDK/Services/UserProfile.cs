@@ -447,6 +447,11 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
                 return;
             }
 
+            if (value is double number && (double.IsNaN(number) || double.IsInfinity(number))) {
+                Log.Warning($"[UserProfile] ModifyCustomData, Provided value: [{value}], for key: [{key}] is not a number. Will be ignored.");
+                return;
+            }
+
             string trimmedKey = key.Trim();
             if (key != trimmedKey) {
                 Log.Verbose($"[UserProfile] ModifyCustomData, Provided key: [{key}], for value: [{value}] has been trimmed.");

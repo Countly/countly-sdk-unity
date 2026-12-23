@@ -54,6 +54,25 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// A calculation in the app can end in a value that is no number. It is ignored, and does not spoil the changes that are
+        /// combined with it.
+        /// </summary>
+        [Test]
+        public void ValuesThatAreNoNumbers_AreIgnored()
+        {
+            Countly cly = InitSDK();
+
+            cly.UserProfile.IncrementBy("coins", 7);
+            cly.UserProfile.IncrementBy("coins", double.NaN);
+            cly.UserProfile.SaveMax("best", double.PositiveInfinity);
+            cly.UserProfile.SaveMax("best", 5);
+            cly.UserProfile.Multiply("speed", double.NegativeInfinity);
+            cly.UserProfile.Save();
+
+            Assert.AreEqual("{\"coins\":{\"$inc\":7.0},\"best\":{\"$max\":5.0}}", Text(SavedProperties(cly).Single()));
+        }
+
+        /// <summary>
         /// The server applies one change per property and request, so different changes go out one after the other.
         /// </summary>
         [Test]
