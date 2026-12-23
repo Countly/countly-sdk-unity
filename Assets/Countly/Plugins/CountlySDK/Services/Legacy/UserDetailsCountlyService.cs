@@ -282,9 +282,8 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 Log.Info("[UserDetailsCountlyService] SaveAsyncInternal");
-                CountlyUserDetailsModel model = new CountlyUserDetailsModel(CustomDataProperties);
-                CustomDataProperties = new Dictionary<string, object> { };
                 AddCustomDetailToRequestQueue(CustomDataProperties);
+                CustomDataProperties = new Dictionary<string, object> { };
             }
 
             await Task.CompletedTask;
@@ -487,6 +486,18 @@ namespace Plugins.CountlySDK.Services
             }
 
             return true;
+        }
+        #endregion
+
+        #region override Methods
+        /// <summary>
+        /// Saves the pending custom properties for the leaving user. What cannot be saved, for example without consent, is
+        /// dropped, so that it does not reach the next user.
+        /// </summary>
+        internal override void DeviceIdWillChange()
+        {
+            _ = SaveAsyncInternal();
+            CustomDataProperties = new Dictionary<string, object>();
         }
         #endregion
     }

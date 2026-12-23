@@ -340,8 +340,9 @@ namespace Assets.Tests.PlayModeTests.Scenarios
 
             SendSameData();
             _ = cly.Device.ChangeDeviceIdWithoutMerge("non_merge_id");
-            // Extract and validate user_details requests: User Profile Request
+            // Extract and validate user_details requests: User Profile Request of the user before the change
             TestUtility.ValidateRQEQSize(cly, 1, 0);
+            StringAssert.Contains("device_id=merge_id&", cly.RequestHelper._requestRepo.Models.Peek().RequestData);
             Dictionary<string, object> up3 = TestUtility.ExtractAndDeserializeUserDetails(cly.RequestHelper._requestRepo.Models);
             TestUtility.ValidateUserDetails(up3, ExpectedSameData());
             cly.RequestHelper._requestRepo.Clear();
@@ -359,7 +360,7 @@ namespace Assets.Tests.PlayModeTests.Scenarios
         // We record events and User Profile data with consent requirement. We also change device id with and without merge
         // Since consent is required, events, device id change with merge and events should be recorded correctly and post id change events shouldn't be recorded
         // A device ID change with merge does not save the User Profile, the cached data is sent with the next save under the new device ID
-        // Expected Request Queue: -Begin session -Event A and B -User Property a12345 = 4 -End Session -Merge ID -Event C -User Data
+        // Expected Request Queue: -Begin session -Event A and B -User Property a12345 = 4 -End Session -Merge ID -Event C -User Data -User Property a12345 = 4
         [Test]
         public void UP_208_CR_CG_M()
         {
@@ -401,7 +402,12 @@ namespace Assets.Tests.PlayModeTests.Scenarios
 
             SendSameData();
             _ = cly.Device.ChangeDeviceIdWithoutMerge("non_merge_id");
-            TestUtility.ValidateRQEQSize(cly, 0, 0);
+            // Extract and validate user_details requests: User Profile Request of the user before the change, saved before the consent is removed
+            TestUtility.ValidateRQEQSize(cly, 1, 0);
+            StringAssert.Contains("device_id=merge_id&", cly.RequestHelper._requestRepo.Models.Peek().RequestData);
+            Dictionary<string, object> up3 = TestUtility.ExtractAndDeserializeUserDetails(cly.RequestHelper._requestRepo.Models);
+            TestUtility.ValidateUserDetails(up3, ExpectedSameData());
+            cly.RequestHelper._requestRepo.Clear();
 
             SendSameData();
             _ = Countly.Instance.Events.RecordEventAsync("BasicEventD");

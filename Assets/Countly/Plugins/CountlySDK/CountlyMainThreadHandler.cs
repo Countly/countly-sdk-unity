@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Threading;
 using Plugins.CountlySDK;
 using UnityEngine;
@@ -7,8 +8,7 @@ public class CountlyMainThreadHandler : MonoBehaviour
 {
     private static CountlyMainThreadHandler _instance;
     private Thread mainThread;
-    private Action _queuedAction;
-    private readonly object lockObject = new object(); // For thread safety
+    private readonly ConcurrentQueue<Action> _queuedActions = new ConcurrentQueue<Action>();
 
     public static CountlyMainThreadHandler Instance
     {
@@ -41,6 +41,10 @@ public class CountlyMainThreadHandler : MonoBehaviour
         return Thread.CurrentThread.ManagedThreadId == mainThread.ManagedThreadId;
     }
 
+    /// <summary>
+    /// Runs an action on the main thread: at once when called there, otherwise in the next frame, in the order of the calls
+    /// </summary>
+    /// <param name="action">action to run</param>
     public void RunOnMainThread(Action action)
     {
         // Check if we are on the main thread
@@ -49,20 +53,15 @@ public class CountlyMainThreadHandler : MonoBehaviour
             action.Invoke();
         } else {
             // If on a different thread, queue the action to be executed on the main thread
-            lock (lockObject) {
-                _queuedAction = action;
-            }
+            _queuedActions.Enqueue(action);
         }
     }
 
     private void Update()
     {
-        // Execute any queued action on the main thread during the Unity Update phase
-        if (_queuedAction != null) {
-            lock (lockObject) {
-                _queuedAction.Invoke();
-                _queuedAction = null;
-            }
+        // Execute the queued actions on the main thread during the Unity Update phase
+        while (_queuedActions.TryDequeue(out Action action)) {
+            action.Invoke();
         }
     }
 }
