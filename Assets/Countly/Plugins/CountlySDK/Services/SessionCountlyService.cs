@@ -273,12 +273,23 @@ namespace Plugins.CountlySDK.Services
         }
 
         #region override Methods
-        internal override async void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
+        internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+        {
+            if (updatedConsents.Contains(Consents.Sessions) && !newConsentValue) {
+                _ = EndSessionAsync();
+            }
+        }
+
+        internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
             if (updatedConsents.Contains(Consents.Sessions) && newConsentValue) {
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    IsSessionInitiated = false;
-                    await BeginSessionAsync();
+                    // begin_session reads device metrics, which Unity allows only on the main thread
+                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                        lock (LockObj) {
+                            _ = BeginSessionAsync();
+                        }
+                    });
                 }
             }
         }
