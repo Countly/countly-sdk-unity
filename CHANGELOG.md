@@ -21,6 +21,7 @@
 * Fixed a bug where, on WebGL, requests carried all of their parameters and the checksum in the URL as well as in the body. They are now sent in the body only, like on the other platforms.
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server, and "RemoteConfigs.Configs" held "result": "Success" instead.
 * Fixed a bug where an invalid server URL was not reported at init, and where no data arrived when the URL ended with several "/" characters. The SDK now logs an error for the first and removes the characters with a warning.
+* Fixed a bug where a failed "RemoteConfigs.Update" had no error message when something other than a Countly server answered, for example the login page of a network.
 * The deprecated "RecordOpenViewAsync", "RecordCloseViewAsync" and the "SendCrashReportAsync" overload with a "LogType" now log a warning that names the call to use instead.
 * Invalid configuration values, except the server URL, and a second "Init" call are now logged at warning level instead of error level. Messages of the SDK's own session handling, such as a session that has not started yet, are now logged at debug level.
 * Fixed a bug where Unity left the push library out of Android builds, so that no push notification arrived. The library now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.

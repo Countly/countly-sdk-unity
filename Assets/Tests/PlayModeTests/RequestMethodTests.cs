@@ -264,6 +264,64 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// Starts a server that reads one form POST per connection, answers it with the given text and resets the
+        /// connection.
+        /// </summary>
+        /// <param name="lastField">the last field of the POST, with its value</param>
+        /// <param name="answer">the whole HTTP answer, or a part of it</param>
+        /// <returns>the server, which the caller stops</returns>
+        private static TcpListener StartPeer(string lastField, string answer)
+        {
+            TcpListener peer = new TcpListener(IPAddress.Loopback, 0);
+            peer.Start();
+            new Thread(() => {
+                try {
+                    while (true) {
+                        Socket client = peer.AcceptSocket();
+                        byte[] buffer = new byte[4096];
+                        string request = "";
+                        int count = 1;
+                        while (count > 0 && !request.EndsWith(lastField, StringComparison.Ordinal)) {
+                            count = client.Receive(buffer);
+                            request += Encoding.ASCII.GetString(buffer, 0, count);
+                        }
+                        client.Send(Encoding.ASCII.GetBytes(answer));
+                        // the client reads what was sent before the reset arrives
+                        Thread.Sleep(200);
+                        client.LingerState = new LingerOption(true, 0);
+                        client.Close();
+                    }
+                } catch (Exception) {
+                    // the test is over
+                }
+            }) { IsBackground = true }.Start();
+            return peer;
+        }
+
+        /// <summary>
+        /// A 200 that is not an answer of a Countly server, for example of the login page of a network, is a failed request
+        /// with an error message.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Request_AnsweredByAnotherServer_HasAnErrorMessage()
+        {
+            Countly cly = InitSDK();
+            TcpListener peer = StartPeer("device_id=b", "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: 13\r\n\r\n<html></html>");
+            try {
+                string url = "http://127.0.0.1:" + ((IPEndPoint)peer.LocalEndpoint).Port + "/i";
+                Task<CountlyResponse> send = Task.Run(() => cly.RequestHelper.PostAsync(url, "app_key=a&device_id=b"));
+                yield return WaitFor(() => send.IsCompleted, "end of the request");
+
+                Assert.IsFalse(send.Result.IsSuccess);
+                Assert.AreEqual(200, send.Result.StatusCode);
+                Assert.AreEqual("<html></html>", send.Result.Data);
+                StringAssert.Contains("(200)", send.Result.ErrorMessage);
+            } finally {
+                peer.Stop();
+            }
+        }
+
+        /// <summary>
         /// A redirect, for example from "http" to "https", is followed with the same POST.
         /// </summary>
         [UnityTest]

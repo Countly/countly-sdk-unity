@@ -274,7 +274,7 @@ namespace Plugins.CountlySDK.Helpers
                 using (StreamReader reader = new StreamReader(response.GetResponseStream())) {
                     countlyResponse.Data = await reader.ReadToEndAsync();
                     countlyResponse.StatusCode = (int)response.StatusCode;
-                    countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
+                    SetSuccess(uri, ref countlyResponse);
                     if (countlyResponse.StatusCode < 200 || countlyResponse.StatusCode >= 300) {
                         countlyResponse.ErrorMessage = $"The remote server returned an error: ({countlyResponse.StatusCode}) {response.StatusDescription}.";
                     }
@@ -401,11 +401,25 @@ namespace Plugins.CountlySDK.Helpers
                 countlyResponse.Data = webRequest.downloadHandler.text;
                 countlyResponse.ErrorMessage = webRequest.error;
                 countlyResponse.StatusCode = code;
-                countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
+                SetSuccess(uri, ref countlyResponse);
                 Log.Debug($"[RequestCountlyHelper] ProcessRequestCoroutine, Request URL: [{uri}], Body: [{body}], Response: [{countlyResponse}]");
             }
             Log.Debug($"[RequestCountlyHelper] ProcessRequestCoroutine, Process completed invoking callback.");
             callback?.Invoke(countlyResponse);
+        }
+
+        /// <summary>
+        /// Sets whether the server accepted the request. When it did not and there is no error message yet, the new one
+        /// says that the answer is not one of a Countly server.
+        /// </summary>
+        /// <param name="uri">the endpoint that answered</param>
+        /// <param name="countlyResponse">the answer with its status and data, changed in place</param>
+        private void SetSuccess(string uri, ref CountlyResponse countlyResponse)
+        {
+            countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
+            if (!countlyResponse.IsSuccess && string.IsNullOrEmpty(countlyResponse.ErrorMessage)) {
+                countlyResponse.ErrorMessage = $"The answer with the status ({countlyResponse.StatusCode}) is not one of a Countly server.";
+            }
         }
 
         /// <summary>
