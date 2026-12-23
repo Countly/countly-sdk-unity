@@ -432,6 +432,25 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The timer runs on a thread of its own, so it would go on after the SDK object is gone.
+        /// </summary>
+        [Test]
+        public void DestroyedSDK_StopsItsTimer()
+        {
+            Countly cly = Countly.Instance;
+            CountlyConfiguration config = TestUtility.CreateBaseConfig();
+            config.DisableAutomaticSessionTracking();
+            cly.Init(config);
+            System.Timers.Timer timer = cly.Session._sessionTimer;
+            Assert.IsTrue(timer.Enabled);
+
+            cly.CloseDBConnection();
+            UnityEngine.Object.DestroyImmediate(cly);
+
+            Assert.IsFalse(timer.Enabled);
+        }
+
+        /// <summary>
         /// Closes the app and starts it again.
         /// </summary>
         /// <returns>the request queue after the start</returns>

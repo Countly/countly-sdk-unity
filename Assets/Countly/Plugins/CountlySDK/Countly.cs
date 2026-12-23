@@ -629,6 +629,12 @@ namespace Plugins.CountlySDK
             UnsubscribeAppLog();
         }
 
+        // The timer runs on a thread of its own and would go on
+        private void OnDestroy()
+        {
+            Session?.StopSessionTimer();
+        }
+
         private void LogCallback(string condition, string stackTrace, LogType type)
         {
             if (type == LogType.Exception) {
