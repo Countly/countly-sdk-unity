@@ -12,7 +12,7 @@ namespace Assets.Tests.PlayModeTests
 {
     /// <summary>
     /// Local HTTP server that answers like a Countly server and records the parameters of every request it gets, with
-    /// its method, path, query, content type and body under the "__" keys.
+    /// its method, path, query, content type, body and "Expect" header under the "__" keys.
     /// "/i" accepts every request with a result, whatever its "method" is; only "/o/sdk" answers a remote config request.
     /// </summary>
     internal sealed class MockServer : IDisposable
@@ -22,6 +22,7 @@ namespace Assets.Tests.PlayModeTests
         internal const string QueryKey = "__query";
         internal const string ContentTypeKey = "__content_type";
         internal const string BodyKey = "__body";
+        internal const string ExpectKey = "__expect";
         internal readonly string Url;
         internal volatile bool Down;
 
@@ -120,6 +121,7 @@ namespace Assets.Tests.PlayModeTests
                 parameters.Add(QueryKey, query);
                 parameters.Add(ContentTypeKey, context.Request.ContentType ?? "");
                 parameters.Add(BodyKey, requestBody);
+                parameters.Add(ExpectKey, context.Request.Headers["Expect"] ?? "");
                 bool down = Down;
                 lock (_requests) {
                     _requests.Add(parameters);

@@ -80,6 +80,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(path, request[MockServer.PathKey]);
             Assert.AreEqual("", request[MockServer.QueryKey], "no parameter travels in the URL");
             StringAssert.StartsWith("application/x-www-form-urlencoded", request[MockServer.ContentTypeKey]);
+            Assert.AreEqual("", request[MockServer.ExpectKey], "some proxies refuse this header");
             Assert.AreEqual(AppKey, request["app_key"]);
             Assert.AreEqual(DeviceId, request["device_id"]);
         }

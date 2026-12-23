@@ -303,6 +303,8 @@ namespace Plugins.CountlySDK.Helpers
             request.ContentType = "application/x-www-form-urlencoded";
             request.Method = "POST";
             request.AllowAutoRedirect = false;
+            // some proxies refuse the "Expect: 100-continue" header that a POST gets by default
+            request.ServicePoint.Expect100Continue = false;
 
             try {
                 using (Stream requestBody = request.GetRequestStream()) {
