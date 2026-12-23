@@ -237,6 +237,72 @@ namespace Assets.Tests.PlayModeTests
             }
         }
 
+        /// <summary>
+        /// A redirect, for example from "http" to "https", is followed with the same POST.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator QueuedRequest_Redirected_IsTheSamePostAtTheNewAddress()
+        {
+            Countly cly = InitSDK();
+            int[] statuses = { 301, 302, 307, 308 };
+            using (MockServer target = new MockServer()) {
+                _server.RedirectTo = target.Url;
+                foreach (int status in statuses) {
+                    _server.RedirectStatus = status;
+                    cly.RequestHelper.AddToRequestQueue(new Dictionary<string, object> { { "marker", "redirected" + status } });
+                    yield return WaitFor(() => {
+                        cly.AttemptToSendStoredRequests();
+                        return cly.RequestHelper._requestRepo.Count == 0;
+                    }, "queue empty after " + status);
+                }
+
+                List<NameValueCollection> requests = target.Requests();
+                Assert.AreEqual(statuses.Select(status => "redirected" + status).ToArray(), requests.Select(request => request["marker"]).ToArray());
+                foreach (NameValueCollection request in requests) {
+                    AssertFormPost(request, "/i");
+                }
+            }
+        }
+
+        /// <summary>
+        /// A server that always redirects to itself gets the request a limited number of times, and the request fails.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Request_RedirectedWithoutEnd_Fails()
+        {
+            Countly cly = InitSDK();
+            _server.RedirectTo = "";
+
+            Task<CountlyResponse> send = cly.RequestHelper.SendImmediateRequestAsync(new Dictionary<string, object> { { "marker", "circle" } });
+            yield return send.AsCoroutine();
+
+            Assert.IsFalse(send.Result.IsSuccess);
+            Assert.AreEqual(301, send.Result.StatusCode);
+            Assert.AreEqual(6, _server.Count);
+            AssertFormPost(_server.Request(5), "/i");
+        }
+
+        /// <summary>
+        /// Only the redirects of a POST are followed, never from HTTPS to HTTP or to something else than a web address.
+        /// </summary>
+        [TestCase("http://a.example/i", 301, "https://a.example/i", "https://a.example/i")]
+        [TestCase("https://a.example/i", 308, "https://www.a.example/i", "https://www.a.example/i")]
+        [TestCase("https://a.example/i", 302, "/countly/i", "https://a.example/countly/i")]
+        [TestCase("https://a.example/i", 301, "http://a.example/i", null)]
+        [TestCase("https://a.example/i", 303, "https://a.example/login", null)]
+        [TestCase("https://a.example/i", 200, "https://b.example/i", null)]
+        [TestCase("https://a.example/i", 301, "ftp://a.example/i", null)]
+        [TestCase("https://a.example/i", 301, null, null)]
+        public void TryGetRedirect_FollowsOnlyWebAddresses(string uri, int status, string location, string expected)
+        {
+            bool followed = RequestCountlyHelper.TryGetRedirect(new Uri(uri), status, location, out Uri target);
+
+            Assert.AreEqual(expected != null, followed);
+            if (followed) {
+                Assert.AreEqual(expected, target.AbsoluteUri);
+            }
+        }
+
         [SetUp]
         public void Begin()
         {

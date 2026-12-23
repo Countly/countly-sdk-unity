@@ -214,6 +214,8 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         internal static Func<string, Task<CountlyResponse>> ImmediateRequestSender;
 
+        private const int MaxRedirects = 5;
+
         /// <summary>
         /// Sends a request right away, outside the request queue, with the base request parameters, and returns the
         /// answer. It is not stored and not retried.
@@ -253,51 +255,30 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Makes an Asynchronous POST request to the Countly server.
+        /// Sends the data to the Countly server as a form POST, also to the address the server redirects to. A failed
+        /// request gives a response that is not successful, and never an exception.
         /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="data"></param>
-        /// <returns></returns>
+        /// <param name="uri">the URL to send to</param>
+        /// <param name="data">the url encoded request data, without the checksum</param>
+        /// <returns>the answer</returns>
         internal async Task<CountlyResponse> PostAsync(string uri, string data)
         {
             CountlyResponse countlyResponse = new CountlyResponse();
 
             try {
-                string query = AddChecksum(data);
-                byte[] dataBytes = Encoding.ASCII.GetBytes(query);
-
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
-                request.ContentLength = dataBytes.Length;
-                request.ContentType = "application/x-www-form-urlencoded";
-                request.Method = "POST";
-
-                using (Stream requestBody = request.GetRequestStream()) {
-                    await requestBody.WriteAsync(dataBytes, 0, dataBytes.Length);
+                byte[] dataBytes = Encoding.ASCII.GetBytes(AddChecksum(data));
+                HttpWebResponse response = await SendFormAsync(new Uri(uri), dataBytes);
+                for (int i = 0; i < MaxRedirects && TryGetRedirect(response.ResponseUri, (int)response.StatusCode, response.Headers["Location"], out Uri target); i++) {
+                    Log.Debug($"[RequestCountlyHelper] PostAsync, The server redirects to: [{target}]");
+                    response.Dispose();
+                    response = await SendFormAsync(target, dataBytes);
                 }
 
-                using (HttpWebResponse response = (HttpWebResponse)await request.GetResponseAsync()) {
-                    int code = (int)response.StatusCode;
-                    using (Stream stream = response.GetResponseStream())
-                    using (StreamReader reader = new StreamReader(stream)) {
-                        string res = await reader.ReadToEndAsync();
-
-                        countlyResponse.Data = res;
-                        countlyResponse.StatusCode = code;
-                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
-                    }
-                }
-            } catch (WebException ex) {
-                countlyResponse.ErrorMessage = ex.Message;
-                if (ex.Response != null) {
-                    HttpWebResponse response = (HttpWebResponse)ex.Response;
-                    int code = (int)response.StatusCode;
-                    using (Stream stream = ex.Response.GetResponseStream())
-                    using (StreamReader reader = new StreamReader(stream)) {
-                        string res = await reader.ReadToEndAsync();
-                        countlyResponse.StatusCode = code;
-                        countlyResponse.Data = res;
-                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
-                    }
+                using (response)
+                using (StreamReader reader = new StreamReader(response.GetResponseStream())) {
+                    countlyResponse.Data = await reader.ReadToEndAsync();
+                    countlyResponse.StatusCode = (int)response.StatusCode;
+                    countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
                 }
             } catch (Exception ex) {
                 // a connection that is closed early gives an IOException or an ObjectDisposedException
@@ -306,6 +287,48 @@ namespace Plugins.CountlySDK.Helpers
 
             Log.Verbose($"[RequestCountlyHelper] PostAsync, Request URL: [{uri}], Body: [{data}], Response: [{countlyResponse.ToString()}]");
             return countlyResponse;
+        }
+
+        /// <summary>
+        /// Sends one form POST and returns its answer, also when that is an error or a redirect. A redirect is not
+        /// followed here, because the automatic one sends a GET without the data.
+        /// </summary>
+        /// <param name="uri">the URL to send to</param>
+        /// <param name="body">the form data</param>
+        /// <returns>the answer</returns>
+        private static async Task<HttpWebResponse> SendFormAsync(Uri uri, byte[] body)
+        {
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
+            request.ContentLength = body.Length;
+            request.ContentType = "application/x-www-form-urlencoded";
+            request.Method = "POST";
+            request.AllowAutoRedirect = false;
+
+            try {
+                using (Stream requestBody = request.GetRequestStream()) {
+                    await requestBody.WriteAsync(body, 0, body.Length);
+                }
+                return (HttpWebResponse)await request.GetResponseAsync();
+            } catch (WebException ex) when (ex.Response is HttpWebResponse) {
+                return (HttpWebResponse)ex.Response;
+            }
+        }
+
+        /// <summary>
+        /// Reads where an answer redirects a POST to. A redirect from HTTPS to HTTP is not one to follow, because it
+        /// would send the data unencrypted.
+        /// </summary>
+        /// <param name="uri">the URL that answered</param>
+        /// <param name="statusCode">status code of the answer</param>
+        /// <param name="location">the "Location" header of the answer, or null</param>
+        /// <param name="target">the URL to repeat the request at</param>
+        /// <returns>true when the request has to be repeated at the target</returns>
+        internal static bool TryGetRedirect(Uri uri, int statusCode, string location, out Uri target)
+        {
+            target = null;
+            bool isRedirect = statusCode == 301 || statusCode == 302 || statusCode == 307 || statusCode == 308;
+            return isRedirect && Uri.TryCreate(uri, location, out target)
+                && (target.Scheme == Uri.UriSchemeHttps || (target.Scheme == Uri.UriSchemeHttp && uri.Scheme == Uri.UriSchemeHttp));
         }
 
         /// <summary>
