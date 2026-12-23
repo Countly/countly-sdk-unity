@@ -30,6 +30,7 @@ namespace Assets.Tests.PlayModeTests
         /// </summary>
         private Countly RestartSDK()
         {
+            Countly.Instance.Session.StopSessionTimer();
             Countly.Instance.CloseDBConnection();
             Object.DestroyImmediate(Countly.Instance);
             return InitSDK();

@@ -41,6 +41,8 @@
 * Fixed a bug where a device ID change from a background thread, for example in the callback of a login, was not stored and not sent to the server.
 * The deprecated "RecordOpenViewAsync", "RecordCloseViewAsync" and the "SendCrashReportAsync" overload with a "LogType" now log a warning that names the call to use instead.
 * Invalid configuration values and a second "Init" call are now logged at warning level instead of error level. Messages of the SDK's own session handling, such as a session that has not started yet, are now logged at debug level.
+* Fixed a bug where no event of a user was sent any more after a text was cut in the middle of an emoji, or after many events with many details waited together. The events that were kept back are sent after the update.
+* Fixed a bug where a user property or a crash report was lost when a text in it was cut in the middle of an emoji.
 * Fixed a bug where Unity left the push library out of Android builds, so that no push notification arrived. The library now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where removing the "Sessions" consent did not end the running session, so that the time since its last update was lost, and where giving it began the session only after the server had answered, or not at all when it was given on a background thread.

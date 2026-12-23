@@ -455,7 +455,7 @@ namespace Plugins.CountlySDK
 
                 bool sessionWasRunning = Session.IsSessionInitiated;
                 Views.StopAllViews(null);
-                Events.AddEventsToRequestQueue();
+                Events.AddEventsToRequestQueue(all: true);
                 UserProfile.Save();
                 if (sessionWasRunning) {
                     _ = Session.EndSessionAsync();
