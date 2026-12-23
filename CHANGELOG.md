@@ -15,6 +15,9 @@
 * Fixed a bug where, on WebGL, the SDK stopped sending the recorded data and extending the session after a pause, while the game time stood still, or with manual sessions.
 * Fixed a bug where the duration of a view could be a second too long or too short.
 * Fixed a bug where an unsent request could be dropped if the queue changed while a request was being sent.
+* Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.
+* Fixed a bug where errors reported with "SendCrashReportAsync" were lost while automatic crash reporting was off, when they came from a background thread, or when they had no stack trace.
+* Fixed a bug where the battery level of a crash report was sent as a fraction instead of a percentage.
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.

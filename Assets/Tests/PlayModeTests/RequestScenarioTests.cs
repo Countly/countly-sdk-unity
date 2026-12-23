@@ -244,6 +244,8 @@ namespace Assets.Tests.PlayModeTests
                 return new JArray(events.Select(MaskedEvent));
             }
             if (name == "crash" && value is JObject crash) {
+                // a machine without a battery sends no level
+                crash["_bat"] = crash["_bat"] ?? "";
                 return Masked(crash, MaskedCrashFields);
             }
             return Sorted(value);
