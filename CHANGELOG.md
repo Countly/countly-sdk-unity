@@ -1,5 +1,6 @@
 ## XX.XX.XX
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings. Without it, the push library and Firebase stay out of the build.
+* ! Minor breaking change ! Repeated calls of the same "UserProfile" method for the same property are now combined until they are saved, for example two calls of "IncrementBy" add up. Different changes of the same property are sent one after the other. Until now only the latest call was sent.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
 * ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view. View IDs keep working. A view that the app never stops also starts again, so stop it when its screen closes.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
@@ -22,6 +23,7 @@
 * Fixed a bug where errors reported with "SendCrashReportAsync" were lost while automatic crash reporting was off, when they came from a background thread, or when they had no stack trace.
 * Fixed a bug where the battery level of a crash report was sent as a fraction instead of a percentage.
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
+* Fixed a bug where the server ignored the second of two equal requests from the same millisecond, for example two equal user property changes. Every request and event now has its own timestamp.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.
 * Fixed a bug where the breadcrumbs of a crash report were sent again with every later one. They are now cleared after each report, and when the "Crashes" consent is removed.
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.
