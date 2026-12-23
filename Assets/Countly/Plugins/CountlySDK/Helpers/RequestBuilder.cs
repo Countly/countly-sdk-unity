@@ -66,8 +66,9 @@ internal class RequestBuilder
     {
         text = Encoding.UTF8.GetString(Encoding.UTF8.GetBytes(text));
         StringBuilder escaped = new StringBuilder(text.Length * 2);
+        int start = 0;
 
-        for (int start = 0; start < text.Length;) {
+        while (start < text.Length) {
             int length = Math.Min(MaxEscapeLength, text.Length - start);
             if (char.IsHighSurrogate(text[start + length - 1])) {
                 length--;
