@@ -90,9 +90,9 @@ namespace Plugins.CountlySDK.Services
         /// <summary>
         /// The session update interval in milliseconds, up to the longest one a timer can have.
         /// </summary>
-        private double TimerInterval()
+        private int TimerInterval()
         {
-            return Math.Min(_configuration.GetUpdateSessionTimerDelay() * 1000d, int.MaxValue);
+            return (int)Math.Min(_configuration.GetUpdateSessionTimerDelay() * 1000L, int.MaxValue);
         }
 
         /// <summary>
@@ -101,7 +101,7 @@ namespace Plugins.CountlySDK.Services
         internal void UpdateTimerInterval()
         {
 #if !UNITY_WEBGL
-            if (_sessionTimer != null && !isInternalTimerStopped && _sessionTimer.Interval != TimerInterval()) {
+            if (_sessionTimer != null && !isInternalTimerStopped && (int)_sessionTimer.Interval != TimerInterval()) {
                 _sessionTimer.Interval = TimerInterval();
             }
 #endif

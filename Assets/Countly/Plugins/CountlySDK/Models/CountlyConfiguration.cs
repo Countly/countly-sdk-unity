@@ -149,8 +149,8 @@ namespace Plugins.CountlySDK.Models
         internal Action<string, LogLevel> LogListener = null;
         internal bool HealthCheckEnabled = true;
         internal bool RestartViews = true;
-        internal string ProvidedBehaviorSettings = null;
-        internal bool AreBehaviorSettingsUpdatesDisabled = false;
+        internal string ProvidedBehaviorSettings;
+        internal bool AreBehaviorSettingsUpdatesDisabled;
 
         /// <summary>
         /// The SDK behavior settings in use. A value they have takes precedence over the one the developer set.

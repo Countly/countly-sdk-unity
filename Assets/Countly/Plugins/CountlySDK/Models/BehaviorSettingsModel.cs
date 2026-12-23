@@ -190,9 +190,9 @@ namespace Plugins.CountlySDK.Models
             return Filter(Filter(segmentation, _segmentation), filterOfEvent);
         }
 
-        private static IDictionary<string, object> Filter(IDictionary<string, object> values, NameFilter filter)
+        private static IDictionary<string, object> Filter(IDictionary<string, object> values, NameFilter names)
         {
-            return values == null || filter == null ? values : values.Where(value => filter.Allows(value.Key)).ToDictionary(value => value.Key, value => value.Value);
+            return values == null || names == null ? values : values.Where(value => names.Allows(value.Key)).ToDictionary(value => value.Key, value => value.Value);
         }
 
         private static bool IsNumber(JToken value)
