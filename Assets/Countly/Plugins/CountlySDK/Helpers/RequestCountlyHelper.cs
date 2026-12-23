@@ -275,6 +275,9 @@ namespace Plugins.CountlySDK.Helpers
                     countlyResponse.Data = await reader.ReadToEndAsync();
                     countlyResponse.StatusCode = (int)response.StatusCode;
                     countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
+                    if (countlyResponse.StatusCode >= 300 && countlyResponse.StatusCode < 400) {
+                        Log.Warning($"[RequestCountlyHelper] PostAsync, The server redirects to: [{response.Headers["Location"]}] with the status: [{countlyResponse.StatusCode}], which is not followed. Set the final server URL if your server has moved.");
+                    }
                 }
             } catch (Exception ex) {
                 // a connection that is closed early gives an IOException or an ObjectDisposedException

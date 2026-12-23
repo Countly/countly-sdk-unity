@@ -11,6 +11,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Plugins.CountlySDK;
+using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
 using UnityEngine;
@@ -32,7 +33,7 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// Initializes the SDK for the local server, without a session, so that it sends nothing by itself.
         /// </summary>
-        private Countly InitSDK(bool forcedPost = false, string salt = null)
+        private Countly InitSDK(bool forcedPost = false, string salt = null, Action<string, LogLevel> logListener = null)
         {
             CountlyConfiguration config = new CountlyConfiguration(AppKey, _server.Url)
                 .SetDeviceId(DeviceId)
@@ -43,6 +44,9 @@ namespace Assets.Tests.PlayModeTests
             }
             if (salt != null) {
                 config.SetParameterTamperingProtectionSalt(salt);
+            }
+            if (logListener != null) {
+                config.SetLogListener(logListener);
             }
 
             Countly.Instance.Init(config);
@@ -283,6 +287,41 @@ namespace Assets.Tests.PlayModeTests
                 foreach (NameValueCollection request in requests) {
                     AssertFormPost(request, "/i");
                 }
+            }
+        }
+
+        /// <summary>
+        /// A redirect to another page, for example to the login page of a network, and one that asks for a GET send
+        /// nothing there. The request stays in the queue, and a warning names the target.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator QueuedRequest_RedirectNotFollowed_StaysInTheQueueWithAWarning()
+        {
+            List<string> warnings = new List<string>();
+            Countly cly = InitSDK(logListener: (message, level) => {
+                if (level == LogLevel.Warning) {
+                    lock (warnings) {
+                        warnings.Add(message);
+                    }
+                }
+            });
+            cly.RequestHelper.AddToRequestQueue(new Dictionary<string, object> { { "marker", "kept" } });
+
+            using (MockServer target = new MockServer()) {
+                foreach (KeyValuePair<string, int> redirect in new Dictionary<string, int> { { target.Url + "/login?from=", 302 }, { target.Url, 303 } }) {
+                    _server.RedirectTo = redirect.Key;
+                    _server.RedirectStatus = redirect.Value;
+                    string expected = $"[{redirect.Key}/i] with the status: [{redirect.Value}]";
+                    yield return WaitFor(() => {
+                        cly.AttemptToSendStoredRequests();
+                        lock (warnings) {
+                            return warnings.Any(message => message.Contains(expected));
+                        }
+                    }, "warning about " + expected);
+                }
+
+                Assert.AreEqual(0, target.Count);
+                Assert.AreEqual(1, cly.RequestHelper._requestRepo.Count);
             }
         }
 
