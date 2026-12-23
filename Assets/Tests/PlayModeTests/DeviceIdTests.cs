@@ -4,6 +4,7 @@ using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK;
 using UnityEngine.TestTools;
 using System.Collections;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Specialized;
 using Plugins.CountlySDK.Enums;
@@ -504,6 +505,47 @@ namespace Assets.Tests.PlayModeTests
             // The session of the new user begins on the main thread, before or after the thread saves the name
             Assert.AreEqual(1, requests.Count(r => r["user_details"] == "{\"name\":\"Second\"}"));
             Assert.AreEqual(1, requests.Count(r => r["begin_session"] == "1"));
+        }
+
+        // Device id changes on a background thread, and again on the main thread before the next frame
+        // The id that is in use should be the stored one, because the next start uses the stored one
+        [UnityTest]
+        public IEnumerator ChangeDeviceId_TwiceInOneFrameStoresTheLastOne()
+        {
+            Countly cly = ConfigureAndInitSDK("alice");
+
+            Task.Factory.StartNew(() => { _ = cly.Device.ChangeDeviceIdWithoutMerge("bob"); }, TaskCreationOptions.LongRunning).Wait();
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("carol");
+            yield return null;
+            yield return null;
+
+            Assert.AreEqual("carol", cly.Device.DeviceId);
+            Assert.AreEqual("carol", PlayerPrefs.GetString("DeviceID"));
+        }
+
+        // Device id changes on a background thread that goes on using the sdk, while the main thread begins the new session
+        // The session should begin under the lock of the sdk, because two threads that add a request at once damage the queue
+        [Test]
+        public void ChangeDeviceId_FromABackgroundThreadBeginsTheSessionUnderTheLock()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig().SetDeviceId("alice").DisableAutoSendUserPropertiesOnSessions());
+            cly.RequestHelper._requestRepo.Clear();
+            ManualResetEventSlim changed = new ManualResetEventSlim();
+
+            Task<int> thread = Task.Factory.StartNew(() => {
+                lock (cly.Device.LockObj) {
+                    _ = cly.Device.ChangeDeviceIdWithoutMerge("bob");
+                    changed.Set();
+                    SpinWait.SpinUntil(() => cly.RequestHelper._requestRepo.Count > 1, 1000);
+                    return cly.RequestHelper._requestRepo.Count;
+                }
+            }, TaskCreationOptions.LongRunning);
+            changed.Wait();
+            CountlyMainThreadHandler.Instance.SendMessage("Update");
+
+            Assert.AreEqual(1, thread.Result);
+            Assert.AreEqual(2, cly.RequestHelper._requestRepo.Count);
         }
 
         // Request queue at init

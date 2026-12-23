@@ -150,7 +150,11 @@ namespace Plugins.CountlySDK.Services
                 //Do not initiate timer again, it is already initiated
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
                     // begin_session reads device metrics, which Unity allows only on the main thread
-                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => { _ = _sessionCountlyService.BeginSessionAsync(); });
+                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                        lock (LockObj) {
+                            _ = _sessionCountlyService.BeginSessionAsync();
+                        }
+                    });
                 }
 
                 NotifyListeners(false);
@@ -238,10 +242,10 @@ namespace Plugins.CountlySDK.Services
             DeviceIdType = type;
 
             //Updating Cache, which Unity allows only on the main thread. The id itself is in use at once, so that what the
-            //calling thread records next belongs to the new user.
+            //calling thread records next belongs to the new user. The id can change again before the main thread stores it.
             CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
-                PlayerPrefs.SetString(Constants.DeviceIDKey, newDeviceId);
-                PlayerPrefs.SetInt(Constants.DeviceIDTypeKey, (int)type);
+                PlayerPrefs.SetString(Constants.DeviceIDKey, DeviceId);
+                PlayerPrefs.SetInt(Constants.DeviceIDTypeKey, (int)DeviceIdType);
             });
 
             Log.Debug($"[DeviceIdCountlyService] UpdateDeviceId, new device id: [{newDeviceId}]");

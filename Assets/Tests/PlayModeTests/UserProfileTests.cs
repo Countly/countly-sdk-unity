@@ -424,6 +424,22 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(new[] { "bob {\"name\":\"Bob\"}" }, UserDetailsRequests(cly));
         }
 
+        // Changing Device ID without merge while a pending value can not be saved, here a text whose cut splits an emoji
+        // The new device id should be in use, and the value should not reach the next user
+        [Test]
+        public void ChangeDeviceIdWithoutMerge_ValueThatCanNotBeSavedDoesNotKeepTheOldUser_M()
+        {
+            Countly cly = InitForAlice(false);
+
+            cly.UserProfile.SetProperty("status", new string('x', 255) + "\uD83D\uDE00");
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("bob");
+            cly.UserProfile.SetProperty("name", "Bob");
+            cly.UserProfile.Save();
+
+            Assert.AreEqual("bob", cly.Device.DeviceId);
+            Assert.AreEqual("bob {\"name\":\"Bob\"}", UserDetailsRequests(cly).Last());
+        }
+
         // Setting a value that has no JSON form, together with others
         // It should be left out, and the other values should be saved, now and later
         [Test]

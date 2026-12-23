@@ -637,7 +637,11 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     internal override void DeviceIdWillChange()
     {
         Log.Info("[UserProfile] DeviceIdWillChange, Calling Save for the current user.");
-        SaveInternal();
+        try {
+            SaveInternal();
+        } catch (Exception ex) {
+            Log.Warning($"[UserProfile] DeviceIdWillChange, The pending values can not be saved and are dropped: [{ex.Message}]");
+        }
         ClearInternal();
     }
     #endregion
