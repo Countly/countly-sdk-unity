@@ -313,8 +313,8 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Reads where an answer redirects a POST to. A redirect from HTTPS to HTTP is not one to follow, because it
-        /// would send the data unencrypted.
+        /// Reads where an answer redirects a POST to. Only a redirect to the same endpoint is one to follow, and none
+        /// from HTTPS to HTTP, because it would send the data unencrypted.
         /// </summary>
         /// <param name="uri">the URL that answered</param>
         /// <param name="statusCode">status code of the answer</param>
@@ -326,7 +326,17 @@ namespace Plugins.CountlySDK.Helpers
             target = null;
             bool isRedirect = statusCode == 301 || statusCode == 302 || statusCode == 307 || statusCode == 308;
             return isRedirect && Uri.TryCreate(uri, location, out target)
-                && (target.Scheme == Uri.UriSchemeHttps || (target.Scheme == Uri.UriSchemeHttp && uri.Scheme == Uri.UriSchemeHttp));
+                && (target.Scheme == Uri.UriSchemeHttps || (target.Scheme == Uri.UriSchemeHttp && uri.Scheme == Uri.UriSchemeHttp))
+                // the login page of a network answers in place of an "http" server, and must not get the data
+                && GetEndpoint(target) == GetEndpoint(uri);
+        }
+
+        /// <summary>
+        /// Returns the last part of the URL's path, which names the endpoint, for example "i" or "sdk".
+        /// </summary>
+        private static string GetEndpoint(Uri uri)
+        {
+            return uri.Segments[uri.Segments.Length - 1].Trim('/');
         }
 
         /// <summary>

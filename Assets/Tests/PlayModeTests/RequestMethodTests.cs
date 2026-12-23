@@ -305,17 +305,23 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// Only the redirects of a POST are followed, never from HTTPS to HTTP or to something else than a web address.
+        /// Only the redirects of a POST to the same endpoint are followed, never from HTTPS to HTTP or to something else
+        /// than a web address.
         /// </summary>
         [TestCase("http://a.example/i", 301, "https://a.example/i", "https://a.example/i")]
         [TestCase("https://a.example/i", 308, "https://www.a.example/i", "https://www.a.example/i")]
         [TestCase("https://a.example/i", 302, "/countly/i", "https://a.example/countly/i")]
+        [TestCase("http://a.example/countly/i?", 302, "https://b.example/i/", "https://b.example/i/")]
+        [TestCase("http://a.example/o/sdk?", 307, "http://b.example/o/sdk", "http://b.example/o/sdk")]
+        [TestCase("http://a.example/i?", 302, "http://login.example/login?from=http://a.example/i", null)]
+        [TestCase("http://a.example/i?", 307, "https://login.example", null)]
+        [TestCase("https://a.example/o/sdk?", 301, "https://a.example/i", null)]
         [TestCase("https://a.example/i", 301, "http://a.example/i", null)]
         [TestCase("https://a.example/i", 303, "https://a.example/login", null)]
         [TestCase("https://a.example/i", 200, "https://b.example/i", null)]
         [TestCase("https://a.example/i", 301, "ftp://a.example/i", null)]
         [TestCase("https://a.example/i", 301, null, null)]
-        public void TryGetRedirect_FollowsOnlyWebAddresses(string uri, int status, string location, string expected)
+        public void TryGetRedirect_FollowsOnlyTheSameEndpoint(string uri, int status, string location, string expected)
         {
             bool followed = RequestCountlyHelper.TryGetRedirect(new Uri(uri), status, location, out Uri target);
 
