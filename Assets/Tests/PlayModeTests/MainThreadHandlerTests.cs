@@ -21,11 +21,11 @@ namespace Assets.Tests.PlayModeTests
             CountlyMainThreadHandler handler = CountlyMainThreadHandler.Instance;
             List<int> ran = new List<int>();
 
-            Task handOver = Task.Run(() => {
+            Task handOver = Task.Factory.StartNew(() => {
                 handler.RunOnMainThread(() => ran.Add(1));
                 handler.RunOnMainThread(() => ran.Add(2));
                 handler.RunOnMainThread(() => ran.Add(3));
-            });
+            }, TaskCreationOptions.LongRunning);
             yield return Frames(handOver);
 
             Assert.AreEqual(new[] { 1, 2, 3 }, ran);
@@ -41,13 +41,13 @@ namespace Assets.Tests.PlayModeTests
             List<string> ran = new List<string>();
 
             LogAssert.ignoreFailingMessages = true;
-            Task handOver = Task.Run(() => {
+            Task handOver = Task.Factory.StartNew(() => {
                 handler.RunOnMainThread(() => {
                     ran.Add("throws");
                     throw new InvalidOperationException("thrown on purpose");
                 });
                 handler.RunOnMainThread(() => ran.Add("next"));
-            });
+            }, TaskCreationOptions.LongRunning);
             yield return Frames(handOver);
             LogAssert.ignoreFailingMessages = false;
 

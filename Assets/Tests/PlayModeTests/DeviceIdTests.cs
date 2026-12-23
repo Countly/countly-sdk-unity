@@ -484,12 +484,12 @@ namespace Assets.Tests.PlayModeTests
             string generatedId = cly.Device.DeviceId;
             cly.RequestHelper._requestRepo.Clear();
 
-            Task login = Task.Run(async () => {
-                await cly.Device.ChangeDeviceIdWithMerge("first_user");
+            Task login = Task.Factory.StartNew(() => {
+                cly.Device.ChangeDeviceIdWithMerge("first_user").Wait();
                 cly.Device.SetId("second_user");
                 cly.UserProfile.SetProperty("name", "Second");
                 cly.UserProfile.Save();
-            });
+            }, TaskCreationOptions.LongRunning);
             System.DateTime timeout = System.DateTime.UtcNow.AddSeconds(20);
             while (!(login.IsCompleted && cly.RequestHelper._requestRepo.Count >= 4) && System.DateTime.UtcNow < timeout) {
                 yield return null;
