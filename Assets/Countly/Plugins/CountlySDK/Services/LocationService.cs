@@ -183,14 +183,14 @@ namespace Plugins.CountlySDK.Services
         /// <summary>
         /// If location consent is removed, the SDK sends a request with an empty "location" parameter.
         /// </summary>
-        private async void OnLocationConsentRemoved()
+        private void OnLocationConsentRemoved()
         {
             City = null;
             Location = null;
             IPAddress = null;
             CountryCode = null;
 
-            await SendRequestWithEmptyLocation();
+            _ = SendRequestWithEmptyLocation();
         }
 
         #region override Methods

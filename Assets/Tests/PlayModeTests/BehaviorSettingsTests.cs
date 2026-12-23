@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
@@ -10,6 +11,7 @@ using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK.Services;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace Assets.Tests.PlayModeTests
 {
@@ -519,6 +521,22 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(new[] { "begin", "location", "end", "begin", "end", "begin" }, Requests(cly));
             Assert.IsNull(Queries(cly)[5]["location"]);
             Assert.IsNull(Queries(cly)[5]["city"]);
+        }
+
+        /// <summary>
+        /// The request that erases the location can fail for any reason. It stays in the queue then, and no exception reaches the
+        /// app, which would fail this test.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Location_TurnedOffByTheServer_HidesAFailedRequest()
+        {
+            Countly cly = InitSDK(TestUtility.CreateBaseConfig());
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            Receive(cly, "{\"lt\":false}");
+            yield return new WaitForSecondsRealtime(0.3f);
+
+            Assert.AreEqual(new[] { "begin", "location" }, Requests(cly));
         }
 
         /// <summary>
