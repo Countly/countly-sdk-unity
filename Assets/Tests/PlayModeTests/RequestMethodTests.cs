@@ -279,11 +279,11 @@ namespace Assets.Tests.PlayModeTests
                     while (true) {
                         Socket client = peer.AcceptSocket();
                         byte[] buffer = new byte[4096];
-                        string request = "";
+                        StringBuilder request = new StringBuilder();
                         int count = 1;
-                        while (count > 0 && !request.EndsWith(lastField, StringComparison.Ordinal)) {
+                        while (count > 0 && !request.ToString().EndsWith(lastField, StringComparison.Ordinal)) {
                             count = client.Receive(buffer);
-                            request += Encoding.ASCII.GetString(buffer, 0, count);
+                            request.Append(Encoding.ASCII.GetString(buffer, 0, count));
                         }
                         client.Send(Encoding.ASCII.GetBytes(answer));
                         // the client reads what was sent before the reset arrives
