@@ -197,7 +197,18 @@ namespace Plugins.CountlySDK.Services
             };
 
             _requestCountlyHelper.AddToRequestQueue(requestParams);
+            ClearBreadcrumbs();
             await _requestCountlyHelper.ProcessQueue();
+        }
+
+        /// <summary>
+        /// Removes the breadcrumbs, so that the next crash report starts with an empty trail.
+        /// </summary>
+        private void ClearBreadcrumbs()
+        {
+            lock (LockObj) {
+                _crashBreadcrumbs.Clear();
+            }
         }
 
         /// <summary>
@@ -224,11 +235,13 @@ namespace Plugins.CountlySDK.Services
 
             string validBreadcrumb = value.Length > _configuration.GetMaxValueSize() ? value.Substring(0, _configuration.GetMaxValueSize()) : value;
 
-            if (_crashBreadcrumbs.Count >= _configuration.GetMaxBreadcrumbCount()) {
-                _crashBreadcrumbs.Dequeue();
-            }
+            lock (LockObj) {
+                if (_crashBreadcrumbs.Count >= _configuration.GetMaxBreadcrumbCount()) {
+                    _crashBreadcrumbs.Dequeue();
+                }
 
-            _crashBreadcrumbs.Enqueue(validBreadcrumb);
+                _crashBreadcrumbs.Enqueue(validBreadcrumb);
+            }
         }
 
         /// <summary>
@@ -289,6 +302,13 @@ namespace Plugins.CountlySDK.Services
         internal override void DeviceIdChanged(string deviceId, bool merged)
         {
 
+        }
+
+        internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
+        {
+            if (updatedConsents.Contains(Consents.Crashes) && !newConsentValue) {
+                ClearBreadcrumbs();
+            }
         }
         #endregion
     }

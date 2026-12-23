@@ -20,6 +20,7 @@
 * Fixed a bug where the battery level of a crash report was sent as a fraction instead of a percentage.
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.
+* Fixed a bug where the breadcrumbs of a crash report were sent again with every later one. They are now cleared after each report, and when the "Crashes" consent is removed.
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.
 * Fixed a bug where calls before "Init" threw an exception into the app. They are now ignored with a warning. For this, features such as "Countly.Instance.Events" are no longer null before "Init". Use "Countly.Instance.IsSDKInitialized" to check if the SDK has started.
 * Fixed a bug where no call worked any more after the scene with the Countly prefab was loaded a second time.
