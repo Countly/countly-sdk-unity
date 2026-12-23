@@ -11,6 +11,7 @@ using UnityEngine.TestTools;
 using System.Linq;
 using System;
 using System.Reflection;
+using System.Threading;
 using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Services;
 
@@ -366,6 +367,68 @@ namespace Assets.Tests.PlayModeTests
             NameValueCollection[] requests = QuitAndRestart(cly);
 
             Assert.AreEqual(1, requests.Count(r => r["end_session"] == "1"));
+        }
+
+        /// <summary>
+        /// The answer to a request cannot be stored after the database closed, so the next start would send the same request once
+        /// more. What is left when the app closes goes out at the next start only.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ApplicationQuit_LeavesTheRestToTheNextStart()
+        {
+            using (MockServer server = new MockServer()) {
+                Countly cly = Countly.Instance;
+                cly.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").DisableHealthCheck());
+                yield return UntilReceived(server, 1);
+                _ = cly.Events.RecordEventAsync("last_event");
+
+                cly.SendMessage("OnApplicationQuit");
+                yield return new UnityEngine.WaitForSecondsRealtime(0.5f);
+                Assert.AreEqual(1, server.Count);
+
+                UnityEngine.Object.DestroyImmediate(cly);
+                Countly.Instance.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").DisableHealthCheck());
+                yield return UntilReceived(server, 4);
+                string[] kinds = { "begin_session", "events", "end_session" };
+                Assert.AreEqual(new[] { "begin_session", "events", "end_session", "begin_session" }, server.Requests().Select(r => kinds.First(k => r[k] != null)).ToArray());
+            }
+        }
+
+        /// <summary>
+        /// Waits until the server has a number of requests and the SDK has its answers.
+        /// </summary>
+        private IEnumerator UntilReceived(MockServer server, int count)
+        {
+            DateTime timeout = DateTime.UtcNow.AddSeconds(20);
+            while ((server.Count < count || Countly.Instance.RequestHelper._requestRepo.Count > 0) && DateTime.UtcNow < timeout) {
+                yield return null;
+            }
+        }
+
+        /// <summary>
+        /// Another thread can use the SDK while the app closes. The end of the session waits for that call, as both change the
+        /// queues.
+        /// </summary>
+        [Test]
+        public void ApplicationQuit_WaitsForACallOnAnotherThread()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig());
+            cly.RequestHelper._requestRepo.Clear();
+            ManualResetEventSlim locked = new ManualResetEventSlim();
+
+            Task<int> call = Task.Factory.StartNew(() => {
+                lock (cly.lockObj) {
+                    locked.Set();
+                    SpinWait.SpinUntil(() => cly.RequestHelper._requestRepo.Count > 0, 1000);
+                    return cly.RequestHelper._requestRepo.Count;
+                }
+            }, TaskCreationOptions.LongRunning);
+            locked.Wait();
+            cly.SendMessage("OnApplicationQuit");
+
+            Assert.AreEqual(0, call.Result);
+            Assert.AreEqual(1, cly.RequestHelper._requestRepo.Count);
         }
 
         /// <summary>
