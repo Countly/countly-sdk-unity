@@ -191,12 +191,15 @@ namespace Plugins.CountlySDK
                 throw new ArgumentNullException(configuration.GetAppKey(), "App Key is required.");
             }
 
-            if (configuration.GetServerUrl()[configuration.GetServerUrl().Length - 1] == '/') {
-                configuration.ServerUrl = configuration.GetServerUrl().Remove(configuration.GetServerUrl().Length - 1);
+            string serverUrl = configuration.GetServerUrl().Trim();
+            if (serverUrl.EndsWith("/", StringComparison.Ordinal)) {
+                _logHelper.Warning($"[Countly] InitInternal, The server URL: [{serverUrl}] ends with \"/\", which is removed.");
+                serverUrl = serverUrl.TrimEnd('/');
             }
+            configuration.ServerUrl = serverUrl;
 
-            if (!CountlyUtils.IsValidServerUrl(configuration.GetServerUrl())) {
-                _logHelper.Error($"[Countly] InitInternal, Invalid server URL: [{configuration.GetServerUrl()}]. No request can be sent, because it is not an absolute \"http\" or \"https\" URL.");
+            if (!CountlyUtils.IsValidServerUrl(serverUrl)) {
+                _logHelper.Error($"[Countly] InitInternal, Invalid server URL: [{serverUrl}]. Requests to it can fail, because it is not an absolute \"http\" or \"https\" URL without a query and a fragment.");
             }
 
             _logHelper.Debug($"[Countly] InitInternal, SDK initialized with the URL: [{configuration.GetServerUrl()}] and the appKey: [{configuration.GetAppKey()}]");

@@ -214,6 +214,35 @@ namespace Assets.Tests.PlayModeTests
             }
         }
 
+        /// <summary>
+        /// Spaces around the server URL and every "/" at its end are removed at init, the latter with a warning, and the
+        /// rest is no invalid URL.
+        /// </summary>
+        [TestCase("http://127.0.0.1:9", false)]
+        [TestCase("http://127.0.0.1:9//", true)]
+        [TestCase(" http://127.0.0.1:9/ ", true)]
+        public void Init_ServerUrl_SpacesAndTrailingSlashesAreRemoved(string serverUrl, bool isWarned)
+        {
+            List<string> messages = new List<string>();
+            CountlyConfiguration config = new CountlyConfiguration(_appKey, serverUrl)
+                .DisableHealthCheck()
+                .SetLogListener((message, level) => {
+                    if (level == LogLevel.Error || level == LogLevel.Warning) {
+                        lock (messages) {
+                            messages.Add(message);
+                        }
+                    }
+                });
+            Countly.Instance.Init(config);
+
+            Assert.AreEqual("http://127.0.0.1:9", Countly.Instance.Configuration.GetServerUrl());
+            Assert.AreEqual("http://127.0.0.1:9/i?", Countly.Instance.Utils.ServerInputUrl);
+            lock (messages) {
+                Assert.AreEqual(isWarned ? 1 : 0, messages.Count(message => message.Contains("which is removed")));
+                Assert.IsFalse(messages.Any(message => message.Contains("Invalid server URL")));
+            }
+        }
+
         [Test]
         public void NewConfigConstructor_DefaultValues()
         {
