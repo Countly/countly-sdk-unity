@@ -85,6 +85,29 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The deprecated forced POST option, which has no effect, is warned about once and counted, and only when it is on.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void HealthCheck_CountsTheForcedPostOption(bool forcedPost)
+        {
+            List<string> warnings = new List<string>();
+            CountlyConfiguration config = HealthCheckConfig().SetLogListener((message, level) => {
+                if (level == LogLevel.Warning && message.Contains("EnableForcedHttpPost")) {
+                    warnings.Add(message);
+                }
+            });
+            if (forcedPost) {
+                config.EnableForcedHttpPost();
+            }
+
+            Countly.Instance.Init(config);
+
+            Assert.AreEqual(forcedPost ? 1 : 0, warnings.Count);
+            Assert.AreEqual(forcedPost ? 1 : 0, Code(JObject.Parse(_sentRequests[0]["hc"]), "w120"));
+        }
+
+        /// <summary>
         /// Disabled, nothing is sent, but warnings are still counted.
         /// </summary>
         [Test]

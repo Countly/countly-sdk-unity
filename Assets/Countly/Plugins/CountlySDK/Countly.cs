@@ -208,6 +208,13 @@ namespace Plugins.CountlySDK
                 _logHelper.Debug("[Countly] InitInternal, Parameter Tampering Protection enabled.");
             }
 
+#pragma warning disable CS0618
+            if (configuration.IsForcedHttpPostEnabled()) {
+#pragma warning restore CS0618
+                _logHelper.Warning("[Countly] InitInternal, \"EnableForcedHttpPost\" and \"EnablePost\" are deprecated and have no effect, because every request is sent as an HTTP POST.");
+                _logHelper.RecordLogCode("w120");
+            }
+
             if (configuration.GetNotificationMode() != TestMode.None) {
                 _logHelper.Debug("[Countly] InitInternal, Push Notifications enabled.");
             }
