@@ -536,15 +536,18 @@ namespace Plugins.CountlySDK
                 return;
             }
 
-            _logHelper.Debug("[Countly] OnApplicationQuit");
-            ((ViewCountlyService)Views).StopViewsForBackground();
-            if (!Configuration.IsAutomaticSessionTrackingDisabled) {
-                // Its request is stored before the database closes. When there is no time to send it, the next start does.
-                _ = Session?.EndSessionAsync();
+            lock (lockObj) {
+                _logHelper.Debug("[Countly] OnApplicationQuit");
+                // The answer to a request could not be stored after the database closed, and the next start would send it again
+                RequestHelper.StopSending();
+                ((ViewCountlyService)Views).StopViewsForBackground();
+                if (!Configuration.IsAutomaticSessionTrackingDisabled) {
+                    _ = Session?.EndSessionAsync();
+                }
+                HealthCheck?.SaveState();
+                Session?._sessionTimer?.Dispose();
+                StorageHelper?.CloseDB();
             }
-            HealthCheck?.SaveState();
-            Session?._sessionTimer?.Dispose();
-            StorageHelper?.CloseDB();
         }
 
         internal void CloseDBConnection()
