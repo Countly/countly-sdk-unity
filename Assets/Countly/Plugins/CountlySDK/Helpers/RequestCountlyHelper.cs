@@ -195,23 +195,16 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Decides whether to use a POST or GET method based on configuration and request size, and then send the request accordingly.
+        /// Sends the request as a form POST, with its data in the body.
         /// </summary>
-        private async Task<CountlyResponse> SendAsync(string uri, string data)
+        private Task<CountlyResponse> SendAsync(string uri, string data)
         {
-            bool shouldPost = _config.IsForcedHttpPostEnabled() || data.Length > 2000;
-
 #if UNITY_WEBGL
-            // There is not HTTP GET for WebGL. We always do a HTTP POST
+            // WebGL has no HttpWebRequest, so the request goes through UnityWebRequest
             Log.Debug($"[RequestCountlyHelper] SendAsync, Calling StartProcessRequestRoutine for WebGL");
-            return await StartProcessRequestRoutine(uri, data);
+            return StartProcessRequestRoutine(uri, data);
 #else
-            if (shouldPost) {
-                Log.Debug($"[RequestCountlyHelper] SendAsync, Using HTTP POST");
-                return await Task.Run(() => PostAsync(uri, data));
-            }
-            Log.Debug($"[RequestCountlyHelper] SendAsync, Using HTTP GET");
-            return await Task.Run(() => GetAsync(uri, data));
+            return Task.Run(() => PostAsync(uri, data));
 #endif
         }
 
@@ -257,52 +250,6 @@ namespace Plugins.CountlySDK.Helpers
                 }
             }
             return query;
-        }
-
-        /// <summary>
-        /// Makes an Asynchronous GET request to the Countly server.
-        /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="data"></param>
-        /// <returns></returns>
-        internal async Task<CountlyResponse> GetAsync(string uri, string data)
-        {
-            Log.Verbose($"[RequestCountlyHelper] GetAsync, calling with request: [{uri}], params: [{data}]");
-
-            CountlyResponse countlyResponse = new CountlyResponse();
-            string query = AddChecksum(data);
-            string url = uri + query;
-
-            try {
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
-                using (HttpWebResponse response = (HttpWebResponse)await request.GetResponseAsync()) {
-                    int code = (int)response.StatusCode;
-                    using (Stream stream = response.GetResponseStream())
-                    using (StreamReader reader = new StreamReader(stream)) {
-                        string res = await reader.ReadToEndAsync();
-
-                        countlyResponse.Data = res;
-                        countlyResponse.StatusCode = code;
-                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
-                    }
-                }
-            } catch (WebException ex) {
-                countlyResponse.ErrorMessage = ex.Message;
-                if (ex.Response != null) {
-                    HttpWebResponse response = (HttpWebResponse)ex.Response;
-                    int code = (int)response.StatusCode;
-                    using (Stream stream = ex.Response.GetResponseStream())
-                    using (StreamReader reader = new StreamReader(stream)) {
-                        string res = await reader.ReadToEndAsync();
-                        countlyResponse.StatusCode = code;
-                        countlyResponse.Data = res;
-                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
-                    }
-                }
-            }
-
-            Log.Verbose($"[RequestCountlyHelper] GetAsync, Request URL: [{url}], Params: [{query}], Response: [{countlyResponse.ToString()}]");
-            return countlyResponse;
         }
 
         /// <summary>

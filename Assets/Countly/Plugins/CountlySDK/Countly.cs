@@ -204,10 +204,6 @@ namespace Plugins.CountlySDK
             }
             _logHelper.Debug($"[Countly] InitInternal, Final session duration: [{configuration.GetUpdateSessionTimerDelay()}]");
 
-            if (configuration.IsForcedHttpPostEnabled()) {
-                _logHelper.Debug("[Countly] InitInternal, Forced HTTP POST enabled.");
-            }
-
             if (configuration.GetParameterTamperingProtectionSalt() != null) {
                 _logHelper.Debug("[Countly] InitInternal, Parameter Tampering Protection enabled.");
             }

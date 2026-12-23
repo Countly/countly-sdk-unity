@@ -39,9 +39,9 @@ namespace Plugins.CountlySDK.Models
         public string Salt = null;
 
         /// <summary>
-        /// Set to send all requests made to the Countly server using HTTP POST.
+        /// Has no effect. Every request is sent as an HTTP POST.
         /// </summary>
-        [Obsolete("EnablePost is deprecated. Use EnableForcedHttpPost() instead.")]
+        [Obsolete("EnablePost is deprecated and has no effect. Every request is sent as an HTTP POST.")]
         public bool EnablePost = false;
 
         /// <summary>
@@ -309,9 +309,10 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
-        /// Enables to send all requests made to the Countly server using HTTP POST.
+        /// Has no effect. Every request is sent as an HTTP POST.
         /// </summary>
         /// <returns>Modified instance of the CountlyConfiguration</returns>
+        [Obsolete("EnableForcedHttpPost is deprecated and has no effect. Every request is sent as an HTTP POST.")]
         public CountlyConfiguration EnableForcedHttpPost()
         {
             EnablePost = true;
@@ -533,7 +534,7 @@ namespace Plugins.CountlySDK.Models
         public string GetParameterTamperingProtectionSalt() { return Salt; }
 
         /// <summary>
-        /// Returns true if it's set to send all requests made to the Countly server using HTTP POST.
+        /// Returns true if "EnableForcedHttpPost" was called. It has no effect, as every request is sent as an HTTP POST.
         /// </summary>
         public bool IsForcedHttpPostEnabled() { return EnablePost; }
 

@@ -1,0 +1,217 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Collections.Specialized;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using Plugins.CountlySDK;
+using Plugins.CountlySDK.Helpers;
+using Plugins.CountlySDK.Models;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Assets.Tests.PlayModeTests
+{
+    /// <summary>
+    /// Every request goes to the server as a form POST with its parameters in the body and none in the URL, whatever
+    /// its size and whatever the configuration says.
+    /// </summary>
+    public class RequestMethodTests
+    {
+        private const string AppKey = "772c091355076ead703f987fee94490";
+        private const string DeviceId = "request_method_device";
+        private const string Salt = "request-method-salt";
+        private MockServer _server;
+
+        /// <summary>
+        /// Initializes the SDK for the local server, without a session, so that it sends nothing by itself.
+        /// </summary>
+        private Countly InitSDK(bool forcedPost = false, string salt = null)
+        {
+            CountlyConfiguration config = new CountlyConfiguration(AppKey, _server.Url)
+                .SetDeviceId(DeviceId)
+                .DisableHealthCheck();
+            config.DisableAutomaticSessionTracking();
+            if (forcedPost) {
+                config.EnableForcedHttpPost();
+            }
+            if (salt != null) {
+                config.SetParameterTamperingProtectionSalt(salt);
+            }
+
+            Countly.Instance.Init(config);
+            return Countly.Instance;
+        }
+
+        /// <summary>
+        /// Queues a request with the given custom parameter and sends the queue.
+        /// </summary>
+        private IEnumerator QueueAndSend(Countly cly, string key, string value)
+        {
+            cly.RequestHelper.AddToRequestQueue(new Dictionary<string, object> { { key, value } });
+            cly.AttemptToSendStoredRequests();
+            yield return WaitFor(() => _server.Count >= 1, "request at the server");
+        }
+
+        /// <summary>
+        /// Waits frame by frame until the condition holds, and fails the test after the timeout.
+        /// </summary>
+        private IEnumerator WaitFor(Func<bool> condition, string description, float timeoutSeconds = 30f)
+        {
+            float end = Time.realtimeSinceStartup + timeoutSeconds;
+            while (!condition() && Time.realtimeSinceStartup < end) {
+                yield return null;
+            }
+            Assert.IsTrue(condition(), "Timed out waiting for: " + description);
+        }
+
+        /// <summary>
+        /// Asserts that the request is a form POST to the path, with nothing in the URL and the base parameters in the body.
+        /// </summary>
+        private void AssertFormPost(NameValueCollection request, string path)
+        {
+            Assert.AreEqual("POST", request[MockServer.MethodKey]);
+            Assert.AreEqual(path, request[MockServer.PathKey]);
+            Assert.AreEqual("", request[MockServer.QueryKey], "no parameter travels in the URL");
+            StringAssert.StartsWith("application/x-www-form-urlencoded", request[MockServer.ContentTypeKey]);
+            Assert.AreEqual(AppKey, request["app_key"]);
+            Assert.AreEqual(DeviceId, request["device_id"]);
+        }
+
+        /// <summary>
+        /// The SHA-256 of the text as lowercase hex, as the SDK writes the checksum.
+        /// </summary>
+        private static string Sha256Hex(string text)
+        {
+            using (SHA256 sha256 = SHA256.Create()) {
+                return string.Concat(sha256.ComputeHash(Encoding.UTF8.GetBytes(text)).Select(b => b.ToString("x2")));
+            }
+        }
+
+        /// <summary>
+        /// A short queued request, which used to go as a GET, is a POST with an empty query, and leaves the queue.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator QueuedRequest_IsPostWithEmptyQuery()
+        {
+            Countly cly = InitSDK();
+
+            yield return QueueAndSend(cly, "marker", "short");
+            yield return WaitFor(() => cly.RequestHelper._requestRepo.Count == 0, "queue empty");
+
+            NameValueCollection request = _server.Requests().Single();
+            AssertFormPost(request, "/i");
+            Assert.AreEqual("short", request["marker"]);
+            Assert.AreEqual("0", request["rr"]);
+        }
+
+        /// <summary>
+        /// "EnableForcedHttpPost" has no effect any more: the request is the same POST.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator QueuedRequest_WithForcedPost_IsTheSamePost()
+        {
+            Countly cly = InitSDK(forcedPost: true);
+
+            yield return QueueAndSend(cly, "marker", "forced");
+
+            NameValueCollection request = _server.Requests().Single();
+            AssertFormPost(request, "/i");
+            Assert.AreEqual("forced", request["marker"]);
+        }
+
+        /// <summary>
+        /// A request over 2000 characters is a POST, as before, with its whole value in the body.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator QueuedRequest_Long_IsPost()
+        {
+            Countly cly = InitSDK();
+            string longValue = new string('a', 3000);
+
+            yield return QueueAndSend(cly, "marker", longValue);
+
+            NameValueCollection request = _server.Requests().Single();
+            AssertFormPost(request, "/i");
+            Assert.AreEqual(longValue, request["marker"]);
+        }
+
+        /// <summary>
+        /// With a salt, the checksum is in the body and covers the body before it, and the URL stays empty.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator QueuedRequest_WithSalt_HasTheChecksumInTheBody()
+        {
+            Countly cly = InitSDK(salt: Salt);
+
+            yield return QueueAndSend(cly, "marker", "salted");
+
+            NameValueCollection request = _server.Requests().Single();
+            AssertFormPost(request, "/i");
+            string body = request[MockServer.BodyKey];
+            int checksumAt = body.LastIndexOf("&checksum256=", StringComparison.Ordinal);
+            Assert.Greater(checksumAt, 0);
+            Assert.AreEqual(Sha256Hex(body.Substring(0, checksumAt) + Salt), request["checksum256"]);
+        }
+
+        /// <summary>
+        /// When the server answers with an error, the request stays queued and is sent again as the same POST.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator QueuedRequest_ServerError_StaysAndIsSentAgainAsPost()
+        {
+            Countly cly = InitSDK();
+            _server.Down = true;
+
+            yield return QueueAndSend(cly, "marker", "retried");
+            Assert.AreEqual(1, cly.RequestHelper._requestRepo.Count);
+
+            _server.Down = false;
+            yield return WaitFor(() => {
+                cly.AttemptToSendStoredRequests();
+                return cly.RequestHelper._requestRepo.Count == 0;
+            }, "queue empty");
+
+            List<NameValueCollection> requests = _server.Requests();
+            Assert.AreEqual(2, requests.Count);
+            foreach (NameValueCollection request in requests) {
+                AssertFormPost(request, "/i");
+                Assert.AreEqual("retried", request["marker"]);
+            }
+        }
+
+        /// <summary>
+        /// A request sent right away, outside the queue, is a POST to "/i" with an empty query.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ImmediateRequest_IsPostWithEmptyQuery()
+        {
+            Countly cly = InitSDK();
+
+            Task<CountlyResponse> send = cly.RequestHelper.SendImmediateRequestAsync(new Dictionary<string, object> { { "marker", "immediate" } });
+            yield return send.AsCoroutine();
+
+            Assert.IsTrue(send.Result.IsSuccess);
+            NameValueCollection request = _server.Requests().Single();
+            AssertFormPost(request, "/i");
+            Assert.AreEqual("immediate", request["marker"]);
+        }
+
+        [SetUp]
+        public void Begin()
+        {
+            TestUtility.TestCleanup();
+            _server = new MockServer();
+        }
+
+        [TearDown]
+        public void End()
+        {
+            TestUtility.TestCleanup();
+            _server.Dispose();
+        }
+    }
+}
