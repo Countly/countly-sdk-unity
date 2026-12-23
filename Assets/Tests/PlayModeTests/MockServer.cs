@@ -33,11 +33,10 @@ namespace Assets.Tests.PlayModeTests
         internal volatile string RemoteConfig;
 
         /// <summary>
-        /// URL of the server that every request is redirected to with RedirectStatus. An empty text gives a relative
-        /// address, so the server redirects to itself. Null answers the requests here.
+        /// URL of the server that every request is redirected to, and the status of the redirect. An empty URL gives a
+        /// relative address, so the server redirects to itself. Null answers the requests here.
         /// </summary>
-        internal volatile string RedirectTo;
-        internal volatile int RedirectStatus = 301;
+        internal volatile Tuple<string, int> Redirect;
         private readonly HttpListener _listener = new HttpListener();
         private readonly List<NameValueCollection> _requests = new List<NameValueCollection>();
         private readonly ManualResetEventSlim _gate = new ManualResetEventSlim(true);
@@ -136,9 +135,10 @@ namespace Assets.Tests.PlayModeTests
                         status = configured ? 200 : 400;
                         answer = configured ? RemoteConfig : "{\"result\":\"Error while fetching remote config data.\"}";
                     }
-                    if (RedirectTo != null) {
-                        status = RedirectStatus;
-                        context.Response.RedirectLocation = RedirectTo + parameters[PathKey];
+                    Tuple<string, int> redirect = Redirect;
+                    if (redirect != null) {
+                        status = redirect.Item2;
+                        context.Response.RedirectLocation = redirect.Item1 + parameters[PathKey];
                     }
                     byte[] body = Encoding.UTF8.GetBytes(answer);
                     context.Response.StatusCode = down ? 503 : status;

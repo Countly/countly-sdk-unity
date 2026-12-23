@@ -272,9 +272,8 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = InitSDK();
             int[] statuses = { 301, 302, 307, 308 };
             using (MockServer target = new MockServer()) {
-                _server.RedirectTo = target.Url;
                 foreach (int status in statuses) {
-                    _server.RedirectStatus = status;
+                    _server.Redirect = Tuple.Create(target.Url, status);
                     cly.RequestHelper.AddToRequestQueue(new Dictionary<string, object> { { "marker", "redirected" + status } });
                     yield return WaitFor(() => {
                         cly.AttemptToSendStoredRequests();
@@ -309,8 +308,7 @@ namespace Assets.Tests.PlayModeTests
 
             using (MockServer target = new MockServer()) {
                 foreach (KeyValuePair<string, int> redirect in new Dictionary<string, int> { { target.Url + "/login?from=", 302 }, { target.Url, 303 } }) {
-                    _server.RedirectTo = redirect.Key;
-                    _server.RedirectStatus = redirect.Value;
+                    _server.Redirect = Tuple.Create(redirect.Key, redirect.Value);
                     string expected = $"[{redirect.Key}/i] with the status: [{redirect.Value}]";
                     yield return WaitFor(() => {
                         cly.AttemptToSendStoredRequests();
@@ -332,7 +330,7 @@ namespace Assets.Tests.PlayModeTests
         public IEnumerator Request_RedirectedWithoutEnd_Fails()
         {
             Countly cly = InitSDK();
-            _server.RedirectTo = "";
+            _server.Redirect = Tuple.Create("", 301);
 
             Task<CountlyResponse> send = cly.RequestHelper.SendImmediateRequestAsync(new Dictionary<string, object> { { "marker", "circle" } });
             yield return send.AsCoroutine();
@@ -356,7 +354,7 @@ namespace Assets.Tests.PlayModeTests
         [TestCase("http://a.example/i?", 307, "https://login.example", null)]
         [TestCase("https://a.example/o/sdk?", 301, "https://a.example/i", null)]
         [TestCase("https://a.example/i", 301, "http://a.example/i", null)]
-        [TestCase("https://a.example/i", 303, "https://a.example/login", null)]
+        [TestCase("https://a.example/i", 303, "https://b.example/i", null)]
         [TestCase("https://a.example/i", 200, "https://b.example/i", null)]
         [TestCase("https://a.example/i", 301, "ftp://a.example/i", null)]
         [TestCase("https://a.example/i", 301, null, null)]
