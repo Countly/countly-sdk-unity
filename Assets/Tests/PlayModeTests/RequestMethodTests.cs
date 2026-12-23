@@ -170,7 +170,10 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = InitSDK();
             _server.Down = true;
 
-            yield return QueueAndSend(cly, "marker", "retried");
+            cly.RequestHelper.AddToRequestQueue(new Dictionary<string, object> { { "marker", "retried" } });
+            Task failed = cly.RequestHelper.ProcessQueue();
+            yield return failed.AsCoroutine();
+            Assert.AreEqual(1, _server.Count);
             Assert.AreEqual(1, cly.RequestHelper._requestRepo.Count);
 
             _server.Down = false;
@@ -184,7 +187,25 @@ namespace Assets.Tests.PlayModeTests
             foreach (NameValueCollection request in requests) {
                 AssertFormPost(request, "/i");
                 Assert.AreEqual("retried", request["marker"]);
+                Assert.AreEqual("0", request["rr"]);
             }
+        }
+
+        /// <summary>
+        /// Each request carries the number of requests that wait behind it, which goes down while the queue is sent.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator QueuedRequests_CarryTheNumberOfRequestsBehindThem()
+        {
+            Countly cly = InitSDK();
+            foreach (string marker in new[] { "first", "second", "third" }) {
+                cly.RequestHelper.AddToRequestQueue(new Dictionary<string, object> { { "marker", marker } });
+            }
+
+            Task send = cly.RequestHelper.ProcessQueue();
+            yield return send.AsCoroutine();
+
+            Assert.AreEqual(new[] { "first 2", "second 1", "third 0" }, _server.Requests().Select(request => request["marker"] + " " + request["rr"]).ToArray());
         }
 
         /// <summary>

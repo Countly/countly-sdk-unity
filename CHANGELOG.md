@@ -15,6 +15,7 @@
 * Fixed a bug where an unsent request could be dropped if the queue changed while a request was being sent.
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.
+* Fixed a bug where a request got one more "rr" parameter with every failed try, and where the number in it did not go down while the queue was sent.
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.
 * Fixed a bug where, on WebGL, requests carried all of their parameters and the checksum in the URL as well as in the body. They are now sent in the body only, like on the other platforms.
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server, and "RemoteConfigs.Configs" held "result": "Success" instead.

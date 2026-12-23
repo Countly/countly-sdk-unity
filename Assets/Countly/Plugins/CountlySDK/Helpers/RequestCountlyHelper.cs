@@ -104,10 +104,8 @@ namespace Plugins.CountlySDK.Helpers
                         break;
                     }
 
-                    // Add the remaining request count in RequestData
-                    reqModel.RequestData += "&rr=" + (requests.Length - 1);
-
-                    CountlyResponse response = await ProcessRequest(reqModel);
+                    // "rr", the number of requests behind this one, is not stored, because it changes with every try
+                    CountlyResponse response = await ProcessRequest($"{reqModel.RequestData}&rr={_requestRepo.Count - 1}");
 
                     if (!response.IsSuccess) {
                         Log.Verbose($"[RequestCountlyHelper] ProcessQueue, Request failed. Response: [{response.ToString()}]");
@@ -156,9 +154,7 @@ namespace Plugins.CountlySDK.Helpers
             string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
 
             foreach (CountlyRequestModel request in _requestRepo.Models.ToArray()) {
-                // "rr" is added in memory on every send attempt and is not part of the stored request
                 request.RequestData = string.Join("&", request.RequestData.Split('&')
-                    .Where(param => !param.StartsWith("rr="))
                     .Select(param => param.StartsWith("app_key=") ? appKeyParam : param));
                 _requestRepo.Update(request);
             }
@@ -177,10 +173,10 @@ namespace Plugins.CountlySDK.Helpers
         /// <summary>
         /// Sends a request to the server's input endpoint.
         /// </summary>
-        private Task<CountlyResponse> ProcessRequest(CountlyRequestModel model)
+        private Task<CountlyResponse> ProcessRequest(string data)
         {
-            Log.Verbose($"[RequestCountlyHelper] ProcessRequest, request: [{model}]");
-            return SendAsync(_countlyUtils.ServerInputUrl, model.RequestData);
+            Log.Verbose($"[RequestCountlyHelper] ProcessRequest, request: [{data}]");
+            return SendAsync(_countlyUtils.ServerInputUrl, data);
         }
 
         /// <summary>
@@ -228,7 +224,7 @@ namespace Plugins.CountlySDK.Helpers
             if (sender != null) {
                 return sender(requestModel.RequestData);
             }
-            return ProcessRequest(requestModel);
+            return ProcessRequest(requestModel.RequestData);
         }
 
         /// <summary>
