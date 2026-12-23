@@ -30,6 +30,7 @@
 * Fixed a bug where "Init" threw an exception when the local database was damaged or in use by a second copy of the app. The SDK then keeps its data in memory until the app ends, and replaces a damaged database at the next start. When only some of the stored data is damaged, it removes this part.
 * Fixed a bug where a null breadcrumb, two keys that are equal after the cut to the key length limit, a reserved key such as "name" in the segmentation of a stopped view, or a "UserDetails" value that is null or has no JSON form threw an exception into the app.
 * Fixed a bug where, on WebGL, requests carried all of their parameters and the checksum in the URL as well as in the body. They are now sent in the body only, like on the other platforms.
+* Fixed a bug where the time of an open view counted for the next user after a device ID change without merge, and went on counting after the "Views" consent was removed. Open views now end at that moment.
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server, and "RemoteConfigs.Configs" held "result": "Success" instead.
 * Fixed a bug where, with manual sessions, a device ID change without merge saved the pending "UserProfile" values of the previous user for the new user.
 * Fixed a bug where a "UserProfile" change could be sent twice or get lost, or the SDK stopped sending until the next start, when two threads saved the profile at the same time, for example the session timer of the SDK and the app.

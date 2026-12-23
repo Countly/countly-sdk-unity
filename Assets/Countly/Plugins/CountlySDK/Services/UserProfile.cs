@@ -621,6 +621,13 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     }
     #endregion
     #region Override Methods
+    internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+    {
+        if (updatedConsents.Contains(Consents.Users) && !newConsentValue) {
+            ClearInternal();
+        }
+    }
+
     internal override void OnInitializationCompleted()
     {
         if (config.GetUserProperties().Count() > 0) {

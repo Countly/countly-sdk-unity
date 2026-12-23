@@ -385,6 +385,8 @@ namespace Plugins.CountlySDK
             _listeners.Clear();
 
             _listeners.Add(_push);
+            // Before the services that record something when a consent is removed, as every event saves the pending profile first
+            _listeners.Add((UserProfile)UserProfile);
             _listeners.Add((ViewCountlyService)Views);
             _listeners.Add(Events);
             _listeners.Add(Device);
@@ -393,7 +395,6 @@ namespace Plugins.CountlySDK
             _listeners.Add(Consents);
             _listeners.Add(StarRating);
             _listeners.Add(UserDetails);
-            _listeners.Add((UserProfile)UserProfile);
             _listeners.Add(CrashReports);
             _listeners.Add(RemoteConfigs);
             _listeners.Add(Initialization);

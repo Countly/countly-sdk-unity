@@ -939,6 +939,18 @@ namespace Plugins.CountlySDK.Services
         }
 
         #region override Methods
+        internal override void DeviceIdWillChange()
+        {
+            StopAllViewsInternal(null);
+        }
+
+        internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+        {
+            if (updatedConsents.Contains(Consents.Views) && !newConsentValue) {
+                StopAllViewsInternal(null);
+            }
+        }
+
         internal override void DeviceIdChanged(string deviceId, bool merged)
         {
             if (!merged) {
