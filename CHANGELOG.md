@@ -1,7 +1,7 @@
 ## XX.XX.XX
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings. Without it, the push library and Firebase stay out of the build.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
-* ! Minor breaking change ! Running views now stop when the app is paused, for example in the background, and start again as new visits when it goes on. This time no longer counts for a view. The view IDs of the app keep working. A view that the app never stops also starts again each time, so stop every view when its screen closes.
+* ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view. View IDs keep working. A view that the app never stops also starts again, so stop it when its screen closes.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
 * Added the health check feature. The SDK now sends a health check request once after each initialization. Like any request, it updates the user's last seen time on the server.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
