@@ -29,7 +29,7 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         /// <param name="call">name of the call, for the log</param>
         /// <returns>whether the call has to be ignored</returns>
-        protected bool IgnoreWhileTrackingIsOff(string call)
+        internal bool IgnoreWhileTrackingIsOff(string call)
         {
             if (_configuration.BehaviorSettings.Tracking != false) {
                 return false;
@@ -148,7 +148,17 @@ namespace Plugins.CountlySDK.Services
             return v;
         }
 
-        protected IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments, ICollection<string> reservedKeys = null)
+        protected IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments)
+        {
+            return FixSegmentKeysAndValues(segments, null);
+        }
+
+        /// <summary>
+        /// Cuts the keys and the texts of a segmentation to their length limits.
+        /// </summary>
+        /// <param name="segments">the segmentation, which is not changed</param>
+        /// <param name="reservedKeys">keys of the SDK itself, which are not cut, as the server needs them</param>
+        internal IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments, ICollection<string> reservedKeys)
         {
             if (segments == null || segments.Count == 0) {
                 return segments;
