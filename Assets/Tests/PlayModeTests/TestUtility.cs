@@ -29,10 +29,12 @@ namespace Assets.Tests.PlayModeTests
         /// <returns>CountlyConfiguration object representing the basic configuration.</returns>
         public static CountlyConfiguration CreateBaseConfig()
         {
-            // the health check is off here, so no init sends it to the test host; HealthCheckTests turns it on
+            // the health check and the fetch of the behavior settings are off here, so no init sends them to the test host;
+            // HealthCheckTests and BehaviorSettingsFetchTests turn them on
             CountlyConfiguration configuration = new CountlyConfiguration(SERVER_URL, APP_KEY)
                 .SetDeviceId(DEVICE_ID)
-                .DisableHealthCheck();
+                .DisableHealthCheck()
+                .DisableSDKBehaviorSettingsUpdates();
             return configuration;
         }
 

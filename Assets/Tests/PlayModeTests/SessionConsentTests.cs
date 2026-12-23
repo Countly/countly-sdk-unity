@@ -129,7 +129,7 @@ namespace Assets.Tests.PlayModeTests
         /// </summary>
         private Countly InitSDK(params Consents[] consents)
         {
-            CountlyConfiguration config = new CountlyConfiguration("app_key", _server.Url).SetDeviceId("alice").SetRequiresConsent(true).DisableHealthCheck();
+            CountlyConfiguration config = new CountlyConfiguration("app_key", _server.Url).SetDeviceId("alice").SetRequiresConsent(true).DisableHealthCheck().DisableSDKBehaviorSettingsUpdates();
             config.GiveConsent(consents);
             Countly.Instance.Init(config);
             return Countly.Instance;

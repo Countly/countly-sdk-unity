@@ -12,7 +12,8 @@ namespace Assets.Tests.PlayModeTests
 {
     /// <summary>
     /// Local HTTP server that answers like a Countly server and records the parameters of every request it gets.
-    /// "/i" accepts every request with a result, whatever its "method" is; only "/o/sdk" answers a remote config request.
+    /// "/i" accepts every request with a result, whatever its "method" is; only "/o/sdk" answers a request for the remote
+    /// config or the SDK behavior settings.
     /// </summary>
     internal sealed class MockServer : IDisposable
     {
@@ -26,6 +27,12 @@ namespace Assets.Tests.PlayModeTests
         /// does that cannot read the configuration.
         /// </summary>
         internal volatile string RemoteConfig;
+
+        /// <summary>
+        /// The answer to a request for the SDK behavior settings. Null answers it with 400, as a server does that does not
+        /// know them.
+        /// </summary>
+        internal volatile string BehaviorSettings;
         private readonly HttpListener _listener = new HttpListener();
         private readonly List<NameValueCollection> _requests = new List<NameValueCollection>();
         private readonly ManualResetEventSlim _gate = new ManualResetEventSlim(true);
@@ -114,9 +121,9 @@ namespace Assets.Tests.PlayModeTests
                     int status = 200;
                     string answer = "{\"result\":\"Success\"}";
                     if (parameters[PathKey] == "/o/sdk") {
-                        bool configured = parameters["method"] == "fetch_remote_config" && RemoteConfig != null;
-                        status = configured ? 200 : 400;
-                        answer = configured ? RemoteConfig : "{\"result\":\"Error while fetching remote config data.\"}";
+                        string configured = parameters["method"] == "sc" ? BehaviorSettings : parameters["method"] == "fetch_remote_config" ? RemoteConfig : null;
+                        status = configured != null ? 200 : 400;
+                        answer = configured ?? "{\"result\":\"Error while fetching remote config data.\"}";
                     }
                     byte[] body = Encoding.UTF8.GetBytes(answer);
                     context.Response.StatusCode = Down ? 503 : status;
