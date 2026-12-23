@@ -195,6 +195,10 @@ namespace Plugins.CountlySDK
                 configuration.ServerUrl = configuration.GetServerUrl().Remove(configuration.GetServerUrl().Length - 1);
             }
 
+            if (!CountlyUtils.IsValidServerUrl(configuration.GetServerUrl())) {
+                _logHelper.Error($"[Countly] InitInternal, Invalid server URL: [{configuration.GetServerUrl()}]. No request can be sent, because it is not an absolute \"http\" or \"https\" URL.");
+            }
+
             _logHelper.Debug($"[Countly] InitInternal, SDK initialized with the URL: [{configuration.GetServerUrl()}] and the appKey: [{configuration.GetAppKey()}]");
 
             if (configuration.GetUpdateSessionTimerDelay() < 1) {
@@ -404,7 +408,7 @@ namespace Plugins.CountlySDK
                 _logHelper.Info($"[Countly] ChangeServerUrl, serverUrl: [{serverUrl}]");
 
                 string url = serverUrl?.TrimEnd('/');
-                if (!Utils.IsValidServerUrl(url)) {
+                if (!CountlyUtils.IsValidServerUrl(url)) {
                     _logHelper.Error($"[Countly] ChangeServerUrl, Invalid server URL: [{serverUrl}]. The current server URL stays in use.");
                     return;
                 }

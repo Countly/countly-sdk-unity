@@ -1,4 +1,6 @@
-﻿using NUnit.Framework;
+﻿using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK;
@@ -184,6 +186,32 @@ namespace Assets.Tests.PlayModeTests
 
             Assert.AreEqual(Countly.Instance.Configuration.AppKey, _appKey);
             Assert.AreEqual(Countly.Instance.Configuration.ServerUrl, "https://xyz.com");
+        }
+
+        /// <summary>
+        /// A server URL that no request can be sent to gives an error at init, and the SDK still starts.
+        /// </summary>
+        [TestCase("my.server.com", true)]
+        [TestCase("ftp://my.server.com", true)]
+        [TestCase("http://127.0.0.1:9/", false)]
+        public void Init_InvalidServerUrl_LogsAnError(string serverUrl, bool isInvalid)
+        {
+            List<string> errors = new List<string>();
+            CountlyConfiguration config = new CountlyConfiguration(_appKey, serverUrl)
+                .DisableHealthCheck()
+                .SetLogListener((message, level) => {
+                    if (level == LogLevel.Error) {
+                        lock (errors) {
+                            errors.Add(message);
+                        }
+                    }
+                });
+            Countly.Instance.Init(config);
+
+            Assert.IsTrue(Countly.Instance.IsSDKInitialized);
+            lock (errors) {
+                Assert.AreEqual(isInvalid, errors.Any(message => message.Contains("Invalid server URL")));
+            }
         }
 
         [Test]
