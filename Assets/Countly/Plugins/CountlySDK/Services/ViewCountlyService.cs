@@ -290,7 +290,7 @@ namespace Plugins.CountlySDK.Services
                 return null;
             }
 
-            if (!_consentService.CheckConsentInternal(Consents.Views)) {
+            if (IgnoreWhileTrackingIsOff("StartView") || !_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] StartView, consent is not given, ignoring the request.");
                 return null;
             }

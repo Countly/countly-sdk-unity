@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Net;
@@ -28,6 +29,11 @@ namespace Plugins.CountlySDK.Helpers
         private readonly MonoBehaviour _monoBehaviour;
         private readonly int countlyRequestRemoveLimit = 100;
 
+        /// <summary>
+        /// Called when a request that merges two users was sent.
+        /// </summary>
+        internal Action MergeRequestSent;
+
         internal RequestCountlyHelper(CountlyConfiguration config, CountlyLogHelper log, CountlyUtils countlyUtils, RequestBuilder requestBuilder, RequestRepository requestRepo, MonoBehaviour monoBehaviour)
         {
             Log = log;
@@ -49,6 +55,14 @@ namespace Plugins.CountlySDK.Helpers
 
             if (_config.EnableTestMode) {
                 return;
+            }
+
+            if (_requestRepo.Count >= _config.GetMaxRequestQueueSize() && _config.BehaviorSettings.RequestDropAge > 0) {
+                int tooOld = _requestRepo.RemoveWhere(IsTooOld);
+                if (tooOld > 0) {
+                    Log.Warning($"[RequestCountlyHelper] AddRequestToQueue, Request Queue is full. Dropped the requests that are older than the server's settings allow: [{tooOld}]");
+                    Log.RecordLogCode("w330", tooOld);
+                }
             }
 
             if (_requestRepo.Count >= _config.GetMaxRequestQueueSize()) {
@@ -87,6 +101,11 @@ namespace Plugins.CountlySDK.Helpers
                 return;
             }
 
+            if (IsNetworkingOff) {
+                Log.Verbose("[RequestCountlyHelper] ProcessQueue, the server's settings turn networking off, the queue waits.");
+                return;
+            }
+
             if (_isQueueBeingProcess) {
                 Log.Verbose("[RequestCountlyHelper] ProcessQueue, queue is being processed.");
                 return;
@@ -114,8 +133,15 @@ namespace Plugins.CountlySDK.Helpers
             try {
                 foreach (CountlyRequestModel reqModel in requests) {
                     // The queue can be flushed or filtered while a request is on its way
-                    if (_isSendingStopped || !IsFirstInQueue(reqModel)) {
+                    if (_isSendingStopped || IsNetworkingOff || !IsFirstInQueue(reqModel)) {
                         break;
+                    }
+
+                    if (IsTooOld(reqModel)) {
+                        Log.Warning("[RequestCountlyHelper] ProcessQueue, dropping a request that is older than the server's settings allow.");
+                        Log.RecordLogCode("w330");
+                        _requestRepo.Dequeue();
+                        continue;
                     }
 
                     // Add the remaining request count in RequestData
@@ -133,6 +159,9 @@ namespace Plugins.CountlySDK.Helpers
 
                     if (!_isSendingStopped && IsFirstInQueue(reqModel)) {
                         _requestRepo.Dequeue();
+                        if (IsMergeRequest(reqModel)) {
+                            MergeRequestSent?.Invoke();
+                        }
                     }
                 }
             } finally {
@@ -140,6 +169,41 @@ namespace Plugins.CountlySDK.Helpers
             }
 
             Log.Verbose("[RequestCountlyHelper] ProcessQueue, _isQueueBeingProcess is false");
+        }
+
+        /// <summary>
+        /// Whether the server's settings let the SDK send nothing but the request for these settings.
+        /// </summary>
+        internal bool IsNetworkingOff => _config.BehaviorSettings.Networking == false;
+
+        /// <summary>
+        /// Whether a request that merges two users waits in the queue.
+        /// </summary>
+        internal bool HasMergeRequest()
+        {
+            return _requestRepo.Models.ToArray().Any(IsMergeRequest);
+        }
+
+        private static bool IsMergeRequest(CountlyRequestModel request)
+        {
+            return (request.RequestData ?? "").Contains("&old_device_id=");
+        }
+
+        /// <summary>
+        /// Whether a request is older than the server's settings allow. A request without a timestamp never is.
+        /// </summary>
+        private bool IsTooOld(CountlyRequestModel request)
+        {
+            int maxHours = _config.BehaviorSettings.RequestDropAge;
+            if (maxHours == 0) {
+                return false;
+            }
+
+            const string timestampParam = "timestamp=";
+            string timestamp = (request.RequestData ?? "").Split('&').FirstOrDefault(param => param.StartsWith(timestampParam, StringComparison.Ordinal));
+            return timestamp != null
+                && long.TryParse(timestamp.Substring(timestampParam.Length), NumberStyles.None, CultureInfo.InvariantCulture, out long recorded)
+                && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - recorded > maxHours * 3600000L;
         }
 
         /// <summary>
@@ -251,10 +315,19 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// An internal function to add a request to request queue.
+        /// An internal function to add a request to request queue. While the server's settings turn tracking off, a new request
+        /// is ignored.
         /// </summary>
-        internal void AddToRequestQueue(Dictionary<string, object> queryParams)
+        /// <param name="queryParams">the parameters of the request</param>
+        /// <param name="isRecordedBefore">true when the data was recorded while tracking was on, so that it is still sent</param>
+        internal void AddToRequestQueue(Dictionary<string, object> queryParams, bool isRecordedBefore = false)
         {
+            if (_config.BehaviorSettings.Tracking == false && !isRecordedBefore) {
+                Log.Warning("[RequestCountlyHelper] AddToRequestQueue, the server's settings turn tracking off, ignoring the request.");
+                Log.RecordLogCode("w505");
+                return;
+            }
+
             CountlyRequestModel requestModel = _requestBuilder.BuildRequest(_countlyUtils.GetBaseParams(), queryParams);
             AddRequestToQueue(requestModel);
         }

@@ -216,6 +216,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutomaticCrashReporting() 
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutomaticSessionTracking() method void
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableHealthCheck() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableLocation() method void
+Plugins.CountlySDK.Models.CountlyConfiguration.DisableSDKBehaviorSettingsUpdates() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableViewRestartForManualRecording() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableAutomaticCrashReporting field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableConsoleLogging field bool
@@ -273,6 +274,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.SetMetricOverride(Dictionary<stri
 Plugins.CountlySDK.Models.CountlyConfiguration.SetNotificationMode(TestMode) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetParameterTamperingProtectionSalt(string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetRequiresConsent(bool) method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.SetSDKBehaviorSettings(string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetUpdateSessionTimerDelay(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetUserProperties(Dictionary<string, object>) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.StoredRequestLimit field int

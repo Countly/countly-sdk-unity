@@ -3,9 +3,12 @@
 * ! Minor breaking change ! Repeated calls of the same "UserProfile" method for the same property are now combined until they are saved, for example two calls of "IncrementBy" add up. Different changes of the same property are sent one after the other. Until now only the latest call was sent.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
 * ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view. View IDs keep working. A view that the app never stops also starts again, so stop it when its screen closes.
+* ! Minor breaking change ! SDK Behavior Settings are now supported and enabled by default. Changes made on SDK Manager > SDK Behavior Settings on your server will affect SDK behavior directly, and take precedence over the configuration of the app.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
 * Added the health check feature. The SDK now sends a health check request once after each initialization. Like any request, it updates the user's last seen time on the server.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
+* Added "SetSDKBehaviorSettings" configuration option to provide SDK Behavior Settings that apply until the SDK has the first answer of the server.
+* Added "DisableSDKBehaviorSettingsUpdates()" configuration option to turn off the requests for the SDK Behavior Settings. Settings that are already stored still apply.
 * Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background, for an app that starts its views itself then.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
@@ -48,6 +51,9 @@
 * Fixed a bug where removing the "Sessions" consent did not end the running session, so that the time since its last update was lost, and where giving it began the session only after the server had answered, or not at all when it was given on a background thread.
 * Fixed a bug where, on iOS, the app crashed when a notification of another sender opened it, and a tap on a Countly notification that opened the closed app was not recorded.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed. The SDK now clears the push token on the server in these cases.
+* Fixed a bug where the session was not extended and the recorded data was not sent regularly while the server had not answered the first request.
+* Fixed a bug where a small key length limit also cut the names of the SDK's own events, such as views, so that the server did not recognize them.
+* Fixed a bug where custom user properties were dropped when an app set more than 100 of them one after the other without saving. The SDK now saves them by itself at 100 pending changes.
 * Fixed a bug where the "_locale" metric held the name of the device language, such as "German", instead of its code, such as "de". The server could not match it with the translations of a push notification.
 
 ## 24.8.2

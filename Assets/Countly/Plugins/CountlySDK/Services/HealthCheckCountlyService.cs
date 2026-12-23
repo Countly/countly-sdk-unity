@@ -466,6 +466,11 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            if (requestHelper.IsNetworkingOff) {
+                _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, the server's settings turn networking off, the counters are kept for the next start");
+                return;
+            }
+
             lock (_lock) {
                 if (_healthCheckSent) {
                     _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, the health check was already sent");
@@ -480,7 +485,7 @@ namespace Plugins.CountlySDK.Services
             };
 
             string appVersion = configuration.metricHelper?.AppVersion;
-            if (!string.IsNullOrEmpty(appVersion) && consents.CheckConsentInternal(Consents.Sessions)) {
+            if (!string.IsNullOrEmpty(appVersion) && consents.HasConsent(Consents.Sessions)) {
                 requestParams.Add("metrics", new JObject { ["_app_version"] = appVersion }.ToString(Formatting.None));
             }
 

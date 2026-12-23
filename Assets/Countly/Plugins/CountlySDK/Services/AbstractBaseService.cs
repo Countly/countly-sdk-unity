@@ -23,6 +23,23 @@ namespace Plugins.CountlySDK.Services
             _consentService = consentService;
         }
 
+        /// <summary>
+        /// Ignores a call that would record something while the SDK behavior settings turn tracking off. Each one is logged, and
+        /// counted for the health check.
+        /// </summary>
+        /// <param name="call">name of the call, for the log</param>
+        /// <returns>whether the call has to be ignored</returns>
+        protected bool IgnoreWhileTrackingIsOff(string call)
+        {
+            if (_configuration.BehaviorSettings.Tracking != false) {
+                return false;
+            }
+
+            Log.Warning($"[{GetType().Name}] {call}, the server's settings turn tracking off, ignoring the call.");
+            Log.RecordLogCode("w505");
+            return true;
+        }
+
         protected IDictionary<string, object> RemoveSegmentInvalidDataTypes(IDictionary<string, object> segments, ICollection<string> reservedKeys = null)
         {
             if (segments == null || segments.Count == 0) {
@@ -131,7 +148,7 @@ namespace Plugins.CountlySDK.Services
             return v;
         }
 
-        protected IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments)
+        protected IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments, ICollection<string> reservedKeys = null)
         {
             if (segments == null || segments.Count == 0) {
                 return segments;
@@ -151,7 +168,9 @@ namespace Plugins.CountlySDK.Services
                     continue;
                 }
 
-                k = TrimKey(k);
+                if (reservedKeys == null || !reservedKeys.Contains(k)) {
+                    k = TrimKey(k);
+                }
 
                 if (v.GetType() == typeof(string)) {
                     v = TrimValue(k, (string)v);

@@ -116,6 +116,7 @@ namespace Plugins.CountlySDK
         internal CountlyConfiguration Configuration;
         internal StorageAndMigrationHelper StorageHelper;
         internal HealthCheckCountlyService HealthCheck { get; private set; }
+        internal BehaviorSettingsCountlyService BehaviorSettings { get; private set; }
         internal readonly object lockObj = new object();
         private bool _logSubscribed;
         private List<AbstractBaseService> _listeners = new List<AbstractBaseService>();
@@ -192,6 +193,8 @@ namespace Plugins.CountlySDK
             }
 
             Configuration = configuration;
+            // The values of the developer are checked first, and the object can come from an earlier init
+            configuration.BehaviorSettings = BehaviorSettingsModel.Empty;
             _logHelper = new CountlyLogHelper(Configuration);
             HealthCheck = new HealthCheckCountlyService(_logHelper);
             _logHelper.SetHealthCheck(HealthCheck);
@@ -319,6 +322,7 @@ namespace Plugins.CountlySDK
                 configuration.SafeViewIDGenerator = new SafeIDGenerator();
             }
 
+            BehaviorSettingsCountlyService.UseInitialSettings(configuration, _logHelper);
             FirstLaunchAppHelper.Process();
             RequestBuilder requestBuilder = new RequestBuilder();
             StorageHelper = new StorageAndMigrationHelper(_logHelper, requestBuilder);
@@ -361,7 +365,9 @@ namespace Plugins.CountlySDK
             UserProfile = new UserProfile(this, Configuration, _logHelper, RequestHelper, countlyUtils, Consents, Events);
             Views = new ViewCountlyService(this, countlyUtils, Configuration, _logHelper, Events, Consents);
             Device = new DeviceIdCountlyService(Configuration, _logHelper, Session, RequestHelper, Events, countlyUtils, Consents);
-            HealthCheck?.SetConsentProvider(consent => Consents.CheckConsentInternal(consent));
+            BehaviorSettings = new BehaviorSettingsCountlyService(this, Configuration, _logHelper, requestBuilder, Consents);
+            RequestHelper.MergeRequestSent = BehaviorSettings.FetchAfterMerge;
+            HealthCheck?.SetConsentProvider(consent => Consents.HasConsent(consent));
 
             CreateListOfIBaseService();
             RegisterListenersToServices();
@@ -398,12 +404,14 @@ namespace Plugins.CountlySDK
             _listeners.Add(CrashReports);
             _listeners.Add(RemoteConfigs);
             _listeners.Add(Initialization);
+            _listeners.Add(BehaviorSettings);
         }
 
         private void RegisterListenersToServices()
         {
             Device.Listeners = _listeners;
             Consents.Listeners = _listeners;
+            BehaviorSettings.Listeners = _listeners;
 
             foreach (AbstractBaseService listener in _listeners) {
                 listener.LockObj = lockObj;
@@ -428,6 +436,7 @@ namespace Plugins.CountlySDK
 
                 Utils.SetServerUrl(url);
                 SendCatchUpRequests();
+                BehaviorSettings.Fetch();
             });
         }
 
@@ -470,6 +479,7 @@ namespace Plugins.CountlySDK
                 }
 
                 SendCatchUpRequests();
+                BehaviorSettings.Fetch();
             });
         }
 
@@ -538,9 +548,10 @@ namespace Plugins.CountlySDK
         }
 
         /// <summary>
-        /// Queues the consent state and the push token again for the new server or app, and sends the queue.
+        /// Queues the consent state and the push token again, for a new server or app or because tracking is on again, and sends
+        /// the queue.
         /// </summary>
-        private void SendCatchUpRequests()
+        internal void SendCatchUpRequests()
         {
             _ = Consents.SendConsentChanges();
             _push.ResendToken();
@@ -560,6 +571,7 @@ namespace Plugins.CountlySDK
                 _logHelper.Debug("[Countly] OnApplicationQuit");
                 // The answer to a request could not be stored after the database closed, and the next start would send it again
                 RequestHelper.StopSending();
+                BehaviorSettings.CancelFetch();
                 ((ViewCountlyService)Views).StopViewsForBackground();
                 if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                     _ = Session?.EndSessionAsync();
@@ -628,6 +640,7 @@ namespace Plugins.CountlySDK
                         _ = Session?.BeginSessionAsync();
                     }
                     ((ViewCountlyService)Views).StartStoppedViews();
+                    BehaviorSettings.FetchIfDue();
                 }
             }
         }
@@ -653,6 +666,7 @@ namespace Plugins.CountlySDK
         private void OnDestroy()
         {
             Session?.StopSessionTimer();
+            BehaviorSettings?.CancelFetch();
         }
 
         private void LogCallback(string condition, string stackTrace, LogType type)

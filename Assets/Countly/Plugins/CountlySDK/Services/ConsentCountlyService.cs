@@ -11,7 +11,7 @@ namespace Plugins.CountlySDK.Services
 {
     public class ConsentCountlyService : AbstractBaseService
     {
-        internal bool RequiresConsent { get; private set; }
+        internal bool RequiresConsent => _configuration.IsConsentRequired();
         internal readonly RequestCountlyHelper _requestCountlyHelper;
         private Dictionary<string, Consents[]> _countlyConsentGroups;
         internal readonly Dictionary<Consents, bool> CountlyConsents;
@@ -32,7 +32,6 @@ namespace Plugins.CountlySDK.Services
 
             _requestCountlyHelper = requestCountlyHelper;
             CountlyConsents = new Dictionary<Consents, bool>();
-            RequiresConsent = _configuration.IsConsentRequired();
             _countlyConsentGroups = new Dictionary<string, Consents[]>(_configuration.ConsentGroups);
 
             if (_configuration.EnabledConsentGroups != null) {
@@ -56,25 +55,45 @@ namespace Plugins.CountlySDK.Services
         {
             lock (LockObj) {
                 Log.Info($"[ConsentCountlyService] CheckConsent, consent: [{consent}]");
-                return CheckConsentInternal(consent);
+                return HasConsent(consent);
             }
         }
 
         /// <summary>
-        /// An internal function to check if consent for the specific feature has been given
+        /// An internal function to check if a feature can work: its consent has been given, and the server's settings allow it
+        /// </summary>
+        /// <param name="consent">The consent of the feature that should be checked</param>
+        /// <returns>Returns "true" if the feature can work</returns>
+        internal bool CheckConsentInternal(Consents consent)
+        {
+            bool isAllowed = _configuration.BehaviorSettings.Allows(consent);
+            bool result = HasConsent(consent) && isAllowed;
+            Log.Verbose($"[ConsentCountlyService] CheckConsentInternal, consent: [{consent}], allowed by the server's settings: [{isAllowed}], result: [{result}]");
+            return result;
+        }
+
+        /// <summary>
+        /// An internal function to check if consent for the specific feature has been given, whatever the server's settings allow
         /// </summary>
         /// <param name="consent">The consent that should be checked</param>
         /// <returns>Returns "true" if the consent for the checked feature has been provided</returns>
-        internal bool CheckConsentInternal(Consents consent)
+        internal bool HasConsent(Consents consent)
         {
             if (_configuration.IsBeforeInit) {
-                Log.Warning($"[ConsentCountlyService] CheckConsentInternal, Countly.Instance.Init() has to be called first. A call that needs the consent [{consent}] is ignored.");
+                Log.Warning($"[ConsentCountlyService] HasConsent, Countly.Instance.Init() has to be called first. A call that needs the consent [{consent}] is ignored.");
                 return false;
             }
 
-            bool result = !RequiresConsent || CheckConsentRawValue(consent);
-            Log.Verbose($"[ConsentCountlyService] CheckConsentInternal, consent: [{consent}], result: [{result}]");
-            return result;
+            return !RequiresConsent || CheckConsentRawValue(consent);
+        }
+
+        /// <summary>
+        /// Forgets the given consents while none is required. The server can require consent later, and what one user agreed to
+        /// does not count for the next one.
+        /// </summary>
+        internal void ForgetConsents()
+        {
+            CountlyConsents.Clear();
         }
 
         /// <summary>

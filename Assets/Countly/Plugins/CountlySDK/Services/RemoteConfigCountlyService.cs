@@ -91,6 +91,14 @@ namespace Plugins.CountlySDK.Services
                 };
             }
 
+            if (_requestCountlyHelper.IsNetworkingOff) {
+                Log.Debug("[RemoteConfigCountlyService] Update, the server's settings turn networking off, ignoring the request.");
+                return new CountlyResponse {
+                    IsSuccess = false,
+                    ErrorMessage = "The SDK behavior settings of the server turn networking off."
+                };
+            }
+
             Dictionary<string, object> requestParams = _countlyUtils.GetBaseParams();
             requestParams.Add("method", "fetch_remote_config");
             string metricsJSON = _configuration.metricHelper.buildMetricJSON();

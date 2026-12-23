@@ -388,7 +388,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             return;
         }
 
-        if (!_consentService.CheckConsentInternal(Consents.Users)) {
+        if (IgnoreWhileTrackingIsOff("SetPropertiesInternal") || !_consentService.CheckConsentInternal(Consents.Users)) {
             Log.Debug("[UserProfile] SetPropertiesInternal, Consent is not given, ignoring the request.");
             return;
         }
@@ -407,7 +407,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
         foreach (KeyValuePair<string, object> kvp in data) {
             if (NamedFields.Contains(value: kvp.Key) && kvp.Value != null) {
                 namedFields.Add(kvp.Key, kvp.Value);
-            } else if (!NamedFields.Contains(kvp.Key) && kvp.Value != null) {
+            } else if (!NamedFields.Contains(kvp.Key) && kvp.Value != null && IsPropertyAllowed(kvp.Key)) {
                 customFields.Add(kvp.Key, kvp.Value);
             }
         }
@@ -429,6 +429,8 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
                 CustomDataProperties[item.Key] = item.Value;
             }
         }
+
+        SaveAtCacheLimit();
     }
 
     private void SetPropertyInternal(string key, object value)
@@ -481,6 +483,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
                 Log.Verbose($"[UserProfile] ModifyCustomData, Provided key: [{key}], for value: [{value}] has been trimmed.");
             }
 
+            if (!IsPropertyAllowed(trimmedKey)) {
+                return;
+            }
+
             string truncatedKey = TrimKey(trimmedKey);
             object truncatedValue;
 
@@ -512,8 +518,39 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             } else {
                 ob[mod] = ob[mod] == null ? JToken.FromObject(truncatedValue) : CombineChanges(mod, ob[mod], truncatedValue);
             }
+
+            SaveAtCacheLimit();
         } catch (Exception e) {
             Log.Error($"[UserProfile] ModifyCustomData, Exception occured during modifying the custom data. Exception: [{e}]");
+        }
+    }
+
+    /// <summary>
+    /// Whether the server's settings let a custom property through.
+    /// </summary>
+    /// <param name="key">name of the property</param>
+    private bool IsPropertyAllowed(string key)
+    {
+        bool isAllowed = config.BehaviorSettings.AllowsUserProperty(key);
+        if (!isAllowed) {
+            Log.Debug($"[UserProfile] IsPropertyAllowed, the server's settings filter out the property: [{key}]");
+        }
+        return isAllowed;
+    }
+
+    /// <summary>
+    /// Saves the pending values once there are as many changes as the cache limit.
+    /// </summary>
+    private void SaveAtCacheLimit()
+    {
+        int pending = new object[] { Name, Username, Email, Organization, Phone, PictureUrl, Gender }.Count(value => value != null)
+            + (BirthYear > 0 ? 1 : 0)
+            + CustomDataProperties.Count
+            + CustomMods.Values.Sum(property => property.PropertyValues().Sum(change => change is JArray values ? values.Count : 1));
+
+        if (pending >= config.BehaviorSettings.UserPropertyCacheLimit) {
+            Log.Debug($"[UserProfile] SaveAtCacheLimit, saving the pending changes: [{pending}]");
+            SaveInternal();
         }
     }
 
@@ -648,7 +685,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             return false;
         }
 
-        if (!_consentService.CheckConsentInternal(Consents.Users)) {
+        if (IgnoreWhileTrackingIsOff(caller) || !_consentService.CheckConsentInternal(Consents.Users)) {
             Log.Debug($"[UserProfile] {caller}, Consent is not given, ignoring the request.");
             return false;
         }

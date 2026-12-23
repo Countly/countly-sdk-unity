@@ -73,7 +73,7 @@ namespace Plugins.CountlySDK.Services
                         }
                     };
 
-                    _requestCountlyHelper.AddToRequestQueue(requestParams);
+                    _requestCountlyHelper.AddToRequestQueue(requestParams, isRecordedBefore: true);
 
                     Log.Debug($"[EventCountlyService] AddEventsToRequestQueue, Remove events from event queue, count: [{events.Count}]");
                     _eventRepo.DequeueMany(events.Count);
@@ -97,7 +97,7 @@ namespace Plugins.CountlySDK.Services
         internal async Task RecordEventInternal(string key, IDictionary<string, object> segmentation = null,
             int? count = 1, double? sum = 0, double? duration = null, string eventIDOverride = null)
         {
-            if (!CheckConsentOnKey(key)) {
+            if (IgnoreWhileTrackingIsOff("RecordEventInternal") || !CheckConsentOnKey(key)) {
                 return;
             }
 
@@ -111,7 +111,15 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            if (key.Length > _configuration.GetMaxKeyLength()) {
+            BehaviorSettingsModel settings = _configuration.BehaviorSettings;
+            if (!settings.AllowsEvent(key)) {
+                Log.Debug($"[EventCountlyService] RecordEventInternal, the server's settings filter out the event: [{key}]");
+                return;
+            }
+            segmentation = settings.FilterSegmentation(key, segmentation);
+
+            bool isInternalEvent = CountlyEventModel.IsInternalEvent(key);
+            if (!isInternalEvent && key.Length > _configuration.GetMaxKeyLength()) {
                 Log.Warning($"[EventCountlyService] RecordEventInternal, Max allowed key length is [{_configuration.GetMaxKeyLength()}]");
                 Log.RecordLogCode("w201");
                 key = key.Substring(0, _configuration.GetMaxKeyLength());
@@ -136,21 +144,18 @@ namespace Plugins.CountlySDK.Services
                 }
             }
 
-            // View events carry SDK-injected reserved keys (name/visit/start/segment) that must survive the cap.
-            IDictionary<string, object> segments = RemoveSegmentInvalidDataTypes(segmentation,
-                key.Equals(CountlyEventModel.ViewEvent) ? CountlyEventModel.ReservedViewSegmentationKeys : null);
-            segments = FixSegmentKeysAndValues(segments);
+            // The server needs the SDK's own segmentation keys, so the limits do not apply to them. View events have keys of the app too.
+            ICollection<string> reservedKeys = isInternalEvent ? segmentation?.Keys : null;
+            if (key.Equals(CountlyEventModel.ViewEvent)) {
+                reservedKeys = CountlyEventModel.ReservedViewSegmentationKeys;
+            }
+            IDictionary<string, object> segments = RemoveSegmentInvalidDataTypes(segmentation, reservedKeys);
+            segments = FixSegmentKeysAndValues(segments, reservedKeys);
 
             //before each event is recorded, check if user profile data needs to be saved
             Countly.Instance.UserProfile.Save();
 
-            if (key == CountlyEventModel.NPSEvent ||
-                key == CountlyEventModel.SurveyEvent ||
-                key == CountlyEventModel.StarRatingEvent ||
-                key == CountlyEventModel.OrientationEvent ||
-                key == CountlyEventModel.ViewEvent ||
-                key == CountlyEventModel.PushActionEvent ||
-                key == CountlyEventModel.ViewActionEvent) {
+            if (isInternalEvent) {
                 CountlyEventModel @event = new CountlyEventModel(key, segments, count, sum, duration, eventID, pvid, cvid, null);
                 await RecordEventAsync(@event);
             } else {
@@ -169,7 +174,7 @@ namespace Plugins.CountlySDK.Services
         {
             Log.Debug($"[EventCountlyService] RecordEventAsync, event: [{@event.ToString()}]");
 
-            if (_configuration.EnableTestMode) {
+            if (_configuration.EnableTestMode || IgnoreWhileTrackingIsOff("RecordEventAsync")) {
                 return;
             }
 
@@ -211,7 +216,7 @@ namespace Plugins.CountlySDK.Services
                 Log.Info($"[EventCountlyService] StartEvent, key: [{key}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaEvents, "start");
 
-                if (!_consentService.CheckConsentInternal(Consents.Events)) {
+                if (IgnoreWhileTrackingIsOff("StartEvent") || !_consentService.CheckConsentInternal(Consents.Events)) {
                     return;
                 }
 
@@ -277,7 +282,7 @@ namespace Plugins.CountlySDK.Services
                 Log.Info($"[EventCountlyService] EndEvent, key: [{key}], segmentation: [{segmentation}], count: [{count}], sum: [{sum}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaEvents, "end");
 
-                if (!_consentService.CheckConsentInternal(Consents.Events)) {
+                if (IgnoreWhileTrackingIsOff("EndEvent") || !_consentService.CheckConsentInternal(Consents.Events)) {
                     return;
                 }
 
