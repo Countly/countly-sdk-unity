@@ -555,10 +555,17 @@ namespace Plugins.CountlySDK
                 return;
             }
 
-            _logHelper.Debug("[Countly] OnApplicationQuit");
-            HealthCheck?.SaveState();
-            Session?._sessionTimer?.Dispose();
-            StorageHelper?.CloseDB();
+            lock (lockObj) {
+                _logHelper.Debug("[Countly] OnApplicationQuit");
+                // The answer to a request could not be stored after the database closed, and the next start would send it again
+                RequestHelper.StopSending();
+                if (!Configuration.IsAutomaticSessionTrackingDisabled) {
+                    _ = Session?.EndSessionAsync();
+                }
+                HealthCheck?.SaveState();
+                Session?._sessionTimer?.Dispose();
+                StorageHelper?.CloseDB();
+            }
         }
 
         internal void CloseDBConnection()
@@ -636,6 +643,12 @@ namespace Plugins.CountlySDK
         private void OnDisable()
         {
             UnsubscribeAppLog();
+        }
+
+        // The timer runs on a thread of its own and would go on
+        private void OnDestroy()
+        {
+            Session?.StopSessionTimer();
         }
 
         private void LogCallback(string condition, string stackTrace, LogType type)

@@ -1058,6 +1058,27 @@ namespace Assets.Tests.PlayModeTests
             TestUtility.ViewEventValidator(view3Stop, 1, 0, 1, expectedSegm, viewId3, viewId2, null, null, TestUtility.TestTimeMetrics());
         }
 
+        // The duration of a view is the rounded time between its start and its stop
+        // We start a view shortly before the clock goes to the next second, and stop it right after
+        // It should not count as a whole second
+        [Test]
+        public void ViewDuration_ShortViewOverTheChangeOfTheSecond()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig());
+
+            while (System.DateTime.UtcNow.Millisecond < 950) {
+                Thread.Sleep(1);
+            }
+            string viewID = cly.Views.StartView("short_view");
+            while (System.DateTime.UtcNow.Millisecond >= 950) {
+                Thread.Sleep(1);
+            }
+            cly.Views.StopViewWithID(viewID);
+
+            Assert.AreEqual(0, cly.Events._eventRepo.Models.ToArray()[1].Duration);
+        }
+
         [SetUp]
         [TearDown]
         public void End()
