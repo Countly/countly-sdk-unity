@@ -97,6 +97,31 @@ namespace Plugins.iBoxDB
         }
 
         /// <summary>
+        /// Removes entities in one transaction, which is much faster than one by one.
+        /// </summary>
+        /// <param name="ids">IDs of the entities to remove</param>
+        /// <returns>true if they were removed</returns>
+        internal bool RemoveMany(List<long> ids)
+        {
+            try {
+                using (IBox box = Auto.Cube()) {
+                    foreach (long id in ids) {
+                        box[Table, id].Delete();
+                    }
+                    CommitResult result = box.Commit();
+                    if (result.Equals(CommitResult.OK)) {
+                        return true;
+                    }
+                    Log.Info("[Dao] RemoveMany: commit result: [" + result.GetErrorMsg(box) + "]");
+                }
+            } catch (Exception ex) {
+                Log.Error("[Dao] RemoveMany: Couldn't complete db operation, [" + ex.Message + "]");
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Removes up to the given number of entities in one transaction, which is much faster than one by one.
         /// </summary>
         /// <param name="limit">the most entities to remove</param>

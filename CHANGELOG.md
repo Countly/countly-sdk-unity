@@ -19,6 +19,8 @@
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server, and "RemoteConfigs.Configs" held "result": "Success" instead.
 * The deprecated "RecordOpenViewAsync", "RecordCloseViewAsync" and the "SendCrashReportAsync" overload with a "LogType" now log a warning that names the call to use instead.
 * Invalid configuration values and a second "Init" call are now logged at warning level instead of error level. Messages of the SDK's own session handling, such as a session that has not started yet, are now logged at debug level.
+* Fixed a bug where no event of a user was sent any more after a text was cut in the middle of an emoji, or after many events with many details waited together. The events that were kept back are sent after the update.
+* Fixed a bug where a user property or a crash report was lost when a text in it was cut in the middle of an emoji.
 * Fixed a bug where Unity left the push library out of Android builds, so that no push notification arrived. The library now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where, on iOS, the app crashed when a notification of another sender opened it, and a tap on a Countly notification that opened the closed app was not recorded.

@@ -170,8 +170,8 @@ namespace Plugins.CountlySDK.Helpers
         /// <returns>number of removed requests</returns>
         internal int RemoveDifferentAppKeysFromQueue()
         {
-            string appKey = _countlyUtils.AppKey;
-            return _requestRepo.RemoveWhere(request => CountlyUtils.ParseQueryString(request.RequestData)["app_key"] != appKey);
+            string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
+            return _requestRepo.RemoveWhere(request => !request.RequestData.Split('&').Contains(appKeyParam));
         }
 
         /// <summary>

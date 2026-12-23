@@ -124,7 +124,7 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 //Add currently recorded events to request queue
-                _eventCountlyService.AddEventsToRequestQueue();
+                _eventCountlyService.AddEventsToRequestQueue(all: true);
 
                 //Cancel all timed events
                 _eventCountlyService.CancelAllTimedEvents();

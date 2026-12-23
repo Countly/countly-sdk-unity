@@ -51,6 +51,24 @@ namespace Plugins.CountlySDK.Persistance.Repositories
             return model;
         }
 
+        /// <summary>
+        /// Removes the oldest models from memory and from the database.
+        /// </summary>
+        /// <param name="count">number of models to remove</param>
+        internal void DequeueMany(int count)
+        {
+            List<long> ids = new List<long>(count);
+            for (int i = 0; i < count; i++) {
+                ids.Add(Models.Dequeue().Id);
+            }
+
+            if (!_dao.RemoveMany(ids)) {
+                foreach (long id in ids) {
+                    _dao.Remove(id);
+                }
+            }
+        }
+
         public virtual bool Update(TModel model)
         {
             TEntity entity = ConvertModelToEntity(model);
