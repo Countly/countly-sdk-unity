@@ -148,6 +148,7 @@ namespace Plugins.CountlySDK.Models
         internal bool IsAutomaticSessionTrackingDisabled = false;
         internal Action<string, LogLevel> LogListener = null;
         internal bool HealthCheckEnabled = true;
+        internal bool RestartViews = true;
 
         /// <summary>
         /// Set in the configuration of the services that exist until init. They ignore every call with a warning.
@@ -465,6 +466,19 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration DisableAutomaticCrashReporting()
         {
             EnableAutomaticCrashReporting = false;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Leaves the views stopped when the app comes back from the background. By default the SDK stops the running views when
+        /// the app goes to the background, and starts them again as new visits when it comes back. This option is for an app
+        /// that starts its views itself then.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration DisableViewRestartForManualRecording()
+        {
+            RestartViews = false;
 
             return this;
         }

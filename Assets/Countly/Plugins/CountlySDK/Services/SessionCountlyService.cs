@@ -227,6 +227,7 @@ namespace Plugins.CountlySDK.Services
             }
 
             IsSessionInitiated = false;
+            ((ViewCountlyService)Countly.Instance.Views).SessionEnded();
             Log.RecordUsage(HealthCheckCountlyService.AreaSessions, "end:a");
             _eventService.AddEventsToRequestQueue();
             Countly.Instance.UserProfile.Save();

@@ -559,6 +559,7 @@ namespace Plugins.CountlySDK
                 _logHelper.Debug("[Countly] OnApplicationQuit");
                 // The answer to a request could not be stored after the database closed, and the next start would send it again
                 RequestHelper.StopSending();
+                ((ViewCountlyService)Views).StopViewsForBackground();
                 if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                     _ = Session?.EndSessionAsync();
                 }
@@ -615,6 +616,7 @@ namespace Plugins.CountlySDK
 
                 if (pauseStatus) {
                     HandleAppPauseOrFocus();
+                    ((ViewCountlyService)Views).StopViewsForBackground();
                     HealthCheck?.SaveState();
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                         _ = Session?.EndSessionAsync();
@@ -624,6 +626,7 @@ namespace Plugins.CountlySDK
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                         _ = Session?.BeginSessionAsync();
                     }
+                    ((ViewCountlyService)Views).StartStoppedViews();
                 }
             }
         }

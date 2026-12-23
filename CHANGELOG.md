@@ -1,9 +1,11 @@
 ## XX.XX.XX
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings. Without it, the push library and Firebase stay out of the build.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
+* ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view. View IDs keep working. A view that the app never stops also starts again, so stop it when its screen closes.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
 * Added the health check feature. The SDK now sends a health check request once after each initialization. Like any request, it updates the user's last seen time on the server.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
+* Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background, for an app that starts its views itself then.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
 * Added "FlushQueues" function in "Countly.Instance" to clear the request and event queues.
@@ -14,6 +16,7 @@
 * Fixed a bug where closing a desktop app did not end its session, so that a session shorter than the update interval counted as 0 seconds. The end is now stored, and the next start sends it.
 * Fixed a bug where, on WebGL, the SDK stopped sending the recorded data and extending the session after a pause, while the game time stood still, or with manual sessions.
 * Fixed a bug where the duration of a view could be a second too long or too short.
+* Fixed a bug where only the first view after the initialization was marked as the first view of a session. It is now the first view of every session.
 * Fixed a bug where an unsent request could be dropped if the queue changed while a request was being sent.
 * Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.
 * Fixed a bug where errors reported with "SendCrashReportAsync" were lost while automatic crash reporting was off, when they came from a background thread, or when they had no stack trace.
