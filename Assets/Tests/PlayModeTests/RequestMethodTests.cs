@@ -414,12 +414,20 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// A server that always redirects to itself gets the request a limited number of times, and the request fails.
+        /// A server that always redirects to itself gets the request a limited number of times, and the request fails with a
+        /// warning about the circle.
         /// </summary>
         [UnityTest]
         public IEnumerator Request_RedirectedWithoutEnd_Fails()
         {
-            Countly cly = InitSDK();
+            List<string> warnings = new List<string>();
+            Countly cly = InitSDK(logListener: (message, level) => {
+                if (level == LogLevel.Warning) {
+                    lock (warnings) {
+                        warnings.Add(message);
+                    }
+                }
+            });
             _server.Redirect = Tuple.Create("", 301);
 
             Task<CountlyResponse> send = cly.RequestHelper.SendImmediateRequestAsync(new Dictionary<string, object> { { "marker", "circle" } });
@@ -429,6 +437,10 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(301, send.Result.StatusCode);
             Assert.AreEqual(6, _server.Count);
             AssertFormPost(_server.Request(5), "/i");
+            lock (warnings) {
+                Assert.AreEqual(1, warnings.Count(message => message.Contains("redirects in a circle")));
+                Assert.IsFalse(warnings.Any(message => message.Contains("is not followed")));
+            }
         }
 
         /// <summary>

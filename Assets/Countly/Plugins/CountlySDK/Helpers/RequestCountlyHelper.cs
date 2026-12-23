@@ -264,7 +264,9 @@ namespace Plugins.CountlySDK.Helpers
             try {
                 byte[] dataBytes = Encoding.ASCII.GetBytes(AddChecksum(data));
                 HttpWebResponse response = await SendFormAsync(new Uri(uri), dataBytes);
-                for (int i = 0; i < MaxRedirects && TryGetRedirect(response.ResponseUri, (int)response.StatusCode, response.Headers["Location"], out Uri target); i++) {
+                int redirects = 0;
+                while (redirects < MaxRedirects && TryGetRedirect(response.ResponseUri, (int)response.StatusCode, response.Headers["Location"], out Uri target)) {
+                    redirects++;
                     Log.Debug($"[RequestCountlyHelper] PostAsync, The server redirects to: [{target}]");
                     response.Dispose();
                     response = await SendFormAsync(target, dataBytes);
@@ -277,7 +279,10 @@ namespace Plugins.CountlySDK.Helpers
                         countlyResponse.ErrorMessage = $"The remote server returned an error: ({countlyResponse.StatusCode}) {response.StatusDescription}.";
                     }
                     if (countlyResponse.StatusCode >= 300 && countlyResponse.StatusCode < 400) {
-                        Log.Warning($"[RequestCountlyHelper] PostAsync, The server redirects to: [{response.Headers["Location"]}] with the status: [{countlyResponse.StatusCode}], which is not followed. Set the final server URL if your server has moved.");
+                        string reason = redirects == MaxRedirects
+                            ? $"after [{MaxRedirects}] redirects that were followed, so the request is given up. Check whether your server redirects in a circle."
+                            : "which is not followed. Set the final server URL if your server has moved.";
+                        Log.Warning($"[RequestCountlyHelper] PostAsync, The server redirects to: [{response.Headers["Location"]}] with the status: [{countlyResponse.StatusCode}], {reason}");
                     }
 
                     using (StreamReader reader = new StreamReader(response.GetResponseStream())) {
