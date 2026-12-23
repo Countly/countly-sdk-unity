@@ -442,6 +442,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
             customViewSegmentation = (Dictionary<string, object>)RemoveSegmentInvalidDataTypes(customViewSegmentation);
+            _utils.RemoveReservedKeysFromSegmentation(customViewSegmentation, reservedSegmentationKeysViews, "[ViewCountlyService] StopViewWithIDInternal, ", Log);
 
             Log.Debug($"[ViewCountlyService] View [{vd.ViewName}], id: [{vd.ViewID}] is getting closed, reporting duration: [{_utils.CurrentTimestampSeconds() - vd.ViewStartTimeSeconds}] s, current timestamp: [{_utils.CurrentTimestampSeconds()}]");
             _utils.TruncateSegmentationValues(customViewSegmentation, _configuration.GetMaxSegmentationValues(), "[ViewCountlyService] StopViewWithIDInternal", Log);

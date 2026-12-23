@@ -402,10 +402,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            lock (LockObj) {
-                Log.Info("[UserDetailsCountlyService] PushInternal, key:[" + key + "]" + " value:[" + string.Join(", ", value) + "]");
-                AddToCustomData(key, new Dictionary<string, object> { { "$push", TrimValues(value) } });
-            }
+            AddArrayChange(key, "$push", value);
         }
 
         /// <summary>
@@ -420,10 +417,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            lock (LockObj) {
-                Log.Info("[UserDetailsCountlyService] PushInternal, key:[" + key + "]" + " value:[" + string.Join(", ", value) + "]");
-                AddToCustomData(key, new Dictionary<string, object> { { "$addToSet", TrimValues(value) } });
-            }
+            AddArrayChange(key, "$addToSet", value);
         }
 
         /// <summary>
@@ -437,10 +431,26 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            AddArrayChange(key, "$pull", value);
+        }
+
+        /// <summary>
+        /// Adds a change of an array property. Null values are left out.
+        /// </summary>
+        /// <param name="key">name of the property</param>
+        /// <param name="change">kind of the change, for example "$push"</param>
+        /// <param name="values">values to add or to remove</param>
+        private void AddArrayChange(string key, string change, string[] values)
+        {
             lock (LockObj) {
-                Log.Info("[UserDetailsCountlyService] PullInternal, key:[" + key + "]" +  " value:[" + value + "]");
-                value = TrimValues(value);
-                AddToCustomData(key, new Dictionary<string, object> { { "$pull", value } });
+                values = values?.Where(v => v != null).ToArray();
+                if (values == null || values.Length == 0) {
+                    Log.Warning($"[UserDetailsCountlyService] AddArrayChange, there is no value for key: [{key}]. The change [{change}] is ignored.");
+                    return;
+                }
+
+                Log.Info($"[UserDetailsCountlyService] AddArrayChange, key: [{key}], change: [{change}], values: [{string.Join(", ", values)}]");
+                AddToCustomData(key, new Dictionary<string, object> { { change, TrimValues(values) } });
             }
         }
 

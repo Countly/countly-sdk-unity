@@ -15,10 +15,10 @@
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.
-* Fixed a bug where calls before "Init" threw an exception into the app. They are now ignored with a warning.
+* Fixed a bug where calls before "Init" threw an exception into the app. They are now ignored with a warning. For this, features such as "Countly.Instance.Events" are no longer null before "Init". Use "Countly.Instance.IsSDKInitialized" to check if the SDK has started.
 * Fixed a bug where no call worked any more after the scene with the Countly prefab was loaded a second time.
-* Fixed a bug where "Init" threw an exception when the local database was damaged or in use by a second copy of the app. The SDK then keeps its data in memory until the app ends, and replaces a damaged database at the next start.
-* Fixed a bug where a null breadcrumb, two keys that are equal after the cut to the key length limit, or a "UserDetails" value that has no JSON form threw an exception into the app.
+* Fixed a bug where "Init" threw an exception when the local database was damaged or in use by a second copy of the app. The SDK then keeps its data in memory until the app ends, and replaces a damaged database at the next start. When only some of the stored data is damaged, it removes this part.
+* Fixed a bug where a null breadcrumb, two keys that are equal after the cut to the key length limit, a reserved key such as "name" in the segmentation of a stopped view, or a "UserDetails" value that is null or has no JSON form threw an exception into the app.
 * Fixed a bug where, on WebGL, requests carried all of their parameters and the checksum in the URL as well as in the body. They are now sent in the body only, like on the other platforms.
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server, and "RemoteConfigs.Configs" held "result": "Success" instead.
 * The deprecated "RecordOpenViewAsync", "RecordCloseViewAsync" and the "SendCrashReportAsync" overload with a "LogType" now log a warning that names the call to use instead.

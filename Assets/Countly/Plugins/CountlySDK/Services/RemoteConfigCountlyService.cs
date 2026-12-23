@@ -66,7 +66,11 @@ namespace Plugins.CountlySDK.Services
             Dictionary<string, object> config = null;
             List<ConfigEntity> allConfigs = _configDao.LoadAll();
             if (allConfigs != null && allConfigs.Count > 0) {
-                config = Converter.ConvertJsonToDictionary(allConfigs[0].Json, Log);
+                try {
+                    config = Converter.ConvertJsonToDictionary(allConfigs[0].Json, Log);
+                } catch (JsonException ex) {
+                    Log.Warning($"[RemoteConfigCountlyService] FetchConfigFromDB, the stored values cannot be read: [{ex.Message}]");
+                }
             }
 
             Log.Debug($"[RemoteConfigCountlyService] FetchConfigFromDB, Configs: [{config}]");

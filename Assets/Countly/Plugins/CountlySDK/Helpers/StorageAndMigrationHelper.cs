@@ -130,21 +130,35 @@ namespace Plugins.CountlySDK.Helpers
                     // Fails when a second copy of the app has the file open. That file is not damaged.
                     new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
                 }
-            } catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException) {
-                _logHelper.Warning($"[CountlyStorageHelper] OpenFile, The database file cannot be used now: [{ex.Message}]");
-                return null;
-            }
 
-            try {
                 DB.Root(folder);
                 _db = BuildDatabase(new DB(_dbNumber));
                 return _db.Open();
+            } catch (Exception ex) when (IsFileInUse(ex)) {
+                _logHelper.Warning($"[CountlyStorageHelper] OpenFile, The database file cannot be used now: [{ex.Message}]");
+                return null;
             } catch (Exception ex) {
                 _logHelper.Error($"[CountlyStorageHelper] OpenFile, The database is damaged, the next start replaces it: [{ex.Message}]");
                 PlayerPrefs.SetInt(Constants.DatabaseDamaged, 1);
                 PlayerPrefs.Save();
                 return null;
             }
+        }
+
+        /// <summary>
+        /// Checks if a database could not be opened because its files cannot be used now, for example because a second copy of the
+        /// app uses them. The database is not damaged then.
+        /// </summary>
+        private static bool IsFileInUse(Exception ex)
+        {
+            for (; ex != null; ex = ex.InnerException) {
+                // On Linux and macOS, only the database library notices the second copy, and reports it in the text
+                if (ex is IOException || ex is UnauthorizedAccessException || ex.Message.Contains("File Opened Twice")) {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
