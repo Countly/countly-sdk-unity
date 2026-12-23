@@ -425,10 +425,10 @@ namespace Assets.Tests.PlayModeTests
                 }
             }, TaskCreationOptions.LongRunning);
             locked.Wait();
-            cly.SendMessage("OnApplicationQuit");
+            NameValueCollection[] requests = QuitAndRestart(cly);
 
             Assert.AreEqual(0, call.Result);
-            Assert.AreEqual(1, cly.RequestHelper._requestRepo.Count);
+            Assert.AreEqual("1", requests[0]["end_session"]);
         }
 
         /// <summary>
