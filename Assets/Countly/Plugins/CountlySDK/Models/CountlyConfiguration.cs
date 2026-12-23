@@ -467,7 +467,8 @@ namespace Plugins.CountlySDK.Models
 
         /// <summary>
         /// Leaves the views stopped when the app comes back from the background. By default the SDK stops the running views when
-        /// the app goes to the background, and starts them again as new visits when it comes back.
+        /// the app goes to the background, and starts them again as new visits when it comes back. This option is for an app
+        /// that starts its views itself then.
         /// </summary>
         /// <returns>Modified instance of the CountlyConfiguration</returns>
         public CountlyConfiguration DisableViewRestartForManualRecording()

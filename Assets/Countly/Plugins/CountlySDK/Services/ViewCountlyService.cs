@@ -18,17 +18,20 @@ namespace Plugins.CountlySDK.Services
             public long ViewStartTimeMs; // If this is 0, the view is not started yet or was paused
             public string ViewName;
             public bool IsAutoStoppedView; // Views started with "startAutoStoppedView" would have this as "true".
-            public bool WillStartAgain; // The view was stopped because the app went to the background, and starts again with it
+            public bool WaitsForApp; // The view was stopped, or not started yet, because the app is in the background. It starts when the app comes back
+            public int StartOrder; // The place of the view among the ones the app started
             public Dictionary<string, object> StartSegmentation; // The segmentation the view was started with
             public Dictionary<string, object> ViewSegmentation;
         }
         private string currentViewID;
         private string previousViewID;
         private readonly string viewEventKey = "[CLY]_view";
-        // By the ID the start call returned. The ID in the view data differs from it once the view started again.
+        // By the ID the start call returned. The ID in the view data is the one of the latest start event, or null before the first one.
         readonly Dictionary<string, ViewData> viewDataMap = new Dictionary<string, ViewData>();
         readonly Dictionary<string, object> automaticViewSegmentation = new Dictionary<string, object>();
         internal bool _isFirstView = true;
+        private bool _isAppInBackground;
+        private int _startedViews;
         internal readonly EventCountlyService _eventService;
         internal readonly Countly _cly;
         internal readonly CountlyUtils _utils;
@@ -314,6 +317,16 @@ namespace Plugins.CountlySDK.Services
             currentViewData.ViewName = viewName;
             currentViewData.IsAutoStoppedView = viewShouldBeAutomaticallyStopped;
             currentViewData.StartSegmentation = customViewSegmentation == null ? null : new Dictionary<string, object>(customViewSegmentation);
+            currentViewData.StartOrder = ++_startedViews;
+
+            if (_isAppInBackground && _configuration.RestartViews) {
+                // The user sees the view when the app comes back, so it starts then
+                currentViewData.WaitsForApp = true;
+                string waitingViewID = safeViewIDGenerator.GenerateValue();
+                viewDataMap.Add(waitingViewID, currentViewData);
+                return waitingViewID;
+            }
+
             RecordViewStartEvent(currentViewData);
             viewDataMap.Add(currentViewData.ViewID, currentViewData);
 
@@ -353,10 +366,11 @@ namespace Plugins.CountlySDK.Services
         internal void StopViewsForBackground()
         {
             lock (LockObj) {
+                _isAppInBackground = true;
                 foreach (KeyValuePair<string, ViewData> view in viewDataMap.Where(v => v.Value.ViewStartTimeMs > 0).ToList()) {
                     RecordViewEndEvent(view.Value, null, "StopViewsForBackground");
                     view.Value.ViewStartTimeMs = 0;
-                    view.Value.WillStartAgain = true;
+                    view.Value.WaitsForApp = true;
 
                     if (!_configuration.RestartViews) {
                         viewDataMap.Remove(view.Key);
@@ -366,22 +380,32 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Starts the views again that were stopped because the app went to the background. The auto-stopped one comes last, as it
-        /// was the last one the app started.
+        /// Starts the views that were stopped or started while the app was in the background, in the order in which the app
+        /// started them. The last one is the current view then, as before.
         /// </summary>
         internal void StartStoppedViews()
         {
-            if (!_consentService.CheckConsentInternal(Consents.Views)) {
-                Log.Debug("[ViewCountlyService] StartStoppedViews, consent is not given, ignoring the request.");
-                return;
-            }
-
             lock (LockObj) {
-                foreach (ViewData vd in viewDataMap.Values.Where(v => v.WillStartAgain).OrderBy(v => v.IsAutoStoppedView).ToList()) {
-                    vd.WillStartAgain = false;
+                _isAppInBackground = false;
+                if (!_consentService.CheckConsentInternal(Consents.Views)) {
+                    Log.Debug("[ViewCountlyService] StartStoppedViews, consent is not given, ignoring the request.");
+                    return;
+                }
+
+                foreach (ViewData vd in viewDataMap.Values.Where(v => v.WaitsForApp).OrderBy(v => v.StartOrder).ToList()) {
+                    vd.WaitsForApp = false;
                     RecordViewStartEvent(vd);
                 }
             }
+        }
+
+        /// <summary>
+        /// Finds a view by the ID that the app got when it started the view, or by the one of its latest start event.
+        /// </summary>
+        /// <returns>the key of the view in the map, or the given ID when there is no such view</returns>
+        private string FindKey(string viewID)
+        {
+            return viewDataMap.ContainsKey(viewID) ? viewID : viewDataMap.FirstOrDefault(v => v.Value.ViewID == viewID).Key ?? viewID;
         }
 
         /// <summary>
@@ -488,6 +512,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            viewID = FindKey(viewID);
             if (!viewDataMap.ContainsKey(viewID)) {
                 Log.Warning("[ViewCountlyService] StopViewWithIDInternal, there is no view with the provided view id to close");
                 Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
@@ -503,7 +528,8 @@ namespace Plugins.CountlySDK.Services
 
             Log.Debug($"[ViewCountlyService] View [{vd.ViewName}], id: [{vd.ViewID}] is getting closed, start timestamp: [{vd.ViewStartTimeMs}] ms, current timestamp: [{CurrentTimestampMs()}] ms");
             _utils.TruncateSegmentationValues(customViewSegmentation, _configuration.GetMaxSegmentationValues(), "[ViewCountlyService] StopViewWithIDInternal", Log);
-            if (!vd.WillStartAgain) {
+            // A view that waits for the app has already ended, or has not started yet. The segmentation of a late stop is still sent
+            if (vd.ViewID != null && (!vd.WaitsForApp || customViewSegmentation?.Count > 0)) {
                 RecordViewEndEvent(vd, customViewSegmentation, "StopViewWithIDInternal");
             }
             viewDataMap.Remove(viewID);
@@ -526,6 +552,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            viewID = FindKey(viewID);
             if (!viewDataMap.ContainsKey(viewID)) {
                 Log.Warning("[ViewCountlyService] PauseViewWithIDInternal, there is no view with the provided view id to close");
                 Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
@@ -540,9 +567,9 @@ namespace Plugins.CountlySDK.Services
 
             Log.Debug($"[ViewCountlyService] PauseViewWithIDInternal, pausing view for ID: [{viewID}], name: [{vd.ViewName}]");
 
-            if (vd.WillStartAgain) {
-                // The view already ended when the app went to the background, and now waits for the app to resume it
-                vd.WillStartAgain = false;
+            if (vd.WaitsForApp) {
+                // The view does not run in the background, and now waits for the app to resume it
+                vd.WaitsForApp = false;
                 return;
             }
 
@@ -637,6 +664,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            viewID = FindKey(viewID);
             if (!viewDataMap.ContainsKey(viewID)) {
                 Log.Warning("[ViewCountlyService] ResumeViewWithIDInternal, there is no view with the provided view id to close");
                 Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
@@ -657,8 +685,14 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            vd.ViewStartTimeMs = CurrentTimestampMs();
-            vd.WillStartAgain = false;
+            if (vd.ViewID != null) {
+                vd.WaitsForApp = false;
+                vd.ViewStartTimeMs = CurrentTimestampMs();
+            } else if (_isAppInBackground) {
+                vd.WaitsForApp = true;
+            } else {
+                RecordViewStartEvent(vd);
+            }
         }
 
         /// <summary>
@@ -727,6 +761,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            viewID = FindKey(viewID);
             if (!viewDataMap.ContainsKey(viewID)) {
                 Log.Warning("[ViewsCountlyService] AddSegmentationToViewWithIDInternal, there is no view with the provided view id");
                 Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);

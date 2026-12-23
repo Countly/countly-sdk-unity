@@ -6,6 +6,7 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Models;
+using Plugins.CountlySDK.Services;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -114,6 +115,109 @@ namespace Assets.Tests.PlayModeTests
             cly.Views.ResumeViewWithID(viewID);
             cly.Views.StopViewWithID(viewID);
             Assert.AreEqual(pause ? 2 : 1, ViewEvents(cly).Length);
+        }
+
+        /// <summary>
+        /// The view that was current before is current again, whatever was started and stopped before it. Events link to it.
+        /// </summary>
+        [Test]
+        public void CurrentView_StaysTheSame()
+        {
+            Countly cly = InitSDK();
+            string menu = cly.Views.StartView("menu");
+            cly.Views.StartView("hud");
+            cly.Views.StopViewWithID(menu);
+            cly.Views.StartView("level");
+            Background(cly);
+            cly.Events._eventRepo.Clear();
+
+            Foreground(cly);
+
+            Assert.AreEqual(new[] { "hud idv4 starts", "level idv5 starts" }, ViewEvents(cly));
+        }
+
+        /// <summary>
+        /// A view that started again has a new ID in its events. The SDK finds the view by this one as well.
+        /// </summary>
+        [Test]
+        public void NewIDOfAView_Works()
+        {
+            Countly cly = InitSDK();
+            cly.Views.StartView("level");
+            Background(cly);
+            Foreground(cly);
+            cly.Events._eventRepo.Clear();
+
+            string current = ((ViewCountlyService)cly.Views).GetCurrentViewId();
+            cly.Views.AddSegmentationToViewWithID(current, new Dictionary<string, object> { { "score", 10 } });
+            cly.Views.PauseViewWithID(current);
+            cly.Views.ResumeViewWithID(current);
+            cly.Views.StopViewWithID(current);
+
+            Assert.AreEqual("idv2", current);
+            Assert.AreEqual(new[] { "level idv2 ends after 0 s score=10", "level idv2 ends after 0 s score=10" }, ViewEvents(cly));
+        }
+
+        /// <summary>
+        /// An app can stop its view with a segmentation after the SDK already ended the view in the background. The segmentation
+        /// is sent all the same.
+        /// </summary>
+        [Test]
+        public void SegmentationOfALateStop_IsSent()
+        {
+            Countly cly = InitSDK();
+            string viewID = cly.Views.StartView("level");
+            cly.Events._eventRepo.Clear();
+
+            Background(cly);
+            cly.Views.StopViewWithID(viewID, new Dictionary<string, object> { { "score", 120 } });
+            Foreground(cly);
+
+            Assert.AreEqual(new[] { "level idv1 ends after 0 s", "level idv1 ends after 0 s score=120" }, ViewEvents(cly));
+        }
+
+        /// <summary>
+        /// An app can open its pause menu when it goes to the background. The user sees it after coming back, so the view starts
+        /// then, in the new session, and the time before does not count.
+        /// </summary>
+        [Test]
+        public void ViewStartedInTheBackground_StartsWhenTheAppComesBack()
+        {
+            Countly cly = InitSDK(automaticSessions: true);
+
+            Background(cly);
+            string viewID = cly.Views.StartView("pause_menu", new Dictionary<string, object> { { "world", 3 } });
+            Assert.AreEqual(new string[0], ViewEvents(cly));
+
+            Foreground(cly);
+            cly.Views.StopViewWithID(viewID);
+            Assert.AreEqual(new[] { "pause_menu idv2 starts first world=3", "pause_menu idv2 ends after 0 s" }, ViewEvents(cly));
+        }
+
+        /// <summary>
+        /// A view that was started in the background can be stopped, paused and resumed there too. It has no events until the user
+        /// sees it.
+        /// </summary>
+        [Test]
+        public void ViewStartedInTheBackground_CanStopPauseAndResumeThere()
+        {
+            Countly cly = InitSDK();
+
+            Background(cly);
+            cly.Views.StopViewWithID(cly.Views.StartView("stopped"), new Dictionary<string, object> { { "score", 1 } });
+            string paused = cly.Views.StartView("paused");
+            cly.Views.PauseViewWithID(paused);
+            string pausedAndStopped = cly.Views.StartView("paused and stopped");
+            cly.Views.PauseViewWithID(pausedAndStopped);
+            string resumed = cly.Views.StartView("resumed");
+            cly.Views.PauseViewWithID(resumed);
+            cly.Views.ResumeViewWithID(resumed);
+            Assert.AreEqual(new string[0], ViewEvents(cly));
+
+            Foreground(cly);
+            cly.Views.StopViewWithID(pausedAndStopped);
+            cly.Views.ResumeViewWithID(paused);
+            Assert.AreEqual(new[] { "resumed idv5 starts first", "paused idv6 starts" }, ViewEvents(cly));
         }
 
         /// <summary>
