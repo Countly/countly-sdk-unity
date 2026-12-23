@@ -105,6 +105,8 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         private void RecordCrashOnMainThread(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal)
         {
+            // The app can change its segmentation before the next frame
+            segments = segments == null ? null : new Dictionary<string, object>(segments);
             CountlyMainThreadHandler.Instance.RunOnMainThread(() => RecordCrash(message, stackTrace, segments, nonfatal));
         }
 

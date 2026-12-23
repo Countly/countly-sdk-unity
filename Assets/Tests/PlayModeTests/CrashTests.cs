@@ -501,6 +501,24 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(new List<string> { "Download failed" }, QueuedCrashes());
         }
 
+        // 'SendCrashReportAsync' method in CrashReportsCountlyService
+        // We report an error from a background thread, and use its segmentation for something else before the next frame
+        // The report should have the segmentation of the call
+        [UnityTest]
+        public IEnumerator ManualCrash_FromABackgroundThreadKeepsItsSegmentation()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+            Dictionary<string, object> segmentation = new Dictionary<string, object> { { "file", "a.png" } };
+
+            Task.Factory.StartNew(() => { _ = crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()", segmentation); }, TaskCreationOptions.LongRunning).Wait();
+            segmentation["file"] = "b.png";
+            yield return null;
+            yield return null;
+
+            JObject report = JObject.Parse(CountlyUtils.ParseQueryString(Countly.Instance.RequestHelper._requestRepo.Models.Single().RequestData)["crash"]);
+            Assert.AreEqual("a.png", (string)report["_custom"]["file"]);
+        }
+
         // The error of a crash report
         // We report an error and an uncaught exception that have no stack trace
         // The server refuses a report without an error, so the message should be the error
