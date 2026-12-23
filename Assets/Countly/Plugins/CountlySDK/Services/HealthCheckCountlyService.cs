@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -41,6 +42,7 @@ namespace Plugins.CountlySDK.Services
         private volatile bool _recordingStoppedForCrash;
         private Func<Consents, bool> _consentGiven;
         private bool _healthCheckSent;
+        private int _waitingSaves;
 
         /// <summary>
         /// Creates the counters and adds the state a previous run stored, with the automatically detected crashes that
@@ -401,16 +403,21 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Stores the counters in PlayerPrefs, on the main thread, as PlayerPrefs can only be used there.
+        /// Stores the counters in PlayerPrefs, on the main thread, as PlayerPrefs can only be used there. A call from another
+        /// thread does nothing while the save of an earlier one still waits for the next frame.
         /// </summary>
         internal void SaveState()
         {
-            string state;
-            lock (_lock) {
-                state = ToJson(true).ToString(Formatting.None);
+            if (!CountlyMainThreadHandler.Instance.IsMainThread() && Interlocked.Exchange(ref _waitingSaves, 1) == 1) {
+                return;
             }
 
             RunOnMainThread(() => {
+                Interlocked.Exchange(ref _waitingSaves, 0);
+                string state;
+                lock (_lock) {
+                    state = ToJson(true).ToString(Formatting.None);
+                }
                 PlayerPrefs.SetString(StorageKey, state);
                 PlayerPrefs.Save();
             });

@@ -50,7 +50,8 @@ public class CountlyLogHelper
     internal void Warning(string message)
     {
         CountWarning();
-        if (_configuration.IsLoggingEnabled()) {
+        // The app has not enabled or disabled logging before init, and a call that is ignored then needs an explanation
+        if (_configuration.IsLoggingEnabled() || _configuration.IsBeforeInit) {
             UnityEngine.Debug.LogWarning("[Warning]" + TAG + message);
         }
         NotifyListener(message, LogLevel.Warning);

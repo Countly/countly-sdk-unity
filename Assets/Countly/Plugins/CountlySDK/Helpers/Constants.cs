@@ -39,6 +39,7 @@ namespace Plugins.CountlySDK.Helpers
 
 
         public const string SchemaVersion = "Countly.SchemaVersion";
+        public const string DatabaseDamaged = "Countly.DatabaseDamaged";
         public const string FirstAppLaunch = "Countly.FirstAppLaunch";
         public const string FirstAppLaunchSegment = "firstAppLaunch";
 

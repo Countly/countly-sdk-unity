@@ -4,6 +4,7 @@ using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK;
 using UnityEngine.TestTools;
 using System.Collections;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Collections.Specialized;
 using Plugins.CountlySDK.Enums;
@@ -471,6 +472,80 @@ namespace Assets.Tests.PlayModeTests
             Assert.IsTrue(cly.Consents.CheckConsent(Consents.Events));
             Assert.IsTrue(cly.Events._timedEvents.ContainsKey("timed_event"));
             Assert.AreEqual(0, cly.RequestHelper._requestRepo.Count);
+        }
+
+        // Device id changes from a background thread, for example in the callback of a login
+        // The new id should be in use at once, so that what the thread records next belongs to the new user
+        // Unity stores values and reads device metrics on the main thread only, so the id is stored and the session begins there
+        [UnityTest]
+        public IEnumerator ChangeDeviceId_FromABackgroundThread()
+        {
+            Countly cly = ConfigureAndInitSDK();
+            string generatedId = cly.Device.DeviceId;
+            cly.RequestHelper._requestRepo.Clear();
+
+            Task login = Task.Factory.StartNew(() => {
+                cly.Device.ChangeDeviceIdWithMerge("first_user").Wait();
+                cly.Device.SetId("second_user");
+                cly.UserProfile.SetProperty("name", "Second");
+                cly.UserProfile.Save();
+            }, TaskCreationOptions.LongRunning);
+            System.DateTime timeout = System.DateTime.UtcNow.AddSeconds(20);
+            while (!(login.IsCompleted && cly.RequestHelper._requestRepo.Count >= 4) && System.DateTime.UtcNow < timeout) {
+                yield return null;
+            }
+
+            Assert.IsNull(login.Exception);
+            ValidateDeviceIDAndType(cly, "second_user", DeviceIdType.DeveloperProvided);
+            Assert.AreEqual("second_user", PlayerPrefs.GetString("DeviceID"));
+            NameValueCollection[] requests = cly.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData)).ToArray();
+            Assert.AreEqual(new[] { "first_user", "first_user", "second_user", "second_user" }, requests.Select(r => r["device_id"]).ToArray());
+            Assert.AreEqual(generatedId, requests[0]["old_device_id"]);
+            Assert.AreEqual("1", requests[1]["end_session"]);
+            // The session of the new user begins on the main thread, before or after the thread saves the name
+            Assert.AreEqual(1, requests.Count(r => r["user_details"] == "{\"name\":\"Second\"}"));
+            Assert.AreEqual(1, requests.Count(r => r["begin_session"] == "1"));
+        }
+
+        // Device id changes on a background thread, and again on the main thread before the next frame
+        // The id that is in use should be the stored one, because the next start uses the stored one
+        [UnityTest]
+        public IEnumerator ChangeDeviceId_TwiceInOneFrameStoresTheLastOne()
+        {
+            Countly cly = ConfigureAndInitSDK("alice");
+
+            Task.Factory.StartNew(() => { _ = cly.Device.ChangeDeviceIdWithoutMerge("bob"); }, TaskCreationOptions.LongRunning).Wait();
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("carol");
+            yield return null;
+            yield return null;
+
+            Assert.AreEqual("carol", cly.Device.DeviceId);
+            Assert.AreEqual("carol", PlayerPrefs.GetString("DeviceID"));
+        }
+
+        // Device id changes on a background thread that goes on using the sdk, while the main thread begins the new session
+        // The session should begin under the lock of the sdk, because two threads that add a request at once damage the queue
+        [Test]
+        public void ChangeDeviceId_FromABackgroundThreadBeginsTheSessionUnderTheLock()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig().SetDeviceId("alice").DisableAutoSendUserPropertiesOnSessions());
+            cly.RequestHelper._requestRepo.Clear();
+            ManualResetEventSlim changed = new ManualResetEventSlim();
+
+            Task<int> thread = Task.Factory.StartNew(() => {
+                lock (cly.Device.LockObj) {
+                    _ = cly.Device.ChangeDeviceIdWithoutMerge("bob");
+                    changed.Set();
+                    SpinWait.SpinUntil(() => cly.RequestHelper._requestRepo.Count > 1, 1000);
+                    return cly.RequestHelper._requestRepo.Count;
+                }
+            }, TaskCreationOptions.LongRunning);
+            changed.Wait();
+            CountlyMainThreadHandler.Instance.SendMessage("Update");
+
+            Assert.AreEqual(1, thread.Result);
+            Assert.AreEqual(2, cly.RequestHelper._requestRepo.Count);
         }
 
         // Request queue at init

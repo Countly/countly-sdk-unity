@@ -157,7 +157,11 @@ namespace Plugins.CountlySDK.Services
                     v = TrimValue(k, (string)v);
                 }
 
-                segmentation.Add(k, v);
+                if (segmentation.ContainsKey(k)) {
+                    Log.Warning($"[{GetType().Name}][FixSegmentKeysAndValues]: More than one key is [{k}] after the cut to the key length limit, the last value stays.");
+                }
+
+                segmentation[k] = v;
             }
 
             return segmentation;
@@ -206,6 +210,11 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         internal virtual void DeviceIdWillChange() { }
         internal virtual void DeviceIdChanged(string deviceId, bool merged) { }
+
+        /// <summary>
+        /// Called before consents change, while the old values still apply.
+        /// </summary>
+        internal virtual void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue) { }
         internal virtual void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action) { }
     }
 

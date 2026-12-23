@@ -1,12 +1,15 @@
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
+using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Services;
 using Plugins.CountlySDK;
 using UnityEngine.TestTools;
 using System.Threading.Tasks;
 using System.Collections.Specialized;
+using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using System;
 using System.Collections;
@@ -78,6 +81,21 @@ namespace Assets.Tests.PlayModeTests
 
             yield return Countly.Instance.CrashReports.SendCrashReportAsync("message", "StackTrace", seg).AsCoroutine();
             Assert.AreEqual(0, Countly.Instance.CrashReports._requestCountlyHelper._requestRepo.Count);
+        }
+
+        // 'AddBreadcrumbs' method in the CrashReportsCountlyService
+        // We provide a null value, for example a text the app could not find
+        // It should be ignored, and the values before and after it should stay
+        [Test]
+        public void AddBreadcrumbs_NullIsIgnored()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfig());
+
+            Countly.Instance.CrashReports.AddBreadcrumbs("before");
+            Countly.Instance.CrashReports.AddBreadcrumbs(null);
+            Countly.Instance.CrashReports.AddBreadcrumbs("after");
+
+            Assert.AreEqual(new[] { "before", "after" }, Countly.Instance.CrashReports._crashBreadcrumbs);
         }
 
         // 'AddBreadcrumbs' method in the CrashReportsCountlyService 
@@ -360,6 +378,63 @@ namespace Assets.Tests.PlayModeTests
             return names;
         }
 
+        // Breadcrumbs of a crash report
+        // We add breadcrumbs, report a crash, and do this again, for both kinds of reports
+        // Each report should have the breadcrumbs since the report before it
+        [Test]
+        public void Breadcrumbs_GoWithOneCrashReport()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            crashes.AddBreadcrumbs("shop opened");
+            crashes.AddBreadcrumbs("item bought");
+            _ = crashes.SendCrashReportAsync("Could not save the game", "SaveGame.Write ()");
+            crashes.AddBreadcrumbs("level started");
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            _ = crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()");
+
+            Assert.AreEqual(new[] { "shop opened\nitem bought", "level started", "" }, QueuedBreadcrumbs());
+        }
+
+        // Breadcrumbs of a crash that is not reported
+        // The same exception comes again within a minute, so it is not reported a second time
+        // Its breadcrumbs should stay for the next report
+        [Test]
+        public void Breadcrumbs_StayWhenACrashIsNotReported()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            crashes.AddBreadcrumbs("level started");
+            crashes.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            _ = crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()");
+
+            Assert.AreEqual(new[] { "", "level started" }, QueuedBreadcrumbs());
+        }
+
+        // Breadcrumbs when the consent for crashes is removed
+        // They were collected with the consent, so they should be gone, also when it is given again
+        [Test]
+        public void Breadcrumbs_AreRemovedWithTheConsent()
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfigConsent(new[] { Consents.Crashes, Consents.Events });
+            configuration.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(configuration);
+            Countly.Instance.CrashReports.AddBreadcrumbs("shop opened");
+
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Events });
+            Assert.AreEqual(1, Countly.Instance.CrashReports._crashBreadcrumbs.Count);
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Crashes });
+            Assert.AreEqual(0, Countly.Instance.CrashReports._crashBreadcrumbs.Count);
+        }
+
+        // The breadcrumbs of every queued crash report
+        private string[] QueuedBreadcrumbs()
+        {
+            return Countly.Instance.RequestHelper._requestRepo.Models
+                .Select(r => (string)JObject.Parse(CountlyUtils.ParseQueryString(r.RequestData)["crash"])["_logs"]).ToArray();
+        }
+
         // 'SendAutomaticCrashReport' method in CrashReportsCountlyService
         // The same exception, with the same message and stack trace, is caught many times in a row
         // It should be reported once, and any other exception at once
@@ -463,6 +538,98 @@ namespace Assets.Tests.PlayModeTests
             Assert.Greater(thrown, 10);
             Assert.AreEqual(1, QueuedCrashes().Count);
             StringAssert.Contains("thrown on every frame", QueuedCrashes()[0]);
+        }
+
+        // 'SendCrashReportAsync' method in CrashReportsCountlyService
+        // We turn the automatic crash reports off and report an error and an uncaught exception
+        // Only the report the app makes itself should be recorded
+        [Test]
+        public void ManualCrash_IsReportedWhileAutomaticReportsAreOff()
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfig().DisableAutomaticCrashReporting();
+            configuration.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(configuration);
+
+            Countly.Instance.CrashReports.SendAutomaticCrashReport("NullReferenceException", "Enemy.Update ()");
+            _ = Countly.Instance.CrashReports.SendCrashReportAsync("Could not save the game", "SaveGame.Write ()");
+
+            Assert.AreEqual(new List<string> { "Could not save the game" }, QueuedCrashes());
+        }
+
+        // 'SendCrashReportAsync' method in CrashReportsCountlyService
+        // We report an error from a background thread, for example of a download
+        // A report has details of the device that Unity gives on the main thread only, so it should be made there
+        [UnityTest]
+        public IEnumerator ManualCrash_FromABackgroundThread()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            Task report = Task.Factory.StartNew(() => crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()").Wait(), TaskCreationOptions.LongRunning);
+            DateTime timeout = DateTime.UtcNow.AddSeconds(20);
+            while (!(report.IsCompleted && QueuedCrashes().Count > 0) && DateTime.UtcNow < timeout) {
+                yield return null;
+            }
+
+            Assert.IsNull(report.Exception);
+            Assert.AreEqual(new List<string> { "Download failed" }, QueuedCrashes());
+        }
+
+        // 'SendCrashReportAsync' method in CrashReportsCountlyService
+        // We report an error from a background thread, and use its segmentation for something else before the next frame
+        // The report should have the segmentation of the call
+        [UnityTest]
+        public IEnumerator ManualCrash_FromABackgroundThreadKeepsItsSegmentation()
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+            Dictionary<string, object> segmentation = new Dictionary<string, object> { { "file", "a.png" } };
+
+            Task.Factory.StartNew(() => { _ = crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()", segmentation); }, TaskCreationOptions.LongRunning).Wait();
+            segmentation["file"] = "b.png";
+            yield return null;
+            yield return null;
+
+            JObject report = JObject.Parse(CountlyUtils.ParseQueryString(Countly.Instance.RequestHelper._requestRepo.Models.Single().RequestData)["crash"]);
+            Assert.AreEqual("a.png", (string)report["_custom"]["file"]);
+        }
+
+        // The error of a crash report
+        // We report an error and an uncaught exception that have no stack trace
+        // The server refuses a report without an error, so the message should be the error
+        [TestCase(null)]
+        [TestCase("")]
+        public void CrashWithoutStackTrace_HasTheMessageAsError(string stackTrace)
+        {
+            CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
+
+            _ = crashes.SendCrashReportAsync("Could not save the game", stackTrace);
+            crashes.SendAutomaticCrashReport("NullReferenceException", stackTrace);
+
+            JObject[] reports = Countly.Instance.RequestHelper._requestRepo.Models.Select(r => JObject.Parse(CountlyUtils.ParseQueryString(r.RequestData)["crash"])).ToArray();
+            Assert.AreEqual(new[] { "Could not save the game", "NullReferenceException" }, reports.Select(r => (string)r["_error"]).ToArray());
+            Assert.AreEqual(new[] { "Could not save the game", "NullReferenceException" }, reports.Select(r => (string)r["_name"]).ToArray());
+        }
+
+        // The device details of a crash report
+        // The device should be its model, like in the metrics of a session, and not the name the user gave to it
+        // The battery level should be a percentage, and left out when Unity does not know it
+        [Test]
+        public void CrashReport_DeviceDetails()
+        {
+            Countly cly = Countly.Instance;
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfig();
+            configuration.DisableAutomaticSessionTracking();
+            configuration.SetMetricOverride(new Dictionary<string, string> { { "_device", "Calculator" } });
+            cly.Init(configuration);
+
+            JObject report = JObject.Parse(JsonConvert.SerializeObject(cly.CrashReports.ExceptionDetailModel("message", "stack trace", true, null),
+                new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
+
+            Assert.AreEqual("Calculator", (string)report["_device"]);
+            Assert.AreEqual(CrashReportsCountlyService.BatteryPercentage(SystemInfo.batteryLevel), (string)report["_bat"]);
+            Assert.AreEqual("85", CrashReportsCountlyService.BatteryPercentage(0.85f));
+            Assert.AreEqual("0", CrashReportsCountlyService.BatteryPercentage(0));
+            Assert.AreEqual("100", CrashReportsCountlyService.BatteryPercentage(1));
+            Assert.IsNull(CrashReportsCountlyService.BatteryPercentage(-1));
         }
 
         [SetUp]

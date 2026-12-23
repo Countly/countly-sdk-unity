@@ -67,6 +67,11 @@ namespace Plugins.CountlySDK.Services
         /// <returns>Returns "true" if the consent for the checked feature has been provided</returns>
         internal bool CheckConsentInternal(Consents consent)
         {
+            if (_configuration.IsBeforeInit) {
+                Log.Warning($"[ConsentCountlyService] CheckConsentInternal, Countly.Instance.Init() has to be called first. A call that needs the consent [{consent}] is ignored.");
+                return false;
+            }
+
             bool result = !RequiresConsent || CheckConsentRawValue(consent);
             Log.Verbose($"[ConsentCountlyService] CheckConsentInternal, consent: [{consent}], result: [{result}]");
             return result;
@@ -328,13 +333,18 @@ namespace Plugins.CountlySDK.Services
         /// <param name="value">value to be set</param>
         internal void SetConsentInternal(Consents[] consents, bool value, bool sendRequest = false, ConsentChangedAction action = ConsentChangedAction.ConsentUpdated)
         {
+            if (_configuration.IsBeforeInit) {
+                Log.Warning("[ConsentCountlyService] SetConsentInternal, Countly.Instance.Init() has to be called first. The change of the consent is ignored.");
+                return;
+            }
+
             if (consents == null) {
                 Log.Debug("[ConsentCountlyService] SetConsentInternal, consents: [null]");
                 return;
             }
 
             List<Consents> updatedConsents = new List<Consents>(consents.Length);
-            foreach (Consents consent in consents) {
+            foreach (Consents consent in consents.Distinct()) {
                 if (CountlyConsents.ContainsKey(consent) && CountlyConsents[consent] == value) {
                     continue;
                 }
@@ -344,24 +354,23 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 updatedConsents.Add(consent);
+            }
+
+            foreach (AbstractBaseService listener in Listeners ?? new List<AbstractBaseService>()) {
+                listener.ConsentWillChange(updatedConsents, value);
+            }
+
+            foreach (Consents consent in updatedConsents) {
                 CountlyConsents[consent] = value;
 
                 Log.Debug($"[ConsentCountlyService] SetConsentInternal, consent: [{consent}], value: [{value}]");
             }
 
-            // What a removal still sends, such as the end of a running session, is queued before the consent request
-            if (!value) {
-                NotifyListeners(updatedConsents, value, action);
-            }
-
             if (sendRequest && updatedConsents.Count > 0) {
-                // Not awaited: the request is queued already, and what a given consent starts must not wait for the network
                 _ = SendConsentChanges();
             }
 
-            if (value) {
-                NotifyListeners(updatedConsents, value, action);
-            }
+            NotifyListeners(updatedConsents, value, action);
         }
 
         /// <summary>

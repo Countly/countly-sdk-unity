@@ -1,9 +1,12 @@
 ## XX.XX.XX
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings. Without it, the push library and Firebase stay out of the build.
+* ! Minor breaking change ! Repeated calls of the same "UserProfile" method for the same property are now combined until they are saved, for example two calls of "IncrementBy" add up. Different changes of the same property are sent one after the other. Until now only the latest call was sent.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
+* ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view. View IDs keep working. A view that the app never stops also starts again, so stop it when its screen closes.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
 * Added the health check feature. The SDK now sends a health check request once after each initialization. Like any request, it updates the user's last seen time on the server.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
+* Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background, for an app that starts its views itself then.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
 * Added "FlushQueues" function in "Countly.Instance" to clear the request and event queues.
@@ -11,21 +14,42 @@
 * Added "RemoveDifferentAppKeysFromQueue" function in "Countly.Instance" to remove queued requests of other app keys.
 * Added "AttemptToSendStoredRequests" function in "Countly.Instance" to send stored requests right away.
 * Fixed a bug where an exception thrown on every frame was reported on every frame, which filled the request queue and dropped older requests. An automatically caught exception is now reported once per minute while its message and stack trace stay the same.
+* Fixed a bug where closing a desktop app did not end its session, so that a session shorter than the update interval counted as 0 seconds. The end is now stored, and the next start sends it.
+* Fixed a bug where, on WebGL, the SDK stopped sending the recorded data and extending the session after a pause, while the game time stood still, or with manual sessions.
+* Fixed a bug where the duration of a view could be a second too long or too short.
+* Fixed a bug where only the first view after the initialization was marked as the first view of a session. It is now the first view of every session.
 * Fixed a bug where an unsent request could be dropped if the queue changed while a request was being sent.
+* Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.
+* Fixed a bug where errors reported with "SendCrashReportAsync" were lost while automatic crash reporting was off, when they came from a background thread, or when they had no stack trace.
+* Fixed a bug where the battery level of a crash report was sent as a fraction instead of a percentage.
 * Fixed a bug where "ChangeDeviceIdWithMerge" and "ChangeDeviceIdWithoutMerge" accepted a null or empty device ID, after which no request was sent any more. Such an ID is now ignored with a warning, and an app that is already affected sends its data again after the update.
+* Fixed a bug where the server ignored the second of two equal requests from the same millisecond, for example two equal user property changes. Every request and event now has its own timestamp.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.
+* Fixed a bug where the breadcrumbs of a crash report were sent again with every later one. They are now cleared after each report, and when the "Crashes" consent is removed.
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.
+* Fixed a bug where calls before "Init" threw an exception into the app. They are now ignored with a warning. For this, features such as "Countly.Instance.Events" are no longer null before "Init". Use "Countly.Instance.IsSDKInitialized" to check if the SDK has started.
+* Fixed a bug where no call worked any more after the scene with the Countly prefab was loaded a second time.
+* Fixed a bug where "Init" threw an exception when the local database was damaged or in use by a second copy of the app. The SDK then keeps its data in memory until the app ends, and replaces a damaged database at the next start. When only some of the stored data is damaged, it removes this part.
+* Fixed a bug where a null breadcrumb, two keys that are equal after the cut to the key length limit, a reserved key such as "name" in the segmentation of a stopped view, or a "UserDetails" value that is null or has no JSON form threw an exception into the app.
 * Fixed a bug where, on WebGL, requests carried all of their parameters and the checksum in the URL as well as in the body. They are now sent in the body only, like on the other platforms.
+* Fixed a bug where the time of an open view counted for the next user after a device ID change without merge, and went on counting after the "Views" consent was removed. Open views now end at that moment.
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server, and "RemoteConfigs.Configs" held "result": "Success" instead.
+* Fixed a bug where, with manual sessions, a device ID change without merge saved the pending "UserProfile" values of the previous user for the new user.
+* Fixed a bug where a "UserProfile" change could be sent twice or get lost, or the SDK stopped sending until the next start, when two threads saved the profile at the same time, for example the session timer of the SDK and the app.
+* Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing, so that the values of "Set", "Increment" and the other calls before it were lost.
+* Fixed a bug where a "UserProfile" value that has no JSON form, such as a "Vector3", kept all other custom values from being saved.
+* Fixed a bug where a device ID change from a background thread, for example in the callback of a login, was not stored and not sent to the server.
 * The deprecated "RecordOpenViewAsync", "RecordCloseViewAsync" and the "SendCrashReportAsync" overload with a "LogType" now log a warning that names the call to use instead.
 * Invalid configuration values and a second "Init" call are now logged at warning level instead of error level. Messages of the SDK's own session handling, such as a session that has not started yet, are now logged at debug level.
+* Fixed a bug where no event of a user was sent any more after a text was cut in the middle of an emoji, or after many events with many details waited together. The events that were kept back are sent after the update.
+* Fixed a bug where a user property or a crash report was lost when a text in it was cut in the middle of an emoji.
 * Fixed a bug where Unity left the push library out of Android builds, so that no push notification arrived. The library now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
+* Fixed a bug where removing the "Sessions" consent did not end the running session, so that the time since its last update was lost, and where giving it began the session only after the server had answered, or not at all when it was given on a background thread.
 * Fixed a bug where, on iOS, the app crashed when a notification of another sender opened it, and a tap on a Countly notification that opened the closed app was not recorded.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed. The SDK now clears the push token on the server in these cases.
-* Fixed a bug where removing the "Sessions" consent left a running session open. The session now ends with its duration, before the consent change is sent.
+* Fixed a bug where the "_locale" metric held the name of the device language, such as "German", instead of its code, such as "de". The server could not match it with the translations of a push notification.
 * Fixed a bug where a request that was queued while others were being sent waited for the next session update, up to a minute by default.
-* Fixed a bug where a session began only after all queued requests were sent when the "Sessions" consent was given.
 
 ## 24.8.2
 * Fixed a bug where adding segmentation to a view more than once ("AddSegmentationToViewWithID"/"AddSegmentationToViewWithName") discarded every call after the first.

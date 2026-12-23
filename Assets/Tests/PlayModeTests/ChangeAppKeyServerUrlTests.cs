@@ -513,7 +513,7 @@ namespace Assets.Tests.PlayModeTests
                 cly.AttemptToSendStoredRequests();
             });
             Assert.IsFalse(cly.IsSDKInitialized);
-            Assert.IsNull(cly.Utils);
+            Assert.IsNull(cly.Utils.AppKey);
 
             InitSDK("https://server-a.example", sessions: false);
             Assert.AreEqual("https://server-a.example/i?", Countly.Instance.Utils.ServerInputUrl);

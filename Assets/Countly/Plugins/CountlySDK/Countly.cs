@@ -139,13 +139,32 @@ namespace Plugins.CountlySDK
         /// </summary>
         private void Awake()
         {
+            if (_instance != null && _instance != this && _instance.IsSDKInitialized) {
+                // The scene with the prefab was loaded again. The SDK that already works goes on, as it has the database open.
+                Destroy(this);
+                return;
+            }
+
             DontDestroyOnLoad(gameObject);
             Instance = this;
             countlyMainThreadHandler = CountlyMainThreadHandler.Instance;
+            CreateServicesBeforeInit();
             //Auth and Config will not be null in case initializing through countly prefab
             if (Auth != null && Config != null) {
                 Init(new CountlyConfiguration(Auth, Config));
             }
+        }
+
+        /// <summary>
+        /// Creates the services that exist until init, so that an early call does not throw. They have no storage. Nothing has
+        /// consent in them, which makes them ignore every call.
+        /// </summary>
+        private void CreateServicesBeforeInit()
+        {
+            Configuration = new CountlyConfiguration().SetRequiresConsent(true);
+            _logHelper = new CountlyLogHelper(Configuration);
+            Init(new RequestBuilder(), null, null, null);
+            Configuration.IsBeforeInit = true;
         }
 
         public void Init(CountlyConfiguration configuration)
@@ -342,7 +361,7 @@ namespace Plugins.CountlySDK
             UserProfile = new UserProfile(this, Configuration, _logHelper, RequestHelper, countlyUtils, Consents, Events);
             Views = new ViewCountlyService(this, countlyUtils, Configuration, _logHelper, Events, Consents);
             Device = new DeviceIdCountlyService(Configuration, _logHelper, Session, RequestHelper, Events, countlyUtils, Consents);
-            HealthCheck.SetConsentProvider(consent => Consents.CheckConsentInternal(consent));
+            HealthCheck?.SetConsentProvider(consent => Consents.CheckConsentInternal(consent));
 
             CreateListOfIBaseService();
             RegisterListenersToServices();
@@ -366,6 +385,8 @@ namespace Plugins.CountlySDK
             _listeners.Clear();
 
             _listeners.Add(_push);
+            // Before the services that record something when a consent is removed, as every event saves the pending profile first
+            _listeners.Add((UserProfile)UserProfile);
             _listeners.Add((ViewCountlyService)Views);
             _listeners.Add(Events);
             _listeners.Add(Device);
@@ -374,7 +395,6 @@ namespace Plugins.CountlySDK
             _listeners.Add(Consents);
             _listeners.Add(StarRating);
             _listeners.Add(UserDetails);
-            _listeners.Add((UserProfile)UserProfile);
             _listeners.Add(CrashReports);
             _listeners.Add(RemoteConfigs);
             _listeners.Add(Initialization);
@@ -435,7 +455,7 @@ namespace Plugins.CountlySDK
 
                 bool sessionWasRunning = Session.IsSessionInitiated;
                 Views.StopAllViews(null);
-                Events.AddEventsToRequestQueue();
+                Events.AddEventsToRequestQueue(all: true);
                 UserProfile.Save();
                 if (sessionWasRunning) {
                     _ = Session.EndSessionAsync();
@@ -536,10 +556,18 @@ namespace Plugins.CountlySDK
                 return;
             }
 
-            _logHelper.Debug("[Countly] OnApplicationQuit");
-            HealthCheck?.SaveState();
-            Session?._sessionTimer?.Dispose();
-            StorageHelper?.CloseDB();
+            lock (lockObj) {
+                _logHelper.Debug("[Countly] OnApplicationQuit");
+                // The answer to a request could not be stored after the database closed, and the next start would send it again
+                RequestHelper.StopSending();
+                ((ViewCountlyService)Views).StopViewsForBackground();
+                if (!Configuration.IsAutomaticSessionTrackingDisabled) {
+                    _ = Session?.EndSessionAsync();
+                }
+                HealthCheck?.SaveState();
+                Session?._sessionTimer?.Dispose();
+                StorageHelper?.CloseDB();
+            }
         }
 
         internal void CloseDBConnection()
@@ -589,6 +617,7 @@ namespace Plugins.CountlySDK
 
                 if (pauseStatus) {
                     HandleAppPauseOrFocus();
+                    ((ViewCountlyService)Views).StopViewsForBackground();
                     HealthCheck?.SaveState();
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                         _ = Session?.EndSessionAsync();
@@ -598,6 +627,7 @@ namespace Plugins.CountlySDK
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                         _ = Session?.BeginSessionAsync();
                     }
+                    ((ViewCountlyService)Views).StartStoppedViews();
                 }
             }
         }
@@ -619,9 +649,15 @@ namespace Plugins.CountlySDK
             UnsubscribeAppLog();
         }
 
+        // The timer runs on a thread of its own and would go on
+        private void OnDestroy()
+        {
+            Session?.StopSessionTimer();
+        }
+
         private void LogCallback(string condition, string stackTrace, LogType type)
         {
-            if (type == LogType.Exception) {
+            if (type == LogType.Exception && IsSDKInitialized) {
                 CrashReports?.SendAutomaticCrashReport(condition, stackTrace);
             }
         }
