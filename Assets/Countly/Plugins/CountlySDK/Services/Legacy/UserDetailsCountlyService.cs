@@ -219,15 +219,7 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 userDetailsModel.Custom = FixSegmentKeysAndValues(userDetailsModel.Custom);
-                Dictionary<string, object> requestParams =
-                    new Dictionary<string, object>
-                    {
-                    { "user_details", JsonConvert.SerializeObject(userDetailsModel, Formatting.Indented,
-                        new JsonSerializerSettings{ NullValueHandling = NullValueHandling.Ignore }) },
-                    };
-
-                _requestCountlyHelper.AddToRequestQueue(requestParams);
-                _ = _requestCountlyHelper.ProcessQueue();
+                AddToRequestQueue(userDetailsModel, Formatting.Indented);
             }
 
             await Task.CompletedTask;
@@ -251,18 +243,25 @@ namespace Plugins.CountlySDK.Services
 
             IDictionary<string, object> customDetail = FixSegmentKeysAndValues(segments);
 
-            Dictionary<string, object> requestParams =
-                new Dictionary<string, object>
-                {
-                    { "user_details",
-                        JsonConvert.SerializeObject(
-                            new Dictionary<string, object>
-                            {
-                                { "custom", customDetail }
-                            })
-                    }
-                };
-            _requestCountlyHelper.AddToRequestQueue(requestParams);
+            AddToRequestQueue(new Dictionary<string, object> { { "custom", customDetail } }, Formatting.None);
+        }
+
+        /// <summary>
+        /// Adds user details to the request queue. They are ignored when a value has no JSON form, such as a Vector3.
+        /// </summary>
+        /// <param name="userDetails">the user details</param>
+        /// <param name="formatting">formatting of the JSON</param>
+        private void AddToRequestQueue(object userDetails, Formatting formatting)
+        {
+            string json;
+            try {
+                json = JsonConvert.SerializeObject(userDetails, formatting, new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore });
+            } catch (JsonException ex) {
+                Log.Warning($"[UserDetailsCountlyService] AddToRequestQueue, The user details have no JSON form, ignoring the request: [{ex.Message}]");
+                return;
+            }
+
+            _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "user_details", json } });
             _ = _requestCountlyHelper.ProcessQueue();
         }
 
@@ -282,9 +281,8 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 Log.Info("[UserDetailsCountlyService] SaveAsyncInternal");
-                CountlyUserDetailsModel model = new CountlyUserDetailsModel(CustomDataProperties);
-                CustomDataProperties = new Dictionary<string, object> { };
                 AddCustomDetailToRequestQueue(CustomDataProperties);
+                CustomDataProperties = new Dictionary<string, object> { };
             }
 
             await Task.CompletedTask;
@@ -403,10 +401,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            lock (LockObj) {
-                Log.Info("[UserDetailsCountlyService] PushInternal, key:[" + key + "]" + " value:[" + string.Join(", ", value) + "]");
-                AddToCustomData(key, new Dictionary<string, object> { { "$push", TrimValues(value) } });
-            }
+            AddArrayChange(key, "$push", value);
         }
 
         /// <summary>
@@ -421,10 +416,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            lock (LockObj) {
-                Log.Info("[UserDetailsCountlyService] PushInternal, key:[" + key + "]" + " value:[" + string.Join(", ", value) + "]");
-                AddToCustomData(key, new Dictionary<string, object> { { "$addToSet", TrimValues(value) } });
-            }
+            AddArrayChange(key, "$addToSet", value);
         }
 
         /// <summary>
@@ -438,10 +430,26 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            AddArrayChange(key, "$pull", value);
+        }
+
+        /// <summary>
+        /// Adds a change of an array property. Null values are left out.
+        /// </summary>
+        /// <param name="key">name of the property</param>
+        /// <param name="change">kind of the change, for example "$push"</param>
+        /// <param name="values">values to add or to remove</param>
+        private void AddArrayChange(string key, string change, string[] values)
+        {
             lock (LockObj) {
-                Log.Info("[UserDetailsCountlyService] PullInternal, key:[" + key + "]" +  " value:[" + value + "]");
-                value = TrimValues(value);
-                AddToCustomData(key, new Dictionary<string, object> { { "$pull", value } });
+                values = values?.Where(v => v != null).ToArray();
+                if (values == null || values.Length == 0) {
+                    Log.Warning($"[UserDetailsCountlyService] AddArrayChange, there is no value for key: [{key}]. The change [{change}] is ignored.");
+                    return;
+                }
+
+                Log.Info($"[UserDetailsCountlyService] AddArrayChange, key: [{key}], change: [{change}], values: [{string.Join(", ", values)}]");
+                AddToCustomData(key, new Dictionary<string, object> { { change, TrimValues(values) } });
             }
         }
 
@@ -487,6 +495,18 @@ namespace Plugins.CountlySDK.Services
             }
 
             return true;
+        }
+        #endregion
+
+        #region override Methods
+        /// <summary>
+        /// Saves the pending custom properties for the leaving user. What cannot be saved, for example without consent, is
+        /// dropped, so that it does not reach the next user.
+        /// </summary>
+        internal override void DeviceIdWillChange()
+        {
+            _ = SaveAsyncInternal();
+            CustomDataProperties = new Dictionary<string, object>();
         }
         #endregion
     }

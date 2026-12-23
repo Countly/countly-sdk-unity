@@ -97,17 +97,21 @@ namespace Plugins.CountlySDK.Services
             }
         }
 
+        /// <summary>
+        /// The session timer of WebGL builds, which have no threads for a real timer. It counts the real time, as an app can stop
+        /// the game time, for example on its pause menu.
+        /// </summary>
         private IEnumerator SessionTimerCoroutine()
         {
             Log.Debug("[SessionCountlyService] SessionTimerCoroutine, Start");
 
-            if (isInternalTimerStopped) {
-                yield break;
-            }
+            while (!isInternalTimerStopped) {
+                yield return new WaitForSecondsRealtime(_configuration.GetUpdateSessionTimerDelay());
 
-            yield return new WaitForSeconds(_configuration.GetUpdateSessionTimerDelay());
-            SendRequestsAndExtendSession();
-            Log.Debug("[SessionCountlyService] SessionTimerCoroutine, Coroutine completed.");
+                if (!isInternalTimerStopped) {
+                    SendRequestsAndExtendSession();
+                }
+            }
         }
 
         /// <summary>
@@ -118,9 +122,7 @@ namespace Plugins.CountlySDK.Services
         {
             isInternalTimerStopped = true;
 
-#if UNITY_WEBGL
-            _monoBehaviour.StopCoroutine(SessionTimerCoroutine());
-#else
+#if !UNITY_WEBGL
             if (_sessionTimer != null) {
                 // Unsubscribe from the Elapsed event
                 _sessionTimer.Elapsed -= SessionTimerOnElapsedAsync;
@@ -225,6 +227,7 @@ namespace Plugins.CountlySDK.Services
             }
 
             IsSessionInitiated = false;
+            ((ViewCountlyService)Countly.Instance.Views).SessionEnded();
             Log.RecordUsage(HealthCheckCountlyService.AreaSessions, "end:a");
             _eventService.AddEventsToRequestQueue();
             Countly.Instance.UserProfile.Save();
@@ -267,19 +270,26 @@ namespace Plugins.CountlySDK.Services
 
             _requestCountlyHelper.AddToRequestQueue(requestParams);
             await _requestCountlyHelper.ProcessQueue();
-
-#if UNITY_WEBGL
-            _monoBehaviour.StartCoroutine(SessionTimerCoroutine());
-#endif
         }
 
         #region override Methods
-        internal override async void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
+        internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+        {
+            if (updatedConsents.Contains(Consents.Sessions) && !newConsentValue) {
+                _ = EndSessionAsync();
+            }
+        }
+
+        internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
             if (updatedConsents.Contains(Consents.Sessions) && newConsentValue) {
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    IsSessionInitiated = false;
-                    await BeginSessionAsync();
+                    // begin_session reads device metrics, which Unity allows only on the main thread
+                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                        lock (LockObj) {
+                            _ = BeginSessionAsync();
+                        }
+                    });
                 }
             }
         }

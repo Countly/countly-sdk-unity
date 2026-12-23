@@ -212,6 +212,7 @@ namespace Assets.Tests.PlayModeTests
         // 'RecordOpenViewAsync' method in ViewCountlyService and 'ChangeDeviceIdWithoutMerge' method in DeviceIdCountlyService.
         // We validate the behavior of the "isFirstView" and view event recording after changing the device ID without merging
         // When a view is started afterwards, it should be count as first view
+        // The view that was open ends with the old user, so closing it afterwards records nothing
         [UnityTest]
         public IEnumerator StartField_AfterDeviceIdChangeWithoutMerge()
         {
@@ -229,7 +230,7 @@ namespace Assets.Tests.PlayModeTests
             Countly.Instance.Consents.GiveConsentAll();
 
             yield return Countly.Instance.Views.RecordOpenViewAsync(viewNames[1]).AsCoroutine();
-            TestUtility.ValidateRQEQSize(cly, 4, 1);
+            TestUtility.ValidateRQEQSize(cly, 5, 1);
             CountlyEventModel secondModel = cly.Events._eventRepo.Dequeue();
             // BaseViewTestSegmentation(string viewName, bool isVisit, bool isStart) passing true in here means that this is first view
             TestUtility.ViewEventValidator(secondModel, 1, 0, null, TestUtility.BaseViewTestSegmentation(viewNames[1], true, true), "idv2", "idv1", null, null, TestUtility.TestTimeMetrics());
@@ -237,12 +238,10 @@ namespace Assets.Tests.PlayModeTests
             Thread.Sleep(1000);
 
             yield return Countly.Instance.Views.RecordCloseViewAsync(viewNames[0]).AsCoroutine();
-            TestUtility.ValidateRQEQSize(cly, 4, 1);
-            CountlyEventModel resultStop = cly.Events._eventRepo.Dequeue();
-            TestUtility.ViewEventValidator(resultStop, 1, 0, 1, TestUtility.BaseViewTestSegmentation(viewNames[0], false, false), "idv1", "idv1", null, null, TestUtility.TestTimeMetrics());
+            TestUtility.ValidateRQEQSize(cly, 5, 0);
 
             yield return Countly.Instance.Views.RecordCloseViewAsync(viewNames[1]).AsCoroutine();
-            TestUtility.ValidateRQEQSize(cly, 4, 1);
+            TestUtility.ValidateRQEQSize(cly, 5, 1);
             CountlyEventModel resultStop2 = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(resultStop2, 1, 0, 1, TestUtility.BaseViewTestSegmentation(viewNames[1], false, false), "idv2", "idv1", null, null, TestUtility.TestTimeMetrics());
         }
@@ -1056,6 +1055,27 @@ namespace Assets.Tests.PlayModeTests
             TestUtility.ValidateRQEQSize(cly, 2, 1);
             CountlyEventModel view3Stop = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(view3Stop, 1, 0, 1, expectedSegm, viewId3, viewId2, null, null, TestUtility.TestTimeMetrics());
+        }
+
+        // The duration of a view is the rounded time between its start and its stop
+        // We start a view shortly before the clock goes to the next second, and stop it right after
+        // It should not count as a whole second
+        [Test]
+        public void ViewDuration_ShortViewOverTheChangeOfTheSecond()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig());
+
+            while (System.DateTime.UtcNow.Millisecond < 950) {
+                Thread.Sleep(1);
+            }
+            string viewID = cly.Views.StartView("short_view");
+            while (System.DateTime.UtcNow.Millisecond >= 950) {
+                Thread.Sleep(1);
+            }
+            cly.Views.StopViewWithID(viewID);
+
+            Assert.AreEqual(0, cly.Events._eventRepo.Models.ToArray()[1].Duration);
         }
 
         [SetUp]

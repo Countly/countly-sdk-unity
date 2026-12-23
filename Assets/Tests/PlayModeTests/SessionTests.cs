@@ -10,7 +10,10 @@ using System.Collections;
 using UnityEngine.TestTools;
 using System.Linq;
 using System;
+using System.Reflection;
+using System.Threading;
 using Plugins.CountlySDK.Helpers;
+using Plugins.CountlySDK.Services;
 
 namespace Assets.Tests.PlayModeTests
 {
@@ -243,8 +246,8 @@ namespace Assets.Tests.PlayModeTests
             Countly.Instance.Session._requestCountlyHelper._requestRepo.Clear();
 
             Countly.Instance.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
-            //RQ will have consent change request and session begin request
-            Assert.AreEqual(1, Countly.Instance.Session._requestCountlyHelper._requestRepo.Count);
+            //RQ will have session end request and consent change request
+            Assert.AreEqual(2, Countly.Instance.Session._requestCountlyHelper._requestRepo.Count);
 
             Countly.Instance.Session._requestCountlyHelper._requestRepo.Clear();
             // RQ will have Consent change request and Session begin request
@@ -329,6 +332,180 @@ namespace Assets.Tests.PlayModeTests
             AssertSessionRequest(collection, "end_session", duration);
         }
 
+        /// <summary>
+        /// A desktop app gets no pause before it closes. The session ends then, and its request is there for the next start:
+        /// after the events of the session, and before the next session.
+        /// </summary>
+        [Test]
+        public void ApplicationQuit_EndsTheSession()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig());
+            cly.RequestHelper._requestRepo.Clear();
+            _ = cly.Events.RecordEventAsync("last_event");
+            cly.Session._lastSessionRequestTime = DateTime.Now.AddSeconds(-7);
+
+            NameValueCollection[] requests = QuitAndRestart(cly);
+
+            Assert.AreEqual(3, requests.Length);
+            StringAssert.Contains("last_event", requests[0]["events"]);
+            Assert.AreEqual("1", requests[1]["end_session"]);
+            Assert.AreEqual("7", requests[1]["session_duration"]);
+            Assert.AreEqual("1", requests[2]["begin_session"]);
+        }
+
+        /// <summary>
+        /// A mobile app is paused before it closes, which already ends the session.
+        /// </summary>
+        [Test]
+        public void ApplicationQuit_AfterAPauseEndsNoSession()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig());
+
+            cly.SendMessage("OnApplicationPause", true);
+            NameValueCollection[] requests = QuitAndRestart(cly);
+
+            Assert.AreEqual(1, requests.Count(r => r["end_session"] == "1"));
+        }
+
+        /// <summary>
+        /// The answer to a request cannot be stored after the database closed, so the next start would send the same request once
+        /// more. What is left when the app closes goes out at the next start only.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ApplicationQuit_LeavesTheRestToTheNextStart()
+        {
+            using (MockServer server = new MockServer()) {
+                Countly cly = Countly.Instance;
+                cly.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").DisableHealthCheck());
+                yield return UntilReceived(server, 1);
+                _ = cly.Events.RecordEventAsync("last_event");
+
+                cly.SendMessage("OnApplicationQuit");
+                yield return new UnityEngine.WaitForSecondsRealtime(0.5f);
+                Assert.AreEqual(1, server.Count);
+
+                UnityEngine.Object.DestroyImmediate(cly);
+                Countly.Instance.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").DisableHealthCheck());
+                yield return UntilReceived(server, 4);
+                string[] kinds = { "begin_session", "events", "end_session" };
+                Assert.AreEqual(new[] { "begin_session", "events", "end_session", "begin_session" }, server.Requests().Select(r => kinds.First(k => r[k] != null)).ToArray());
+            }
+        }
+
+        /// <summary>
+        /// Waits until the server has a number of requests and the SDK has its answers.
+        /// </summary>
+        private IEnumerator UntilReceived(MockServer server, int count)
+        {
+            DateTime timeout = DateTime.UtcNow.AddSeconds(20);
+            while ((server.Count < count || Countly.Instance.RequestHelper._requestRepo.Count > 0) && DateTime.UtcNow < timeout) {
+                yield return null;
+            }
+        }
+
+        /// <summary>
+        /// Another thread can use the SDK while the app closes. The end of the session waits for that call, as both change the
+        /// queues.
+        /// </summary>
+        [Test]
+        public void ApplicationQuit_WaitsForACallOnAnotherThread()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig());
+            cly.RequestHelper._requestRepo.Clear();
+            ManualResetEventSlim locked = new ManualResetEventSlim();
+
+            Task<int> call = Task.Factory.StartNew(() => {
+                lock (cly.lockObj) {
+                    locked.Set();
+                    SpinWait.SpinUntil(() => cly.RequestHelper._requestRepo.Count > 0, 1000);
+                    return cly.RequestHelper._requestRepo.Count;
+                }
+            }, TaskCreationOptions.LongRunning);
+            locked.Wait();
+            NameValueCollection[] requests = QuitAndRestart(cly);
+
+            Assert.AreEqual(0, call.Result);
+            Assert.AreEqual("1", requests[0]["end_session"]);
+        }
+
+        /// <summary>
+        /// The timer runs on a thread of its own, so it would go on after the SDK object is gone.
+        /// </summary>
+        [Test]
+        public void DestroyedSDK_StopsItsTimer()
+        {
+            Countly cly = Countly.Instance;
+            CountlyConfiguration config = TestUtility.CreateBaseConfig();
+            config.DisableAutomaticSessionTracking();
+            cly.Init(config);
+            System.Timers.Timer timer = cly.Session._sessionTimer;
+            Assert.IsTrue(timer.Enabled);
+
+            cly.CloseDBConnection();
+            UnityEngine.Object.DestroyImmediate(cly);
+
+            Assert.IsFalse(timer.Enabled);
+        }
+
+        /// <summary>
+        /// Closes the app and starts it again.
+        /// </summary>
+        /// <returns>the request queue after the start</returns>
+        private NameValueCollection[] QuitAndRestart(Countly cly)
+        {
+            cly.SendMessage("OnApplicationQuit");
+            UnityEngine.Object.DestroyImmediate(cly);
+            Countly.Instance.Init(TestUtility.CreateBaseConfig());
+            return Countly.Instance.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData)).ToArray();
+        }
+
+        /// <summary>
+        /// WebGL builds have a coroutine instead of a timer. It goes on while no session is running, for example with manual
+        /// sessions or after a pause, and sends the recorded events each time.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator WebGLTimer_GoesOnWithoutASession()
+        {
+            yield return WebGLTimerSendsEachInterval();
+        }
+
+        /// <summary>
+        /// An app can stop the game time on its pause menu. The coroutine counts the real time.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator WebGLTimer_GoesOnWhileTheGameTimeStands()
+        {
+            UnityEngine.Time.timeScale = 0;
+            yield return WebGLTimerSendsEachInterval();
+        }
+
+        /// <summary>
+        /// Runs the coroutine of WebGL builds in place of the timer, and waits for the request of an event in three intervals.
+        /// </summary>
+        private IEnumerator WebGLTimerSendsEachInterval()
+        {
+            CountlyConfiguration config = TestUtility.CreateBaseConfig().SetUpdateSessionTimerDelay(1);
+            config.DisableAutomaticSessionTracking();
+            Countly cly = Countly.Instance;
+            cly.Init(config);
+            cly.RequestHelper._requestRepo.Clear();
+            cly.Session._sessionTimer.Stop();
+            MethodInfo coroutine = typeof(SessionCountlyService).GetMethod("SessionTimerCoroutine", BindingFlags.NonPublic | BindingFlags.Instance);
+            cly.StartCoroutine((IEnumerator)coroutine.Invoke(cly.Session, null));
+
+            for (int interval = 1; interval <= 3; interval++) {
+                _ = cly.Events.RecordEventAsync("event_" + interval);
+                DateTime timeout = DateTime.UtcNow.AddSeconds(5);
+                while (cly.RequestHelper._requestRepo.Count < interval && DateTime.UtcNow < timeout) {
+                    yield return null;
+                }
+                Assert.AreEqual(interval, cly.RequestHelper._requestRepo.Count);
+            }
+        }
+
         // Validates the accuracy of the metrics within a request
         // Parses the metrics within the request and compares with 'MetricHelper' in configuration object
         // Metrics within the parsed object should be equal to the expected values.
@@ -403,6 +580,7 @@ namespace Assets.Tests.PlayModeTests
         [TearDown]
         public void End()
         {
+            UnityEngine.Time.timeScale = 1;
             TestUtility.TestCleanup();
         }
     }

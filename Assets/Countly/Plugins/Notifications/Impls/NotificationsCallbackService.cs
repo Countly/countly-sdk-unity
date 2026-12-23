@@ -9,10 +9,12 @@ namespace Notifications
     public class NotificationsCallbackService
     {
         CountlyLogHelper _logHelper;
+        private readonly CountlyConfiguration _configuration;
         private readonly List<INotificationListener> _listeners;
         internal NotificationsCallbackService(CountlyConfiguration configuration, CountlyLogHelper logHelper)
         {
             _logHelper = logHelper;
+            _configuration = configuration;
             _logHelper.Debug("[NotificationsCallbackService] Initializing.");
             _listeners = configuration.NotificationEventListeners.Distinct().ToList();
         }
@@ -23,6 +25,11 @@ namespace Notifications
         /// <param name="listener"></param>
         public void AddListener(INotificationListener listener)
         {
+            if (_configuration.IsBeforeInit) {
+                _logHelper.Warning("[NotificationsCallbackService] AddListener, Countly.Instance.Init() has to be called first. The listener is ignored. AddNotificationListener of the configuration adds one before init.");
+                return;
+            }
+
             if (_listeners.Contains(listener)) {
                 return;
             }

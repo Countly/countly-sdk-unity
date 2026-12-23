@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
 
 namespace Assets.Tests.PlayModeTests
@@ -41,6 +42,40 @@ namespace Assets.Tests.PlayModeTests
             // The events parameter must round-trip back to the original JSON once URL-decoded.
             string decodedEvents = Uri.UnescapeDataString(GetParamValue(result, "events"));
             Assert.AreEqual(eventsJson, decodedEvents);
+        }
+
+        // 'BuildQueryString' in RequestBuilder.
+        // A long value is escaped in parts. Whatever its length and wherever a part ends, also
+        // between the two halves of an emoji, it round-trips intact.
+        [TestCase(0)]
+        [TestCase(1)]
+        public void BuildQueryString_longValue_roundTrips(int shift)
+        {
+            string text = new string('a', shift) + string.Concat(Enumerable.Repeat(new string('b', 998) + "\uD83D\uDE00", 200)) + "&end";
+
+            string result = new RequestBuilder().BuildQueryString(new Dictionary<string, object> { { "events", text } });
+
+            Assert.IsTrue(text == Uri.UnescapeDataString(GetParamValue(result, "events")));
+        }
+
+        // 'BuildQueryString' in RequestBuilder.
+        // Half of a character that consists of two cannot be encoded. It is replaced, and the
+        // text around it stays.
+        [Test]
+        public void BuildQueryString_halfOfACharacter_isReplaced()
+        {
+            Dictionary<string, string> texts = new Dictionary<string, string>
+            {
+                { "\uD83D", "\uFFFD" },
+                { "\uDE00 text", "\uFFFD text" },
+                { "a\uD83Db\uD83D\uDE00", "a\uFFFDb\uD83D\uDE00" },
+            };
+
+            foreach (KeyValuePair<string, string> text in texts) {
+                string result = new RequestBuilder().BuildQueryString(new Dictionary<string, object> { { "events", text.Key } });
+
+                Assert.AreEqual(text.Value, Uri.UnescapeDataString(GetParamValue(result, "events")));
+            }
         }
 
         // 'BuildQueryString' in RequestBuilder.

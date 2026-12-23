@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Plugins.CountlySDK.Enums;
@@ -12,6 +13,7 @@ namespace Plugins.CountlySDK.Services
     public class EventCountlyService : AbstractBaseService
     {
         private bool isQueueBeingProcessed = false;
+        private const int MinEventsPerRequest = 100;
         string previousEventID = "";
         internal readonly NonViewEventRepository _eventRepo;
         internal readonly IDictionary<string, DateTime> _timedEvents;
@@ -39,9 +41,12 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Add all recorded events to request queue
+        /// Moves the recorded events into a request. Usually there are not more than fit into one. When an earlier version could
+        /// not send the events of a player, there can be many thousands. Each call moves only a part of them then, so that the app
+        /// does not stand still.
         /// </summary>
-        internal void AddEventsToRequestQueue()
+        /// <param name="all">true to move all of them, for example before the device ID changes</param>
+        internal void AddEventsToRequestQueue(bool all = false)
         {
             Log.Debug("[EventCountlyService] AddEventsToRequestQueue, Start");
 
@@ -56,24 +61,27 @@ namespace Plugins.CountlySDK.Services
             }
             isQueueBeingProcessed = true;
 
-            int count = _eventRepo.Models.Count;
-            // Send all at once
-            Dictionary<string, object> requestParams = new Dictionary<string, object>
-            {
-                {
-                    "events", JsonConvert.SerializeObject(_eventRepo.Models, Formatting.Indented,
-                        new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore })
-                }
-            };
+            try {
+                int eventsPerRequest = Math.Max(MinEventsPerRequest, _configuration.GetEventQueueSizeToSend());
+                do {
+                    List<CountlyEventModel> events = _eventRepo.Models.Take(eventsPerRequest).ToList();
+                    Dictionary<string, object> requestParams = new Dictionary<string, object>
+                    {
+                        {
+                            "events", JsonConvert.SerializeObject(events, Formatting.None,
+                                new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore })
+                        }
+                    };
 
-            _requestCountlyHelper.AddToRequestQueue(requestParams);
+                    _requestCountlyHelper.AddToRequestQueue(requestParams);
 
-            Log.Debug($"[EventCountlyService] AddEventsToRequestQueue, Remove events from event queue, count: [{count}]");
-            for (int i = 0; i < count; ++i) {
-                _eventRepo.Dequeue();
+                    Log.Debug($"[EventCountlyService] AddEventsToRequestQueue, Remove events from event queue, count: [{events.Count}]");
+                    _eventRepo.DequeueMany(events.Count);
+                } while (all && _eventRepo.Models.Count > 0);
+            } finally {
+                isQueueBeingProcessed = false;
             }
 
-            isQueueBeingProcessed = false;
             Log.Debug("[EventCountlyService] AddEventsToRequestQueue, End");
         }
 

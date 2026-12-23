@@ -216,6 +216,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutomaticCrashReporting() 
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutomaticSessionTracking() method void
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableHealthCheck() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableLocation() method void
+Plugins.CountlySDK.Models.CountlyConfiguration.DisableViewRestartForManualRecording() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableAutomaticCrashReporting field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableConsoleLogging field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableForcedHttpPost() method CountlyConfiguration

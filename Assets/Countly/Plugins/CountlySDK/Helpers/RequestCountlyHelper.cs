@@ -19,6 +19,7 @@ namespace Plugins.CountlySDK.Helpers
     public class RequestCountlyHelper
     {
         private bool _isQueueBeingProcess;
+        private volatile bool _isSendingStopped;
         private readonly CountlyLogHelper Log;
         private readonly CountlyUtils _countlyUtils;
         private readonly CountlyConfiguration _config;
@@ -68,11 +69,24 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
+        /// Sends no further request from the queue. What is in it stays there for the next start.
+        /// </summary>
+        internal void StopSending()
+        {
+            _isSendingStopped = true;
+        }
+
+        /// <summary>
         ///  An internal method which iterates a queue of requests and sends them for processing.
         ///  If a request fails, processing stops, and only successful requests are removed from the queue.
         /// </summary>
         internal async Task ProcessQueue()
         {
+            if (_isSendingStopped) {
+                Log.Verbose("[RequestCountlyHelper] ProcessQueue, the app closes, the next start sends the queue.");
+                return;
+            }
+
             if (_isQueueBeingProcess) {
                 Log.Verbose("[RequestCountlyHelper] ProcessQueue, queue is being processed.");
                 return;
@@ -100,7 +114,7 @@ namespace Plugins.CountlySDK.Helpers
             try {
                 foreach (CountlyRequestModel reqModel in requests) {
                     // The queue can be flushed or filtered while a request is on its way
-                    if (!IsFirstInQueue(reqModel)) {
+                    if (_isSendingStopped || !IsFirstInQueue(reqModel)) {
                         break;
                     }
 
@@ -115,7 +129,7 @@ namespace Plugins.CountlySDK.Helpers
                         break;
                     }
 
-                    if (IsFirstInQueue(reqModel)) {
+                    if (!_isSendingStopped && IsFirstInQueue(reqModel)) {
                         _requestRepo.Dequeue();
                     }
                 }
@@ -166,8 +180,8 @@ namespace Plugins.CountlySDK.Helpers
         /// <returns>number of removed requests</returns>
         internal int RemoveDifferentAppKeysFromQueue()
         {
-            string appKey = _countlyUtils.AppKey;
-            return _requestRepo.RemoveWhere(request => CountlyUtils.ParseQueryString(request.RequestData)["app_key"] != appKey);
+            string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
+            return _requestRepo.RemoveWhere(request => !request.RequestData.Split('&').Contains(appKeyParam));
         }
 
         /// <summary>

@@ -118,13 +118,22 @@ namespace Plugins.CountlySDK.Services
                     return;
                 }
 
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, Countly.Instance.Init() has to be called first. The change of the device id is ignored.");
+                    return;
+                }
+
                 //Ignore call if new and old device id are same
                 if (DeviceId == deviceId) {
                     return;
                 }
 
+                foreach (AbstractBaseService listener in Listeners ?? new List<AbstractBaseService>()) {
+                    listener.DeviceIdWillChange();
+                }
+
                 //Add currently recorded events to request queue
-                _eventCountlyService.AddEventsToRequestQueue();
+                _eventCountlyService.AddEventsToRequestQueue(all: true);
 
                 //Cancel all timed events
                 _eventCountlyService.CancelAllTimedEvents();
@@ -133,10 +142,6 @@ namespace Plugins.CountlySDK.Services
                 //Do not dispose timer object
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
                     _ = _sessionCountlyService.EndSessionAsync();
-                }
-
-                foreach (AbstractBaseService listener in Listeners ?? new List<AbstractBaseService>()) {
-                    listener.DeviceIdWillChange();
                 }
 
                 //Update device id
@@ -149,7 +154,12 @@ namespace Plugins.CountlySDK.Services
                 //Begin new session with new device id
                 //Do not initiate timer again, it is already initiated
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    _ = _sessionCountlyService.BeginSessionAsync();
+                    // begin_session reads device metrics, which Unity allows only on the main thread
+                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                        lock (LockObj) {
+                            _ = _sessionCountlyService.BeginSessionAsync();
+                        }
+                    });
                 }
 
                 NotifyListeners(false);
@@ -173,6 +183,11 @@ namespace Plugins.CountlySDK.Services
 
                 if (_countlyUtils.IsNullEmptyOrWhitespace(deviceId)) {
                     Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithMerge, Provided id is null or empty. Will be ignored.");
+                    return;
+                }
+
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithMerge, Countly.Instance.Init() has to be called first. The change of the device id is ignored.");
                     return;
                 }
 
@@ -236,9 +251,12 @@ namespace Plugins.CountlySDK.Services
             DeviceId = newDeviceId;
             DeviceIdType = type;
 
-            //Updating Cache
-            PlayerPrefs.SetString(Constants.DeviceIDKey, DeviceId);
-            PlayerPrefs.SetInt(Constants.DeviceIDTypeKey, (int)DeviceIdType);
+            //Updating Cache, which Unity allows only on the main thread. The id itself is in use at once, so that what the
+            //calling thread records next belongs to the new user. The id can change again before the main thread stores it.
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                PlayerPrefs.SetString(Constants.DeviceIDKey, DeviceId);
+                PlayerPrefs.SetInt(Constants.DeviceIDTypeKey, (int)DeviceIdType);
+            });
 
             Log.Debug($"[DeviceIdCountlyService] UpdateDeviceId, new device id: [{newDeviceId}]");
         }

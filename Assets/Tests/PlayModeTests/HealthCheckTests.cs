@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -139,6 +141,31 @@ namespace Assets.Tests.PlayModeTests
             foreach (string key in new[] { "LErr", "LWar", "RStatC", "REMsg", "BReq", "CBReq", "MU", "LC" }) {
                 Assert.IsTrue(stored.ContainsKey(key), key);
             }
+        }
+
+        /// <summary>
+        /// The session timer stores the counters from a thread of its own, also while the app runs no frames. One save waits for
+        /// the next frame then, and it stores the counters of that moment.
+        /// </summary>
+        [Test]
+        public void SaveState_FromABackgroundThreadWaitsOnlyOnce()
+        {
+            Countly.Instance.Init(HealthCheckConfig());
+            HealthCheckCountlyService healthCheck = Countly.Instance.HealthCheck;
+            CountlyMainThreadHandler handler = CountlyMainThreadHandler.Instance;
+            handler.SendMessage("Update");
+
+            Task.Factory.StartNew(() => {
+                for (int tick = 0; tick < 5; tick++) {
+                    healthCheck.SaveState();
+                }
+            }, TaskCreationOptions.LongRunning).Wait();
+            FieldInfo waiting = typeof(CountlyMainThreadHandler).GetField("_queuedActions", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.AreEqual(1, ((ICollection)waiting.GetValue(handler)).Count);
+
+            healthCheck.RecordLogCode("w999");
+            handler.SendMessage("Update");
+            Assert.AreEqual(1, JObject.Parse(PlayerPrefs.GetString(HealthCheckCountlyService.StorageKey))["LC"]["w999"].Value<int>());
         }
 
         /// <summary>
