@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Specialized;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
@@ -39,19 +40,40 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// What was recorded with the consents goes out before the session ends, and the server hears of the removal last.
+        /// What was recorded with the consents goes out before the session ends, and the server hears of the removal last. Only a
+        /// profile change that was not saved is dropped.
         /// </summary>
         [Test]
         public void RemoveAllConsent_SendsTheRecordedDataFirst()
         {
             _server.Hold();
             Countly cly = InitSDK(Consents.Sessions, Consents.Views, Consents.Users);
-            cly.Views.StartView("map");
             cly.UserProfile.SetProperty("name", "Alice");
+            cly.UserProfile.Save();
+            cly.Views.StartView("map");
+            cly.UserProfile.SetProperty("email", "alice@example.com");
 
             cly.Consents.RemoveAllConsent();
 
-            Assert.AreEqual(new[] { "consent", "begin", "events", "user_details", "events", "end", "consent" }, Requests(cly, "alice"));
+            Assert.AreEqual(new[] { "consent", "begin", "user_details", "events", "end", "consent" }, Requests(cly, "alice"));
+        }
+
+        /// <summary>
+        /// A consent dialog or a login often answers on a background thread. The session begins with the details of the device,
+        /// which Unity gives to the main thread only.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ConsentFromABackgroundThread_BeginsTheSessionWithTheDeviceDetails()
+        {
+            _server.Hold();
+            Countly cly = InitSDK();
+
+            Task.Factory.StartNew(() => cly.Consents.GiveConsent(new[] { Consents.Sessions }), TaskCreationOptions.LongRunning).Wait();
+            yield return null;
+            yield return null;
+
+            Assert.AreEqual(new[] { "consent", "consent", "begin" }, Requests(cly, "alice"));
+            StringAssert.Contains("_resolution", Queries(cly).Last()["metrics"]);
         }
 
         /// <summary>
