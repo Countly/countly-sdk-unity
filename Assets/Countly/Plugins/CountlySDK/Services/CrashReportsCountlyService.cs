@@ -163,7 +163,7 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info($"[CrashReportsCountlyService] SendCrashReportAsync, message: [{message}], stackTrace: [{stackTrace}]");
 
-                if (IgnoreWhileTrackingIsOff("SendCrashReportAsync") || !_consentService.CheckConsentInternal(Consents.Crashes)) {
+                if (IgnoreWhileTrackingIsOff("SendCrashReportAsync", Consents.Crashes) || !_consentService.CheckConsentInternal(Consents.Crashes)) {
                     return false;
                 }
 
@@ -220,7 +220,7 @@ namespace Plugins.CountlySDK.Services
             Log.Info($"[CrashReportsCountlyService] AddBreadcrumbs, value: [{value}]");
             Log.RecordUsage(HealthCheckCountlyService.AreaCrashes, "log");
 
-            if (IgnoreWhileTrackingIsOff("AddBreadcrumbs") || !_consentService.CheckConsentInternal(Consents.Crashes)) {
+            if (IgnoreWhileTrackingIsOff("AddBreadcrumbs", Consents.Crashes) || !_consentService.CheckConsentInternal(Consents.Crashes)) {
                 return;
             }
 

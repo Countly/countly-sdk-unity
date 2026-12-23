@@ -388,7 +388,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             return;
         }
 
-        if (IgnoreWhileTrackingIsOff("SetPropertiesInternal") || !_consentService.CheckConsentInternal(Consents.Users)) {
+        if (IgnoreWhileTrackingIsOff("SetPropertiesInternal", Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
             Log.Debug("[UserProfile] SetPropertiesInternal, Consent is not given, ignoring the request.");
             return;
         }
@@ -414,7 +414,6 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
 
         // set user data
         if (namedFields.Count > 0) {
-            namedFields = (Dictionary<string, object>)FixSegmentKeysAndValues(namedFields);
             SetDataInternal(namedFields);
         }
 
@@ -426,6 +425,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             }
 
             foreach (KeyValuePair<string, object> item in customFields) {
+                // One request can hold only this many custom properties
+                if (CustomDataProperties.Count >= config.GetMaxSegmentationValues() && !CustomDataProperties.ContainsKey(item.Key)) {
+                    SaveInternal();
+                }
                 CustomDataProperties[item.Key] = item.Value;
             }
         }
@@ -685,7 +688,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             return false;
         }
 
-        if (IgnoreWhileTrackingIsOff(caller) || !_consentService.CheckConsentInternal(Consents.Users)) {
+        if (IgnoreWhileTrackingIsOff(caller, Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
             Log.Debug($"[UserProfile] {caller}, Consent is not given, ignoring the request.");
             return false;
         }

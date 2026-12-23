@@ -3,12 +3,14 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using System.Reflection;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Models;
+using Plugins.CountlySDK.Persistance.Repositories;
 using Plugins.CountlySDK.Services;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -248,7 +250,7 @@ namespace Assets.Tests.PlayModeTests
             Store("{\"tracking\":false}");
             Countly cly = InitSDK(TestUtility.CreateBaseConfig());
             Assert.IsEmpty(Requests(cly));
-            int ignored = LogCode(cly, "w505");
+            Assert.AreEqual(0, LogCode(cly, "w505"));
 
             _ = cly.Events.RecordEventAsync("event");
             _ = cly.Events.RecordEventAsync(PushCountlyService.PushActionEvent("message", 0, "a"));
@@ -264,8 +266,8 @@ namespace Assets.Tests.PlayModeTests
             cly.UserDetails.SetCustomUserDetails(new Dictionary<string, object> { { "d", 1 } });
             cly.UserDetails.Increment("e");
             _ = cly.UserDetails.SetUserDetailsAsync(new CountlyUserDetailsModel(new Dictionary<string, object> { { "f", 1 } }));
+            Assert.AreEqual(14, LogCode(cly, "w505"));
             cly.Location.SetLocation("DE", "Berlin", null, null);
-            Assert.AreEqual(15, LogCode(cly, "w505") - ignored);
 
             cly.CrashReports.SendAutomaticCrashReport("exception", "stack");
             cly.UserProfile.Save();
@@ -273,9 +275,27 @@ namespace Assets.Tests.PlayModeTests
             cly.Events.AddEventsToRequestQueue(true);
             _ = cly.Session.ExtendSessionAsync();
 
-            Assert.AreEqual(15, LogCode(cly, "w505") - ignored);
+            Assert.AreEqual(14, LogCode(cly, "w505"));
             Assert.IsEmpty(Requests(cly));
             Assert.AreEqual(0, cly.Events._eventRepo.Count);
+        }
+
+        /// <summary>
+        /// A call without consent is not counted, and neither are the requests of the SDK itself.
+        /// </summary>
+        [Test]
+        public void TrackingOff_CountsOnlyCallsWithConsent()
+        {
+            Store("{\"tracking\":false}");
+            Countly cly = InitSDK(TestUtility.CreateBaseConfigConsent(new[] { Consents.Events }));
+
+            cly.Views.StartView("view");
+            _ = cly.CrashReports.SendCrashReportAsync("message", "stack");
+            cly.UserProfile.SetProperty("a", 1);
+            Assert.AreEqual(0, LogCode(cly, "w505"));
+
+            _ = cly.Events.RecordEventAsync("event");
+            Assert.AreEqual(1, LogCode(cly, "w505"));
         }
 
         /// <summary>
@@ -436,6 +456,25 @@ namespace Assets.Tests.PlayModeTests
             Assert.IsNotNull(cly.Views.StartView("third"));
 
             Assert.AreEqual(new[] { "first", "first", null, "third" }, cly.Events._eventRepo.Models.Select(e => e.Segmentation != null && e.Segmentation.ContainsKey("name") ? (string)e.Segmentation["name"] : null).ToArray());
+        }
+
+        /// <summary>
+        /// An app sets the segmentation of all views once, at its start. It is there when the server allows views later.
+        /// </summary>
+        [TestCase("{\"vt\":false}")]
+        [TestCase("{\"tracking\":false}")]
+        public void ViewTracking_TurnedOn_KeepsTheGlobalSegmentation(string settings)
+        {
+            Store(settings);
+            Countly cly = InitSDK(TestUtility.CreateBaseConfig());
+            cly.Views.SetGlobalViewSegmentation(new Dictionary<string, object> { { "theme", "dark" } });
+            cly.Views.UpdateGlobalViewSegmentation(new Dictionary<string, object> { { "language", "de" } });
+
+            Receive(cly, "{}");
+            cly.Views.StartView("view");
+
+            SegmentModel segmentation = cly.Events._eventRepo.Models.Single().Segmentation;
+            Assert.AreEqual(new[] { "dark", "de" }, new[] { segmentation["theme"], segmentation["language"] });
         }
 
         /// <summary>
@@ -636,7 +675,7 @@ namespace Assets.Tests.PlayModeTests
 
         /// <summary>
         /// When the server starts to require consent, every feature without one stops as if its consent was removed. What was
-        /// recorded before is sent. A consent the app gave at the start counts.
+        /// recorded before is sent, but not a user property that was not saved. A consent the app gave at the start counts.
         /// </summary>
         [Test]
         public void ConsentRequirement_TurnedOnByTheServer()
@@ -649,14 +688,15 @@ namespace Assets.Tests.PlayModeTests
             cly.UserProfile.SetProperty("b", 1);
 
             Receive(cly, "{\"cr\":true}");
-            Assert.AreEqual(new[] { "begin", "user_details", "events", "user_details", "events", "end", "consent", "location" }, Requests(cly));
-            Assert.AreEqual(new[] { "events" }, JObject.Parse(Queries(cly)[6]["consent"]).Properties().Where(p => (bool)p.Value).Select(p => p.Name).ToArray());
+            Assert.AreEqual(new[] { "begin", "user_details", "events", "end", "consent", "location" }, Requests(cly));
+            Assert.AreEqual("{\"custom\":{\"a\":1}}", JObject.Parse(Queries(cly)[1]["user_details"]).ToString(Formatting.None));
+            Assert.AreEqual(new[] { "events" }, JObject.Parse(Queries(cly)[4]["consent"]).Properties().Where(p => (bool)p.Value).Select(p => p.Name).ToArray());
 
             _ = cly.Events.RecordEventAsync("event");
             Assert.IsNull(cly.Views.StartView("view"));
             Assert.AreEqual(1, cly.Events._eventRepo.Count);
             cly.Consents.GiveConsent(new[] { Consents.Sessions });
-            Assert.AreEqual(new[] { "consent", "begin" }, Requests(cly).Skip(8).ToArray());
+            Assert.AreEqual(new[] { "consent", "begin" }, Requests(cly).Skip(6).ToArray());
         }
 
         /// <summary>
@@ -743,17 +783,78 @@ namespace Assets.Tests.PlayModeTests
         [Test]
         public void Limits_KeepTheNamesOfTheSDK()
         {
-            Store("{\"lkl\":2,\"lsv\":1,\"lvs\":3}");
+            Store("{\"lkl\":4,\"lsv\":1,\"lvs\":3}");
             Countly cly = InitSDK(TestUtility.CreateBaseConfig());
 
-            cly.Views.StartView("view", new Dictionary<string, object> { { "level", 1 }, { "world", 2 } });
+            cly.Views.StartView("main_menu", new Dictionary<string, object> { { "level", 1 }, { "world", 2 } });
             _ = cly.Events.RecordEventAsync("[CLY]_nps", new Dictionary<string, object> { { "comment", "great" }, { "rating", 9 } });
 
             CountlyEventModel[] events = cly.Events._eventRepo.Models.ToArray();
             Assert.AreEqual(new[] { "[CLY]_view", "[CLY]_nps" }, events.Select(e => e.Key).ToArray());
-            Assert.AreEqual(new[] { "le", "name", "segment", "start", "visit" }, events[0].Segmentation.Keys.OrderBy(k => k).ToArray());
-            Assert.AreEqual("vi", events[0].Segmentation["name"]);
+            Assert.AreEqual(new[] { "leve", "name", "segment", "start", "visit" }, events[0].Segmentation.Keys.OrderBy(k => k).ToArray());
+            Assert.AreEqual(new[] { "main", cly.Configuration.metricHelper.OS }, new[] { events[0].Segmentation["name"], events[0].Segmentation["segment"] });
             Assert.AreEqual("{\"comment\":\"gre\",\"rating\":9}", JsonConvert.SerializeObject(events[1].Segmentation));
+        }
+
+        /// <summary>
+        /// The names of the predefined user properties do not follow the key length limit, and the picture has a limit of its own.
+        /// </summary>
+        [TestCase("{\"lkl\":1}")]
+        [TestCase("{\"lkl\":8,\"lvs\":50}")]
+        [TestCase("{}")]
+        public void Limits_KeepThePredefinedUserProperties(string settings)
+        {
+            Store(settings);
+            CountlyConfiguration config = TestUtility.CreateBaseConfig();
+            config.DisableAutomaticSessionTracking();
+            Countly cly = InitSDK(config);
+            string picture = "https://example.com/" + new string('a', 300) + ".png";
+
+            cly.UserProfile.SetProperties(new Dictionary<string, object> { { "name", "a" }, { "username", "b" }, { "email", "c" }, { "organization", "d" }, { "phone", "e" }, { "picture", picture }, { "gender", "f" }, { "byear", 1990 } });
+            cly.UserProfile.Save();
+
+            JObject details = JObject.Parse(Queries(cly).Single()["user_details"]);
+            Assert.AreEqual("byear,email,gender,name,organization,phone,picture,username", string.Join(",", details.Properties().Select(p => p.Name).OrderBy(name => name, System.StringComparer.Ordinal)));
+            Assert.AreEqual(picture, (string)details["picture"]);
+        }
+
+        /// <summary>
+        /// A view is found by the name the app gave it, also when this name is too long, or when the limit changed in the meantime.
+        /// </summary>
+        [TestCase("{}", "{\"lkl\":10}", "inventory_screen")]
+        [TestCase("{\"lkl\":10}", "{}", "inventory_")]
+        [TestCase("{\"lkl\":10}", "{\"lkl\":10}", "inventory_")]
+        public void Limits_DoNotHideAnOpenView(string first, string next, string recordedName)
+        {
+            Store(first);
+            Countly cly = InitSDK(TestUtility.CreateBaseConfig());
+            cly.Views.StartView("inventory_screen");
+
+            Receive(cly, next);
+            cly.Views.AddSegmentationToViewWithName("inventory_screen", new Dictionary<string, object> { { "sword", 1 } });
+            cly.Views.StopViewWithName("inventory_screen");
+            cly.Views.StopViewWithName("inventory_screen");
+
+            CountlyEventModel[] events = cly.Events._eventRepo.Models.ToArray();
+            Assert.AreEqual(2, events.Length);
+            Assert.AreEqual(new object[] { recordedName, 1 }, new[] { events[1].Segmentation["name"], events[1].Segmentation["sword"] });
+        }
+
+        /// <summary>
+        /// The event queue holds up to 1000 events, whatever the server sets, so that a request stays small enough.
+        /// </summary>
+        [Test]
+        public void EventQueueSize_HasAnUpperLimit()
+        {
+            Store("{\"eqs\":100000,\"ast\":false}");
+            Countly cly = InitSDK(TestUtility.CreateBaseConfig());
+
+            for (int i = 0; i < 1001; i++) {
+                _ = cly.Events.RecordEventAsync("event");
+            }
+
+            Assert.AreEqual(1000, JArray.Parse(Queries(cly).Single()["events"]).Count);
+            Assert.AreEqual(1, cly.Events._eventRepo.Count);
         }
 
         /// <summary>
@@ -787,6 +888,10 @@ namespace Assets.Tests.PlayModeTests
 
             Receive(cly, "{}");
             Assert.AreEqual(20000, cly.Session._sessionTimer.Interval);
+
+            // The timer also fetches the settings, once an hour here
+            Receive(cly, "{\"sui\":36000,\"scui\":1}");
+            Assert.AreEqual(3600000, cly.Session._sessionTimer.Interval);
         }
 
         /// <summary>
@@ -833,22 +938,80 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// Without the setting, the limit is 100. More properties than fit into one request are all sent.
+        /// Without the setting, the limit is 100. More properties than fit into one request are all sent, however many of them one
+        /// call has.
         /// </summary>
-        [Test]
-        public void UserPropertyCacheLimit_LosesNoProperty()
+        [TestCase("{\"ast\":false}", 1, 100)]
+        [TestCase("{\"ast\":false}", 60, 100)]
+        [TestCase("{\"ast\":false}", 250, 100)]
+        [TestCase("{\"ast\":false,\"lsv\":10}", 1, 10)]
+        [TestCase("{\"ast\":false,\"upcl\":1000}", 125, 100)]
+        public void UserPropertyCacheLimit_LosesNoProperty(string settings, int perCall, int perRequest)
         {
-            CountlyConfiguration config = TestUtility.CreateBaseConfig();
-            config.DisableAutomaticSessionTracking();
-            Countly cly = InitSDK(config);
+            Store(settings);
+            Countly cly = InitSDK(TestUtility.CreateBaseConfig());
 
-            for (int i = 0; i < 250; i++) {
-                cly.UserProfile.SetProperty("property " + i, i);
+            for (int i = 0; i < 250; i += perCall) {
+                cly.UserProfile.SetProperties(Enumerable.Range(i, System.Math.Min(perCall, 250 - i)).ToDictionary(n => "property " + n, n => (object)n));
             }
-            Assert.AreEqual(2, Requests(cly).Length);
             cly.UserProfile.Save();
 
-            Assert.AreEqual(Enumerable.Range(0, 250), Queries(cly).SelectMany(q => ((JObject)JObject.Parse(q["user_details"])["custom"]).Properties().Select(p => (int)p.Value)));
+            int[][] sent = Queries(cly).Select(q => ((JObject)JObject.Parse(q["user_details"])["custom"]).Properties().Select(p => (int)p.Value).ToArray()).ToArray();
+            Assert.AreEqual(Enumerable.Range(0, 250), sent.SelectMany(values => values));
+            Assert.LessOrEqual(sent.Max(values => values.Length), perRequest);
+        }
+
+        /// <summary>
+        /// A part of the SDK that fails while a feature stops does not keep the settings of the server from being used and stored.
+        /// </summary>
+        [Test]
+        public void Settings_AreUsedAfterAnError()
+        {
+            CountlyConfiguration config = TestUtility.CreateBaseConfig();
+            Countly cly = InitSDK(config);
+            cly.BehaviorSettings.Listeners.Insert(0, new FailingService(config));
+
+            Assert.Throws<System.InvalidOperationException>(() => cly.BehaviorSettings.UseAnswer(Answer("{\"st\":false,\"lkl\":10}")));
+
+            Assert.AreEqual(10, config.GetMaxKeyLength());
+            Assert.AreEqual(Answer("{\"st\":false,\"lkl\":10}"), Stored());
+        }
+
+        private sealed class FailingService : AbstractBaseService
+        {
+            internal FailingService(CountlyConfiguration config) : base(config, new CountlyLogHelper(config), null) { }
+            internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue) { throw new System.InvalidOperationException(); }
+        }
+
+        /// <summary>
+        /// The queue is sent on one thread while the app adds requests on another one. A full queue is searched for old requests
+        /// each time.
+        /// </summary>
+        [Test]
+        public void FullQueue_CanChangeOnTwoThreads()
+        {
+            Store("{\"dort\":24,\"rqs\":3,\"ast\":false}");
+            Countly cly = InitSDK(TestUtility.CreateBaseConfig());
+            RequestRepository queue = cly.RequestHelper._requestRepo;
+            int removed = 0;
+            bool isDone = false;
+            Task sender = Task.Factory.StartNew(() => {
+                while (!System.Threading.Volatile.Read(ref isDone)) {
+                    CountlyRequestModel first = queue.Snapshot().FirstOrDefault();
+                    if (first != null && queue.RemoveFirst(first)) {
+                        removed++;
+                    }
+                }
+            }, TaskCreationOptions.LongRunning);
+
+            for (int i = 0; i < 3000; i++) {
+                cly.RequestHelper.AddRequestToQueue(Request(i, hoursAgo: 0));
+            }
+            System.Threading.Volatile.Write(ref isDone, true);
+            sender.Wait();
+
+            Assert.AreEqual(3000, removed + queue.Count + LogCode(cly, "w310"));
+            Assert.AreEqual(queue.Count, cly.StorageHelper.RequestDao.LoadAll().Count);
         }
 
         /// <summary>

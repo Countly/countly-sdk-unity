@@ -366,7 +366,7 @@ namespace Plugins.CountlySDK
             Views = new ViewCountlyService(this, countlyUtils, Configuration, _logHelper, Events, Consents);
             Device = new DeviceIdCountlyService(Configuration, _logHelper, Session, RequestHelper, Events, countlyUtils, Consents);
             BehaviorSettings = new BehaviorSettingsCountlyService(this, Configuration, _logHelper, requestBuilder, Consents);
-            RequestHelper.MergeRequestSent = BehaviorSettings.FetchAfterMerge;
+            RequestHelper.MergeRequestSent += BehaviorSettings.FetchAfterMerge;
             HealthCheck?.SetConsentProvider(consent => Consents.HasConsent(consent));
 
             CreateListOfIBaseService();

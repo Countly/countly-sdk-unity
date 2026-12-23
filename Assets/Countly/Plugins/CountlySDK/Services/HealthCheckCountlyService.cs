@@ -454,6 +454,21 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
+        /// Sends the health check once the server knows the new device ID of the user.
+        /// </summary>
+        private void SendAfterMerge(CountlyConfiguration configuration, RequestCountlyHelper requestHelper, ConsentCountlyService consents)
+        {
+            CountlyMainThreadHandler mainThread = CountlyMainThreadHandler.Instance;
+            Action send = null;
+            send = () => {
+                requestHelper.MergeRequestSent -= send;
+                // The app version can only be read on the main thread
+                mainThread.RunOnMainThread(() => _ = SendHealthCheckAsync(configuration, requestHelper, consents));
+            };
+            requestHelper.MergeRequestSent += send;
+        }
+
+        /// <summary>
         /// Sends the health check once per initialization as an immediate request to /i, unless it is disabled. It
         /// carries the base request parameters, the app version as metrics while the sessions consent allows metrics,
         /// and the counters. Only what it reported is taken away from the counters, and only once the server accepted
@@ -468,6 +483,13 @@ namespace Plugins.CountlySDK.Services
 
             if (requestHelper.IsNetworkingOff) {
                 _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, the server's settings turn networking off, the counters are kept for the next start");
+                return;
+            }
+
+            // The server creates a user for a device ID it does not know, and could not move the data of the old ID to it then
+            if (requestHelper.HasMergeRequest()) {
+                _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, waiting until the merge request was sent");
+                SendAfterMerge(configuration, requestHelper, consents);
                 return;
             }
 

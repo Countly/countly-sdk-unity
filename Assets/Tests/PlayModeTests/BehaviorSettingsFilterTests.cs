@@ -70,6 +70,22 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// Older servers send some characters of a name as HTML entities. The name is found in both spellings.
+        /// </summary>
+        [TestCase("{\"eb\":[\"Level&#39;s end\"],\"esb\":{\"Save &amp; quit\":[\"&lt;slot&gt;\"]}}")]
+        [TestCase("{\"eb\":[\"Level's end\"],\"esb\":{\"Save & quit\":[\"<slot>\"]}}")]
+        public void Names_WithSpecialCharacters(string settings)
+        {
+            Countly cly = InitSDK(settings);
+
+            _ = cly.Events.RecordEventAsync("Level's end");
+            _ = cly.Events.RecordEventAsync("Save & quit", new Dictionary<string, object> { { "<slot>", 1 }, { "level", 2 } });
+
+            Assert.AreEqual("Save & quit", cly.Events._eventRepo.Models.Single().Key);
+            Assert.AreEqual(new[] { "level" }, cly.Events._eventRepo.Models.Single().Segmentation.Keys);
+        }
+
+        /// <summary>
         /// The segmentation passes the filter for all events first, then the one for its event. What is filtered out leaves room
         /// for other keys below the limit.
         /// </summary>

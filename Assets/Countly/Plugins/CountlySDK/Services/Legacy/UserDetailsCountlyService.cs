@@ -191,7 +191,7 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info("[UserDetailsCountlyService] SetUserDetailsInternal, " + (userDetailsModel != null));
 
-                if (IgnoreWhileTrackingIsOff("SetUserDetailsInternal") || !_consentService.CheckConsentInternal(Consents.Users)) {
+                if (IgnoreWhileTrackingIsOff("SetUserDetailsInternal", Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
                     Log.Debug("[UserDetailsCountlyService] SetUserDetailsInternal, consent is not given, ignoring the request.");
                     return;
                 }
@@ -231,7 +231,7 @@ namespace Plugins.CountlySDK.Services
         /// <returns></returns>
         private void AddCustomDetailToRequestQueue(IDictionary<string, object> segments)
         {
-            if (IgnoreWhileTrackingIsOff("AddCustomDetailToRequestQueue") || !_consentService.CheckConsentInternal(Consents.Users)) {
+            if (IgnoreWhileTrackingIsOff("AddCustomDetailToRequestQueue", Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
                 Log.Debug("[UserDetailsCountlyService] AddCustomDetailToRequestQueue, consent is not given, ignoring the request.");
                 return;
             }
@@ -489,7 +489,7 @@ namespace Plugins.CountlySDK.Services
         /// <param name="key">property name</param>
         private bool ValidateConsentAndKey(string key, string caller = null)
         {
-            if (IgnoreWhileTrackingIsOff(caller) || !_consentService.CheckConsentInternal(Consents.Users)) {
+            if (IgnoreWhileTrackingIsOff(caller, Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
                 Log.Debug($"[UserDetailsCountlyService][{caller}] Consent is not given, ignoring the request.");
                 return false;
             }

@@ -98,9 +98,9 @@ namespace Assets.Tests.PlayModeTests
         [Test]
         public void ManyHeldBackEvents_AreMovedInSteps()
         {
-            Countly cly = InitSDK(threshold: 5000);
+            Countly cly = InitSDK();
             for (int i = 0; i < 1200; i++) {
-                _ = cly.Events.RecordEventAsync("step_" + i);
+                cly.Events._eventRepo.Enqueue(new CountlyEventModel("step_" + i));
             }
             cly = RestartSDK();
             string oldDeviceID = cly.Device.DeviceId;

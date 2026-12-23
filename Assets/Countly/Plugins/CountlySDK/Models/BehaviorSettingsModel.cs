@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Plugins.CountlySDK.Enums;
@@ -17,7 +18,7 @@ namespace Plugins.CountlySDK.Models
         internal static readonly BehaviorSettingsModel Empty = new BehaviorSettingsModel(new JObject(), null);
 
         internal readonly bool? Tracking;
-        internal readonly bool? Networking;
+        internal bool? Networking { get; private set; }
         internal readonly bool? SessionTracking;
         internal readonly bool? AutomaticSessionTracking;
         internal readonly bool? ViewTracking;
@@ -124,6 +125,16 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
+        /// Returns a copy of these settings with another value for networking.
+        /// </summary>
+        internal BehaviorSettingsModel WithNetworking(bool? networking)
+        {
+            BehaviorSettingsModel copy = (BehaviorSettingsModel)MemberwiseClone();
+            copy.Networking = networking;
+            return copy;
+        }
+
+        /// <summary>
         /// Whether the settings let a feature work. While tracking is off, no feature records anything. The push token and the
         /// location stay known to the SDK then, but it sends no request with them.
         /// </summary>
@@ -226,11 +237,20 @@ namespace Plugins.CountlySDK.Models
         {
             JToken value = settings[key];
             if (value is JArray names) {
-                return new HashSet<string>(names.Where(name => name.Type == JTokenType.String).Select(name => (string)name));
+                return new HashSet<string>(names.Where(name => name.Type == JTokenType.String).SelectMany(name => Spellings((string)name)));
             }
 
             WarnIfPresent(key, value, log);
             return new HashSet<string>();
+        }
+
+        /// <summary>
+        /// The name as the server sent it, and as the app writes it. A server before 27.0.1 sends characters such as "&amp;" and
+        /// "'" as HTML entities.
+        /// </summary>
+        private static IEnumerable<string> Spellings(string name)
+        {
+            return new[] { name, WebUtility.HtmlDecode(name) }.Distinct();
         }
 
         /// <summary>
@@ -262,8 +282,8 @@ namespace Plugins.CountlySDK.Models
 
             foreach (JProperty rule in events.Properties()) {
                 HashSet<string> names = ReadNames(events, rule.Name, log);
-                if (names.Count > 0) {
-                    filters[rule.Name] = new NameFilter(names, isWhitelist);
+                foreach (string name in names.Count > 0 ? Spellings(rule.Name) : new string[0]) {
+                    filters[name] = new NameFilter(names, isWhitelist);
                 }
             }
 

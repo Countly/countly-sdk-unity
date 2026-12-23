@@ -24,19 +24,22 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Ignores a call that would record something while the SDK behavior settings turn tracking off. Each one is logged, and
-        /// counted for the health check.
+        /// Ignores a call that would record something while the SDK behavior settings turn tracking off. A call with consent is
+        /// logged, and counted for the health check.
         /// </summary>
         /// <param name="call">name of the call, for the log</param>
+        /// <param name="consent">the consent that the call needs</param>
         /// <returns>whether the call has to be ignored</returns>
-        internal bool IgnoreWhileTrackingIsOff(string call)
+        internal bool IgnoreWhileTrackingIsOff(string call, Consents consent)
         {
             if (_configuration.BehaviorSettings.Tracking != false) {
                 return false;
             }
 
-            Log.Warning($"[{GetType().Name}] {call}, the server's settings turn tracking off, ignoring the call.");
-            Log.RecordLogCode("w505");
+            if (_consentService.HasConsent(consent)) {
+                Log.Warning($"[{GetType().Name}] {call}, the server's settings turn tracking off, ignoring the call.");
+                Log.RecordLogCode("w505");
+            }
             return true;
         }
 
@@ -150,7 +153,7 @@ namespace Plugins.CountlySDK.Services
 
         protected IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments)
         {
-            return FixSegmentKeysAndValues(segments, null);
+            return FixSegmentKeysAndValues(segments, null, false);
         }
 
         /// <summary>
@@ -158,7 +161,8 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         /// <param name="segments">the segmentation, which is not changed</param>
         /// <param name="reservedKeys">keys of the SDK itself, which are not cut, as the server needs them</param>
-        internal IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments, ICollection<string> reservedKeys)
+        /// <param name="keepsReservedValues">true when the SDK gives the values of these keys too, so that they are not cut either</param>
+        internal IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments, ICollection<string> reservedKeys, bool keepsReservedValues)
         {
             if (segments == null || segments.Count == 0) {
                 return segments;
@@ -178,11 +182,12 @@ namespace Plugins.CountlySDK.Services
                     continue;
                 }
 
-                if (reservedKeys == null || !reservedKeys.Contains(k)) {
+                bool isReserved = reservedKeys != null && reservedKeys.Contains(k);
+                if (!isReserved) {
                     k = TrimKey(k);
                 }
 
-                if (v.GetType() == typeof(string)) {
+                if (v.GetType() == typeof(string) && !(isReserved && keepsReservedValues)) {
                     v = TrimValue(k, (string)v);
                 }
 

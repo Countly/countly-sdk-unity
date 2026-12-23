@@ -30,9 +30,9 @@ namespace Plugins.CountlySDK.Helpers
         private readonly int countlyRequestRemoveLimit = 100;
 
         /// <summary>
-        /// Called when a request that merges two users was sent.
+        /// Raised when a request that merges two users was sent.
         /// </summary>
-        internal Action MergeRequestSent;
+        internal event Action MergeRequestSent;
 
         internal RequestCountlyHelper(CountlyConfiguration config, CountlyLogHelper log, CountlyUtils countlyUtils, RequestBuilder requestBuilder, RequestRepository requestRepo, MonoBehaviour monoBehaviour)
         {
@@ -70,13 +70,7 @@ namespace Plugins.CountlySDK.Helpers
                 int exceedAmount = _requestRepo.Count - _config.GetMaxRequestQueueSize();
                 int removeAmount = Mathf.Min(exceedAmount, countlyRequestRemoveLimit) + 1;
                 Log.Warning("[RequestCountlyHelper] AddRequestToQueue, Request Queue is full. Dropping the oldest request.");
-                Log.RecordLogCode("w310", removeAmount);
-
-                // Remove the calculated amount of oldest requests from the queue.
-                while (removeAmount > 0) {
-                    _requestRepo.Dequeue();
-                    removeAmount--;
-                }
+                Log.RecordLogCode("w310", _requestRepo.RemoveOldest(removeAmount));
             }
 
             _requestRepo.Enqueue(request);
@@ -112,16 +106,8 @@ namespace Plugins.CountlySDK.Helpers
             }
 
             _isQueueBeingProcess = true;
-            CountlyRequestModel[] requests = null;
-
-            try {
-                requests = _requestRepo.Models.ToArray();
-                Log.Verbose($"[RequestCountlyHelper] ProcessQueue, request count: [{requests.Length}]");
-            } catch (Exception ex) {
-                Log.Warning($"[RequestCountlyHelper] ProcessQueue, exception occurred while converting Models to array. Exception: {ex}");
-                _isQueueBeingProcess = false;
-                return;
-            }
+            CountlyRequestModel[] requests = _requestRepo.Snapshot();
+            Log.Verbose($"[RequestCountlyHelper] ProcessQueue, request count: [{requests.Length}]");
 
             // make sure that flag is corrected and exit
             if (requests.Length == 0) {
@@ -133,14 +119,14 @@ namespace Plugins.CountlySDK.Helpers
             try {
                 foreach (CountlyRequestModel reqModel in requests) {
                     // The queue can be flushed or filtered while a request is on its way
-                    if (_isSendingStopped || IsNetworkingOff || !IsFirstInQueue(reqModel)) {
+                    if (_isSendingStopped || IsNetworkingOff || !_requestRepo.IsFirst(reqModel)) {
                         break;
                     }
 
                     if (IsTooOld(reqModel)) {
                         Log.Warning("[RequestCountlyHelper] ProcessQueue, dropping a request that is older than the server's settings allow.");
                         Log.RecordLogCode("w330");
-                        _requestRepo.Dequeue();
+                        _requestRepo.RemoveFirst(reqModel);
                         continue;
                     }
 
@@ -157,11 +143,8 @@ namespace Plugins.CountlySDK.Helpers
                         break;
                     }
 
-                    if (!_isSendingStopped && IsFirstInQueue(reqModel)) {
-                        _requestRepo.Dequeue();
-                        if (IsMergeRequest(reqModel)) {
-                            MergeRequestSent?.Invoke();
-                        }
+                    if (!_isSendingStopped && _requestRepo.RemoveFirst(reqModel) && IsMergeRequest(reqModel)) {
+                        MergeRequestSent?.Invoke();
                     }
                 }
             } finally {
@@ -181,7 +164,7 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         internal bool HasMergeRequest()
         {
-            return _requestRepo.Models.ToArray().Any(IsMergeRequest);
+            return _requestRepo.Snapshot().Any(IsMergeRequest);
         }
 
         private static bool IsMergeRequest(CountlyRequestModel request)
@@ -199,19 +182,18 @@ namespace Plugins.CountlySDK.Helpers
                 return false;
             }
 
-            const string timestampParam = "timestamp=";
-            string timestamp = (request.RequestData ?? "").Split('&').FirstOrDefault(param => param.StartsWith(timestampParam, StringComparison.Ordinal));
-            return timestamp != null
-                && long.TryParse(timestamp.Substring(timestampParam.Length), NumberStyles.None, CultureInfo.InvariantCulture, out long recorded)
-                && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - recorded > maxHours * 3600000L;
-        }
+            const string timestampParam = "&timestamp=";
+            string data = request.RequestData ?? "";
+            int start = data.IndexOf(timestampParam, StringComparison.Ordinal);
+            if (start < 0) {
+                return false;
+            }
 
-        /// <summary>
-        /// Checks whether the request is still the first one in the queue.
-        /// </summary>
-        private bool IsFirstInQueue(CountlyRequestModel request)
-        {
-            return _requestRepo.Count > 0 && ReferenceEquals(_requestRepo.Models.Peek(), request);
+            start += timestampParam.Length;
+            int end = data.IndexOf('&', start);
+            string timestamp = end < 0 ? data.Substring(start) : data.Substring(start, end - start);
+            return long.TryParse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture, out long recorded)
+                && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - recorded > maxHours * 3600000L;
         }
 
         /// <summary>
@@ -233,7 +215,7 @@ namespace Plugins.CountlySDK.Helpers
         {
             string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
 
-            foreach (CountlyRequestModel request in _requestRepo.Models.ToArray()) {
+            foreach (CountlyRequestModel request in _requestRepo.Snapshot()) {
                 // "rr" is added in memory on every send attempt and is not part of the stored request
                 request.RequestData = string.Join("&", request.RequestData.Split('&')
                     .Where(param => !param.StartsWith("rr="))
@@ -323,8 +305,7 @@ namespace Plugins.CountlySDK.Helpers
         internal void AddToRequestQueue(Dictionary<string, object> queryParams, bool isRecordedBefore = false)
         {
             if (_config.BehaviorSettings.Tracking == false && !isRecordedBefore) {
-                Log.Warning("[RequestCountlyHelper] AddToRequestQueue, the server's settings turn tracking off, ignoring the request.");
-                Log.RecordLogCode("w505");
+                Log.Debug("[RequestCountlyHelper] AddToRequestQueue, the server's settings turn tracking off, ignoring the request.");
                 return;
             }
 

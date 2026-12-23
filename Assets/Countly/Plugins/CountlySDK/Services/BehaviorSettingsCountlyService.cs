@@ -168,16 +168,18 @@ namespace Plugins.CountlySDK.Services
 
             string valid = answer.ToString(Formatting.None);
             Log.Info($"[BehaviorSettingsCountlyService] UseAnswer, the settings of the server: [{valid}]");
-            Use(new BehaviorSettingsModel((JObject)answer["c"], Log));
-
-            PlayerPrefs.SetString(StorageKey, valid);
-            PlayerPrefs.Save();
+            try {
+                Use(new BehaviorSettingsModel((JObject)answer["c"], Log));
+            } finally {
+                PlayerPrefs.SetString(StorageKey, valid);
+                PlayerPrefs.Save();
+            }
             return true;
         }
 
         /// <summary>
         /// Replaces the settings in use. A feature they turn off stops as if its consent was removed, and one they turn on starts
-        /// as if it was given. What was recorded until now is still sent.
+        /// as if it was given. What was recorded until now is still sent, once networking allows it.
         /// </summary>
         private void Use(BehaviorSettingsModel settings)
         {
@@ -188,17 +190,21 @@ namespace Plugins.CountlySDK.Services
             List<Consents> after = WorkingFeatures();
             List<Consents> turnedOff = before.Except(after).ToList();
             List<Consents> turnedOn = after.Except(before).ToList();
+            bool isProfileAllowed = _consentService.HasConsent(Consents.Users);
 
             if (turnedOff.Count > 0) {
-                // The previous settings still let the features that stop record their end
-                _configuration.BehaviorSettings = previous;
-                if (turnedOff.Contains(Consents.Users)) {
-                    _cly.UserProfile.Save();
+                // The previous settings still let the features that stop record their end. Nothing leaves without networking
+                _configuration.BehaviorSettings = previous.WithNetworking(settings.Networking);
+                try {
+                    if (turnedOff.Contains(Consents.Users) && isProfileAllowed) {
+                        _cly.UserProfile.Save();
+                    }
+                    foreach (AbstractBaseService listener in Listeners) {
+                        listener.ConsentWillChange(turnedOff, false);
+                    }
+                } finally {
+                    _configuration.BehaviorSettings = settings;
                 }
-                foreach (AbstractBaseService listener in Listeners) {
-                    listener.ConsentWillChange(turnedOff, false);
-                }
-                _configuration.BehaviorSettings = settings;
             }
 
             bool tracksAgain = previous.Tracking == false && settings.Tracking != false;

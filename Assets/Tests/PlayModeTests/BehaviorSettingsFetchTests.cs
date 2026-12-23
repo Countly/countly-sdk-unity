@@ -116,6 +116,56 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The answer turns networking off, and other features too. Their end is recorded, but it does not leave the app.
+        /// </summary>
+        [TestCase("{\"networking\":false,\"st\":false}", ExpectedResult = null)]
+        [TestCase("{\"networking\":false,\"tracking\":false}", ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator NetworkingTurnedOff_KeepsTheEndOfTheSession(string settings)
+        {
+            _server.BehaviorSettings = Answer("{}");
+            Countly.Instance.Init(Config());
+            Countly cly = Countly.Instance;
+            yield return Until(() => Stored() != "" && cly.RequestHelper._requestRepo.Count == 0);
+            _ = cly.Events.RecordEventAsync("event");
+            int before = Received().Length;
+
+            _server.BehaviorSettings = Answer(settings);
+            cly.BehaviorSettings.Fetch();
+            yield return Until(() => cly.RequestHelper.IsNetworkingOff);
+            yield return new WaitForSecondsRealtime(0.5f);
+
+            Assert.AreEqual(before, Received().Length);
+            Assert.AreEqual(2, cly.RequestHelper._requestRepo.Count);
+        }
+
+        /// <summary>
+        /// The answer turns networking off while the queue is sent. The requests behind the one on its way stay in the queue.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator NetworkingTurnedOff_StopsTheQueue()
+        {
+            Countly.Instance.Init(Config().DisableSDKBehaviorSettingsUpdates());
+            Countly cly = Countly.Instance;
+            yield return Until(() => cly.RequestHelper._requestRepo.Count == 0);
+            int before = Received().Length;
+            for (int i = 0; i < 3; i++) {
+                cly.RequestHelper.AddRequestToQueue(new CountlyRequestModel(null, "app_key=a&n=" + i));
+            }
+
+            _server.Hold();
+            _ = cly.RequestHelper.ProcessQueue();
+            yield return Until(() => Received().Length == before + 1);
+            Assert.IsTrue(cly.BehaviorSettings.UseAnswer(Answer("{\"networking\":false}")));
+            _server.Release();
+            yield return Until(() => cly.RequestHelper._requestRepo.Count == 2);
+            yield return new WaitForSecondsRealtime(0.5f);
+
+            Assert.AreEqual(before + 1, Received().Length);
+            Assert.AreEqual(2, cly.RequestHelper._requestRepo.Count);
+        }
+
+        /// <summary>
         /// The health check is no tracking. It goes out while tracking is off, with the version of the app.
         /// </summary>
         [UnityTest]
@@ -173,7 +223,8 @@ namespace Assets.Tests.PlayModeTests
 
             _server.BehaviorSettings = Answer("{\"st\":false}");
             cly.BehaviorSettings.LastFetchTime = DateTime.UtcNow.AddHours(-3.1);
-            yield return Until(() => !cly.Session.IsSessionInitiated);
+            yield return Until(() => Stored() == Answer("{\"st\":false}"));
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
             Assert.AreEqual(2, Fetches().Length);
 
             cly.BehaviorSettings.LastFetchTime = DateTime.UtcNow.AddHours(1);
@@ -244,13 +295,14 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// A merge that the last run could not send has to go first too.
+        /// A merge that the last run could not send has to go first too, before the settings and the health check.
         /// </summary>
         [UnityTest]
         public IEnumerator Fetch_WaitsForAMergeOfTheLastStart()
         {
             _server.Down = true;
-            Countly.Instance.Init(Config());
+            CountlyConfiguration config = new CountlyConfiguration(AppKey, _server.Url).SetDeviceId("alice");
+            Countly.Instance.Init(config);
             yield return Until(() => Fetches().Length == 1);
             _ = Countly.Instance.Device.ChangeDeviceIdWithMerge("bob");
             Restart();
@@ -258,11 +310,13 @@ namespace Assets.Tests.PlayModeTests
 
             _server.Down = false;
             _server.BehaviorSettings = Answer("{}");
-            Countly.Instance.Init(Config());
-            yield return Until(() => Stored() != "");
+            Countly.Instance.Init(config);
+            yield return Until(() => Stored() != "" && _server.Requests().Skip(before).Any(request => request["hc"] != null));
 
-            string[] order = _server.Requests().Skip(before).Select(request => request["method"] ?? (request["old_device_id"] != null ? "merge" : "other")).ToArray();
+            string[] order = _server.Requests().Skip(before).Select(request => request["method"] ?? (request["old_device_id"] != null ? "merge" : request["hc"] != null ? "hc" : "other")).ToArray();
             Assert.Less(Array.IndexOf(order, "merge"), Array.IndexOf(order, "sc"));
+            Assert.Less(Array.IndexOf(order, "merge"), Array.IndexOf(order, "hc"));
+            Assert.AreEqual(1, order.Count(kind => kind == "hc"));
         }
 
         /// <summary>
@@ -324,26 +378,35 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// Another app has its own settings.
+        /// Another app has its own settings, so a late answer for the old one does not count.
         /// </summary>
         [UnityTest]
         public IEnumerator Fetch_AfterAnAppKeyChange()
         {
+            int used = 0;
+            CountlyConfiguration config = Config().SetLogListener((message, level) => used += message.Contains("UseAnswer, the settings of the server") ? 1 : 0);
+            config.DisableAutomaticSessionTracking();
             _server.BehaviorSettings = Answer("{}");
-            Countly.Instance.Init(Config());
+            _server.Hold();
+            Countly.Instance.Init(config);
             yield return Until(() => Fetches().Length == 1);
 
             Countly.Instance.ChangeAppKey("another_app");
-            yield return Until(() => Fetches().Length == 2);
+            _server.Release();
+            yield return Until(() => Fetches().Length == 2 && Stored() != "");
+            yield return new WaitForSecondsRealtime(0.3f);
 
-            Assert.AreEqual("another_app", Fetches()[1]["app_key"]);
+            Assert.AreEqual(new[] { AppKey, "another_app" }, Fetches().Select(request => request["app_key"]).ToArray());
+            Assert.AreEqual(1, used);
         }
 
         /// <summary>
-        /// The app closes while the answer is on its way. It does not reach the storage any more.
+        /// The app closes, or its SDK object is destroyed, while the answer is on its way. It does not reach the storage any more.
         /// </summary>
+        [TestCase(true, ExpectedResult = null)]
+        [TestCase(false, ExpectedResult = null)]
         [UnityTest]
-        public IEnumerator Quit_IgnoresTheAnswer()
+        public IEnumerator Quit_IgnoresTheAnswer(bool appCloses)
         {
             _server.BehaviorSettings = Answer("{\"st\":false}");
             _server.Hold();
@@ -351,7 +414,12 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = Countly.Instance;
             yield return Until(() => _server.Count > 0);
 
-            cly.SendMessage("OnApplicationQuit");
+            if (appCloses) {
+                cly.SendMessage("OnApplicationQuit");
+            } else {
+                cly.CloseDBConnection();
+                UnityEngine.Object.DestroyImmediate(cly);
+            }
             _server.Release();
             yield return Until(() => Fetches().Length == 1);
             yield return new WaitForSecondsRealtime(0.5f);

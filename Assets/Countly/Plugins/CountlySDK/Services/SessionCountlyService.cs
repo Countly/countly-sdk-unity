@@ -88,11 +88,13 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// The session update interval in milliseconds, up to the longest one a timer can have.
+        /// The session update interval in milliseconds, up to the longest one a timer can have. The timer also fetches the SDK
+        /// behavior settings, so it does not run less often than that, and the server can correct a very long interval.
         /// </summary>
         private int TimerInterval()
         {
-            return (int)Math.Min(_configuration.GetUpdateSessionTimerDelay() * 1000L, int.MaxValue);
+            long seconds = Math.Min(_configuration.GetUpdateSessionTimerDelay(), _configuration.BehaviorSettings.FetchInterval * 3600L);
+            return (int)Math.Min(seconds * 1000, int.MaxValue);
         }
 
         /// <summary>
@@ -130,7 +132,7 @@ namespace Plugins.CountlySDK.Services
             Log.Debug("[SessionCountlyService] SessionTimerCoroutine, Start");
 
             while (!isInternalTimerStopped) {
-                yield return new WaitForSecondsRealtime(_configuration.GetUpdateSessionTimerDelay());
+                yield return new WaitForSecondsRealtime(TimerInterval() / 1000f);
 
                 if (!isInternalTimerStopped) {
                     SendRequestsAndExtendSession();
