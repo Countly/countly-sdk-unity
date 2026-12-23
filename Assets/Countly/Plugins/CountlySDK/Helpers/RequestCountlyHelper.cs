@@ -341,7 +341,8 @@ namespace Plugins.CountlySDK.Helpers
             bool isRedirect = statusCode == 301 || statusCode == 302 || statusCode == 307 || statusCode == 308;
             return isRedirect && Uri.TryCreate(uri, location, out target)
                 && (target.Scheme == Uri.UriSchemeHttps || (target.Scheme == Uri.UriSchemeHttp && uri.Scheme == Uri.UriSchemeHttp))
-                // the login page of a network answers in place of an "http" server, and must not get the data
+                // a network's login page can answer in place of an "http" server. It usually has a path of its own, so it
+                // gets no data
                 && GetEndpoint(target) == GetEndpoint(uri);
         }
 
