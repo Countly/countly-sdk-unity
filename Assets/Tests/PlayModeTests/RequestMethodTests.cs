@@ -3,8 +3,11 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using Plugins.CountlySDK;
@@ -198,6 +201,40 @@ namespace Assets.Tests.PlayModeTests
             NameValueCollection request = _server.Requests().Single();
             AssertFormPost(request, "/i");
             Assert.AreEqual("immediate", request["marker"]);
+        }
+
+        /// <summary>
+        /// A peer that closes the connection without an answer is a failed request and no exception, which would end the
+        /// session handling. The exception depends on the moment of the close, so it is tried many times.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Request_ConnectionClosedEarly_FailsWithoutAnException()
+        {
+            Countly cly = InitSDK();
+            TcpListener peer = new TcpListener(IPAddress.Loopback, 0);
+            peer.Start();
+            new Thread(() => {
+                try {
+                    while (true) {
+                        peer.AcceptTcpClient().Close();
+                    }
+                } catch (Exception) {
+                    // the test is over
+                }
+            }) { IsBackground = true }.Start();
+
+            string url = "http://127.0.0.1:" + ((IPEndPoint)peer.LocalEndpoint).Port + "/i";
+            try {
+                for (int i = 0; i < 50; i++) {
+                    Task<CountlyResponse> send = Task.Run(() => cly.RequestHelper.PostAsync(url, "app_key=a&device_id=b"));
+                    yield return WaitFor(() => send.IsCompleted, "end of the request");
+                    Assert.IsNull(send.Exception);
+                    Assert.IsFalse(send.Result.IsSuccess);
+                    Assert.IsNotEmpty(send.Result.ErrorMessage);
+                }
+            } finally {
+                peer.Stop();
+            }
         }
 
         [SetUp]

@@ -299,6 +299,9 @@ namespace Plugins.CountlySDK.Helpers
                         countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
                     }
                 }
+            } catch (Exception ex) {
+                // a connection that is closed early gives an IOException or an ObjectDisposedException
+                countlyResponse.ErrorMessage = ex.Message;
             }
 
             Log.Verbose($"[RequestCountlyHelper] PostAsync, Request URL: [{uri}], Body: [{data}], Response: [{countlyResponse.ToString()}]");
