@@ -98,6 +98,25 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// A user enters an e-mail address and then takes the consent back. The address was not saved yet, so it is dropped. The
+        /// end of the open view does not take it along, and it does not come back with the consent.
+        /// </summary>
+        [Test]
+        public void RemovedConsent_DropsTheProfileThatIsNotSaved()
+        {
+            Countly cly = InitSDK(true);
+            cly.Views.StartView("map");
+            cly.UserProfile.SetProperty("email", "alice@example.com");
+
+            cly.Consents.RemoveAllConsent();
+            cly.Consents.GiveConsentAll();
+            _ = cly.Events.RecordEventAsync("after");
+            cly.UserProfile.Save();
+
+            Assert.AreEqual(0, cly.RequestHelper._requestRepo.Models.Count(r => r.RequestData.Contains("user_details")));
+        }
+
+        /// <summary>
         /// Another consent that is removed, or a consent that is given, does not touch the views.
         /// </summary>
         [Test]
@@ -122,7 +141,7 @@ namespace Assets.Tests.PlayModeTests
                 config.DisableAutomaticSessionTracking();
             }
             config.CreateConsentGroup("screens", new[] { Consents.Views, Consents.Clicks });
-            config.GiveConsent(new[] { Consents.Sessions, Consents.Views, Consents.Events, Consents.Crashes });
+            config.GiveConsent(new[] { Consents.Sessions, Consents.Views, Consents.Events, Consents.Crashes, Consents.Users });
             Countly.Instance.Init(config);
             return Countly.Instance;
         }
