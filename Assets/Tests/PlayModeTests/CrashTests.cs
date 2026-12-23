@@ -491,7 +491,7 @@ namespace Assets.Tests.PlayModeTests
         {
             CrashReportsCountlyService crashes = InitWithoutSession().CrashReports;
 
-            Task report = Task.Run(() => crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()"));
+            Task report = Task.Factory.StartNew(() => crashes.SendCrashReportAsync("Download failed", "Downloader.Run ()").Wait(), TaskCreationOptions.LongRunning);
             DateTime timeout = DateTime.UtcNow.AddSeconds(20);
             while (!(report.IsCompleted && QueuedCrashes().Count > 0) && DateTime.UtcNow < timeout) {
                 yield return null;
