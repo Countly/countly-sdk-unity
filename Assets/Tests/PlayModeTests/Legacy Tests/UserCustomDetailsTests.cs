@@ -515,6 +515,22 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Assert.AreEqual("{\"custom\":{\"Clan\":\"Red\"}}", CountlyUtils.ParseQueryString(request)["user_details"]);
         }
 
+        // 'SetCustomUserDetails' and 'SetUserDetailsAsync' methods in Countly.Instance.UserDetails
+        // We provide a value that has no JSON form
+        // Nothing should be sent, and the app should not get an exception
+        [Test]
+        public void UserDetailService_ValueWithoutJsonForm()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfig());
+            Countly.Instance.RequestHelper._requestRepo.Clear();
+            Dictionary<string, object> custom = new Dictionary<string, object> { { "position", new UnityEngine.Vector3(1, 2, 3) } };
+
+            Assert.DoesNotThrow(() => Countly.Instance.UserDetails.SetCustomUserDetails(custom));
+            Assert.IsNull(Countly.Instance.UserDetails.SetUserDetailsAsync(new CountlyUserDetailsModel(custom)).Exception);
+
+            TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
+        }
+
         [SetUp]
         [TearDown]
         public void End()

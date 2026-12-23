@@ -63,8 +63,8 @@ namespace Plugins.CountlySDK.Persistance.Repositories
 
             List<TEntity> entities = _dao.LoadAll();
             foreach (TEntity entity in entities) {
-                TModel model = ConvertEntityToModel(entity);
-                if (!ValidateModelBeforeEnqueue(model)) {
+                TModel model = ReadRow(entity);
+                if (model == null || !ValidateModelBeforeEnqueue(model)) {
                     continue;
                 }
 
@@ -73,6 +73,26 @@ namespace Plugins.CountlySDK.Persistance.Repositories
                 Models.Enqueue(model);
             }
             Log.Verbose("[Repository] Loaded entities of type " + typeof(TEntity).Name + " from db:" + entities.Count);
+        }
+
+        /// <summary>
+        /// Converts a stored row. A damaged one is removed, so that it does not keep the SDK from using the others.
+        /// </summary>
+        /// <returns>the model, or null when the row is damaged</returns>
+        private TModel ReadRow(TEntity entity)
+        {
+            TModel model = default;
+            try {
+                model = ConvertEntityToModel(entity);
+            } catch (Exception ex) {
+                Log.Warning($"[Repository] ReadRow, a stored row of type [{typeof(TEntity).Name}] cannot be read and is removed: [{ex.Message}]");
+            }
+
+            if (model == null && entity != null) {
+                _dao.Remove(entity.GetId());
+            }
+
+            return model;
         }
 
         /// <summary>

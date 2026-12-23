@@ -80,6 +80,21 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(0, Countly.Instance.CrashReports._requestCountlyHelper._requestRepo.Count);
         }
 
+        // 'AddBreadcrumbs' method in the CrashReportsCountlyService
+        // We provide a null value, for example a text the app could not find
+        // It should be ignored, and the values before and after it should stay
+        [Test]
+        public void AddBreadcrumbs_NullIsIgnored()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfig());
+
+            Countly.Instance.CrashReports.AddBreadcrumbs("before");
+            Countly.Instance.CrashReports.AddBreadcrumbs(null);
+            Countly.Instance.CrashReports.AddBreadcrumbs("after");
+
+            Assert.AreEqual(new[] { "before", "after" }, Countly.Instance.CrashReports._crashBreadcrumbs);
+        }
+
         // 'AddBreadcrumbs' method in the CrashReportsCountlyService 
         // We check the working of adding Breadcrumbs in Crash Reports.
         // Breadcrumbs should be added and stored.
