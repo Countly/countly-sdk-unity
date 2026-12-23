@@ -413,6 +413,7 @@ namespace Plugins.CountlySDK
                 string url = serverUrl?.TrimEnd('/');
                 if (!CountlyUtils.IsValidServerUrl(url)) {
                     _logHelper.Error($"[Countly] ChangeServerUrl, Invalid server URL: [{serverUrl}]. The current server URL stays in use.");
+                    _logHelper.RecordLogCode("e102");
                     return;
                 }
 
@@ -435,6 +436,7 @@ namespace Plugins.CountlySDK
 
                 if (Utils.IsNullEmptyOrWhitespace(appKey) || appKey == "YOUR_APP_KEY") {
                     _logHelper.Error($"[Countly] ChangeAppKey, Invalid app key: [{appKey}]. The current app key stays in use.");
+                    _logHelper.RecordLogCode("e103");
                     return;
                 }
 
