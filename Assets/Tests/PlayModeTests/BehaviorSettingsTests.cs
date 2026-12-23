@@ -980,7 +980,11 @@ namespace Assets.Tests.PlayModeTests
         private sealed class FailingService : AbstractBaseService
         {
             internal FailingService(CountlyConfiguration config) : base(config, new CountlyLogHelper(config), null) { }
-            internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue) { throw new System.InvalidOperationException(); }
+
+            internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+            {
+                throw new System.InvalidOperationException(string.Join(", ", updatedConsents) + " " + newConsentValue);
+            }
         }
 
         /// <summary>

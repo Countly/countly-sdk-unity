@@ -384,7 +384,7 @@ namespace Assets.Tests.PlayModeTests
         public IEnumerator Fetch_AfterAnAppKeyChange()
         {
             int used = 0;
-            CountlyConfiguration config = Config().SetLogListener((message, level) => used += message.Contains("UseAnswer, the settings of the server") ? 1 : 0);
+            CountlyConfiguration config = Config().SetLogListener((message, _) => used += message.Contains("UseAnswer, the settings of the server") ? 1 : 0);
             config.DisableAutomaticSessionTracking();
             _server.BehaviorSettings = Answer("{}");
             _server.Hold();
