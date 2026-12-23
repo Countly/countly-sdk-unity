@@ -114,6 +114,7 @@ namespace Assets.Tests.PlayModeTests
 
         /// <summary>
         /// A refused request, a server that is down and an answer that is not a JSON object leave the values as they are.
+        /// An error status is named in the error message.
         /// </summary>
         [UnityTest]
         public IEnumerator Update_FailedRequestKeepsTheValues()
@@ -135,6 +136,7 @@ namespace Assets.Tests.PlayModeTests
             Task<CountlyResponse> refused = cly.RemoteConfigs.Update();
             yield return refused.AsCoroutine();
             Assert.IsFalse(refused.Result.IsSuccess);
+            StringAssert.Contains("(503)", refused.Result.ErrorMessage);
             Assert.AreEqual(5, cly.RemoteConfigs.Configs.Single().Value);
         }
 
