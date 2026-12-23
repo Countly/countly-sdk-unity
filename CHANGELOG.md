@@ -1,7 +1,7 @@
 ## XX.XX.XX
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings. Without it, the push library and Firebase stay out of the build.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
-* ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" is deprecated and has no effect. On WebGL, set the final server URL if yours redirects, for example from "http" to "https", because browsers drop the data of a redirected POST.
+* ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" is deprecated and has no effect, and "IsForcedHttpPostEnabled" is deprecated with it. If your server URL redirects, set the final one: a redirect from "https" to "http" or with the status 303 is not followed, and on WebGL browsers drop the data of a redirected POST.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
 * Added the health check feature. The SDK now sends a health check request once after each initialization. Like any request, it updates the user's last seen time on the server.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
