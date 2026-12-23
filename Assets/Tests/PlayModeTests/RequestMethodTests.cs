@@ -322,6 +322,38 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// When the connection breaks off within the body of a redirect that is not followed, the status and the warning
+        /// about the redirect are still there.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Request_AnswerBreaksOff_KeepsTheStatusAndTheWarning()
+        {
+            List<string> warnings = new List<string>();
+            Countly cly = InitSDK(logListener: (message, level) => {
+                if (level == LogLevel.Warning) {
+                    lock (warnings) {
+                        warnings.Add(message);
+                    }
+                }
+            });
+            TcpListener peer = StartPeer("device_id=b", "HTTP/1.1 302 Found\r\nLocation: http://login.example/\r\nContent-Length: 1000\r\n\r\n<html>");
+            try {
+                string url = "http://127.0.0.1:" + ((IPEndPoint)peer.LocalEndpoint).Port + "/i";
+                Task<CountlyResponse> send = Task.Run(() => cly.RequestHelper.PostAsync(url, "app_key=a&device_id=b"));
+                yield return WaitFor(() => send.IsCompleted, "end of the request");
+
+                Assert.IsFalse(send.Result.IsSuccess);
+                Assert.AreEqual(302, send.Result.StatusCode);
+                StringAssert.Contains("(302)", send.Result.ErrorMessage);
+                lock (warnings) {
+                    Assert.AreEqual(1, warnings.Count(message => message.Contains("[http://login.example/] with the status: [302]")));
+                }
+            } finally {
+                peer.Stop();
+            }
+        }
+
+        /// <summary>
         /// A redirect, for example from "http" to "https", is followed with the same POST.
         /// </summary>
         [UnityTest]

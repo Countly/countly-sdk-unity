@@ -270,21 +270,24 @@ namespace Plugins.CountlySDK.Helpers
                     response = await SendFormAsync(target, dataBytes);
                 }
 
-                using (response)
-                using (StreamReader reader = new StreamReader(response.GetResponseStream())) {
-                    countlyResponse.Data = await reader.ReadToEndAsync();
+                using (response) {
+                    // everything the headers say is kept first, because the connection can break off within the body
                     countlyResponse.StatusCode = (int)response.StatusCode;
-                    SetSuccess(uri, ref countlyResponse);
                     if (countlyResponse.StatusCode < 200 || countlyResponse.StatusCode >= 300) {
                         countlyResponse.ErrorMessage = $"The remote server returned an error: ({countlyResponse.StatusCode}) {response.StatusDescription}.";
                     }
                     if (countlyResponse.StatusCode >= 300 && countlyResponse.StatusCode < 400) {
                         Log.Warning($"[RequestCountlyHelper] PostAsync, The server redirects to: [{response.Headers["Location"]}] with the status: [{countlyResponse.StatusCode}], which is not followed. Set the final server URL if your server has moved.");
                     }
+
+                    using (StreamReader reader = new StreamReader(response.GetResponseStream())) {
+                        countlyResponse.Data = await reader.ReadToEndAsync();
+                    }
+                    SetSuccess(uri, ref countlyResponse);
                 }
             } catch (Exception ex) {
                 // a connection that is closed early gives an IOException or an ObjectDisposedException
-                countlyResponse.ErrorMessage = ex.Message;
+                countlyResponse.ErrorMessage = countlyResponse.ErrorMessage ?? ex.Message;
             }
 
             Log.Verbose($"[RequestCountlyHelper] PostAsync, Request URL: [{uri}], Body: [{data}], Response: [{countlyResponse.ToString()}]");
