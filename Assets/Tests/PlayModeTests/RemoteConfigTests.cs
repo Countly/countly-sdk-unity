@@ -379,6 +379,7 @@ namespace Assets.Tests.PlayModeTests
         {
             _server.RemoteConfig = "{\"a\":1,\"shop\":{\"price\":1}}";
             Countly cly = InitSDK(change: config => config.RemoteConfigRegisterGlobalCallback((result, error, isFull, values) => {
+                Assert.IsTrue(isFull && result == RequestResult.Success, error);
                 ((JObject)values["shop"].Value)["price"] = 5;
                 values.Clear();
             }));
