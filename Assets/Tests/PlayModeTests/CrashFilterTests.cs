@@ -209,14 +209,6 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual("", (string)Reports().Single()["_logs"]);
         }
 
-        private sealed class Unreadable
-        {
-            public override string ToString()
-            {
-                throw new InvalidOperationException("thrown on purpose");
-            }
-        }
-
         /// <summary>
         /// Nothing is sent when the filter fails, or when it leaves something that cannot be read, as it can be there to remove
         /// personal data. The app goes on.
@@ -226,7 +218,8 @@ namespace Assets.Tests.PlayModeTests
         public void FilterThatThrows_DropsTheCrash(bool isThrownLater)
         {
             Countly cly = InitSDK(crash => {
-                crash.CrashSegmentation["value"] = new Unreadable();
+                // This query fails only when the SDK reads it
+                crash.CrashSegmentation["value"] = new[] { 0 }.Select(number => 1 / number);
                 if (!isThrownLater) {
                     throw new InvalidOperationException("thrown on purpose");
                 }
