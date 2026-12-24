@@ -6,6 +6,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Plugins.CountlySDK;
 
 namespace Assets.Tests.PlayModeTests
@@ -153,17 +154,13 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// Stops the server and lets kept back responses go.
+        /// Lets kept back responses go, and stops the server ten seconds later. HttpListener throws on a thread of its own
+        /// when it closes while a request arrives, and the SDK can still be sending its last one.
         /// </summary>
         public void Dispose()
         {
             _gate.Set();
-            try {
-                _listener.Stop();
-                _listener.Close();
-            } catch (Exception) {
-                // already stopped
-            }
+            Task.Delay(TimeSpan.FromSeconds(10)).ContinueWith(_ => _listener.Close());
         }
     }
 }

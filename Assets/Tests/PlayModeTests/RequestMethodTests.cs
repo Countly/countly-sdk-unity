@@ -233,9 +233,7 @@ namespace Assets.Tests.PlayModeTests
         /// A peer that closes the connection without an answer is a failed request and no exception, which would end the
         /// session handling. The exception depends on the moment of the close, so it is tried many times.
         /// </summary>
-#if UNITY_EDITOR || UNITY_2021_3_OR_NEWER
         [UnityTest]
-#endif
         public IEnumerator Request_ConnectionClosedEarly_FailsWithoutAnException()
         {
             Countly cly = InitSDK();
