@@ -238,6 +238,29 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// When the server turns all tracking off, or starts to require a consent that is not given, the app could not end its
+        /// session any more. So the SDK ends it with the time until then. Once it is allowed again, the app can begin another one.
+        /// </summary>
+        [TestCase("{\"tracking\":false}", "begin, end 5, begin")]
+        [TestCase("{\"cr\":true}", "begin, end 5, consent, begin")]
+        [TestCase("{\"tracking\":false,\"ast\":true}", "begin, end 5, begin")]
+        public void SettingsThatStopTheSession_EndIt(string settings, string requests)
+        {
+            Countly cly = InitSDK();
+            cly.RequestHelper._requestRepo.Clear();
+            cly.Sessions.BeginSession();
+            LetTimePass(5);
+            cly.BehaviorSettings.UseAnswer("{\"v\":2,\"t\":1,\"c\":" + settings + "}");
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
+            cly.Sessions.EndSession();
+            cly.Sessions.BeginSession();
+
+            cly.BehaviorSettings.UseAnswer("{\"v\":2,\"t\":2,\"c\":{}}");
+            cly.Sessions.BeginSession();
+            Assert.AreEqual(requests, Requests().Replace(", location", ""));
+        }
+
+        /// <summary>
         /// The server can turn automatic sessions on. The session of the app goes on as one of the SDK then, and ends when the
         /// server turns them off again.
         /// </summary>

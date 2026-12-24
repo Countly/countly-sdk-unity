@@ -192,6 +192,12 @@ namespace Plugins.CountlySDK.Services
             List<Consents> turnedOn = after.Except(before).ToList();
             bool isProfileAllowed = _consentService.HasConsent(Consents.Users);
 
+            bool canSessionEnd = settings.Tracking != false && _consentService.HasConsent(Consents.Sessions);
+            if (_cly.Session.IsSessionInitiated && !canSessionEnd && !turnedOff.Contains(Consents.Sessions)) {
+                // The app began this session itself, and could not end it any more
+                turnedOff.Add(Consents.Sessions);
+            }
+
             if (turnedOff.Count > 0) {
                 // The previous settings still let the features that stop record their end. Nothing leaves without networking
                 _configuration.BehaviorSettings = previous.WithNetworking(settings.Networking);
