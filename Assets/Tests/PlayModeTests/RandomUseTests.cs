@@ -24,7 +24,7 @@ namespace Assets.Tests.PlayModeTests
     {
         private const int Games = 25;
         private const int CallsPerGame = 60;
-        private static readonly Consents[] UsedConsents = { Consents.Sessions, Consents.Events, Consents.Views, Consents.Location, Consents.Users };
+        private static readonly Consents[] UsedConsents = { Consents.Sessions, Consents.Events, Consents.Views, Consents.Location, Consents.Users, Consents.RemoteConfig };
 
         private MockServer _server;
         private MockServer _brokenServer;
@@ -58,7 +58,7 @@ namespace Assets.Tests.PlayModeTests
                 }
 
                 float end = Time.realtimeSinceStartup + 30;
-                while (Countly.Instance.RequestHelper._requestRepo.Count > 0 && Time.realtimeSinceStartup < end) {
+                while ((Countly.Instance.RequestHelper._requestRepo.Count > 0 || !_game.HasItsConfig) && Time.realtimeSinceStartup < end) {
                     Countly.Instance.AttemptToSendStoredRequests();
                     yield return null;
                 }
@@ -115,6 +115,7 @@ namespace Assets.Tests.PlayModeTests
             private readonly HashSet<Consents> _consents;
             private readonly bool _requiresConsent;
             private readonly bool _automaticSessions;
+            private readonly bool _automaticConfig;
             private bool _locationDisabled;
             private bool _paused;
             private int _player;
@@ -123,6 +124,7 @@ namespace Assets.Tests.PlayModeTests
 
             // Each is "[number of the player] [name]", as a request must not carry the data of another player.
             private readonly List<string> _events = new List<string>();
+            private readonly List<string> _tests = new List<string>();
             private readonly List<string> _savedProperties = new List<string>();
             private readonly List<string> _unsavedProperties = new List<string>();
 
@@ -138,11 +140,17 @@ namespace Assets.Tests.PlayModeTests
                 _server = server;
                 _requiresConsent = Random.Next(2) == 0;
                 _automaticSessions = Random.Next(4) != 0;
+                _automaticConfig = Random.Next(4) != 0;
                 _locationDisabled = Random.Next(3) == 0;
                 _consents = new HashSet<Consents>(UsedConsents.Where(consent => Random.Next(2) == 0));
             }
 
             private bool SessionRuns => _automaticSessions && !_paused && Has(Consents.Sessions);
+
+            /// <summary>
+            /// Whether the remote config of the current device is there, if the SDK has to download it.
+            /// </summary>
+            internal bool HasItsConfig => !_automaticConfig || !Has(Consents.RemoteConfig) || Countly.Instance.RemoteConfigs.GetValue("device").Value != null;
 
             /// <summary>
             /// Initializes the SDK with a server that refuses every request.
@@ -155,11 +163,15 @@ namespace Assets.Tests.PlayModeTests
                 if (!_automaticSessions) {
                     config.DisableAutomaticSessionTracking();
                 }
+                if (_automaticConfig) {
+                    config.EnableRemoteConfigAutomaticTriggers();
+                }
                 if (_locationDisabled) {
                     config.DisableLocation();
                 }
+                _server.RemoteConfig = "{\"device\":\"{device_id}\"}";
                 _playerOfDevice.Add("d", _player);
-                Calls.Add($"init with {(_requiresConsent ? "the consents " + string.Join(" ", _consents) : "all consents")}{(_automaticSessions ? "" : ", no sessions")}{(_locationDisabled ? ", no location" : "")}");
+                Calls.Add($"init with {(_requiresConsent ? "the consents " + string.Join(" ", _consents) : "all consents")}{(_automaticSessions ? "" : ", no sessions")}{(_automaticConfig ? "" : ", no remote config")}{(_locationDisabled ? ", no location" : "")}");
                 Countly.Instance.Init(config);
             }
 
@@ -181,7 +193,7 @@ namespace Assets.Tests.PlayModeTests
                 Countly cly = Countly.Instance;
                 Consents consent = UsedConsents[Random.Next(UsedConsents.Length)];
                 // A paused app makes no calls until it is back.
-                switch (_paused ? 0 : Random.Next(14)) {
+                switch (_paused ? 0 : Random.Next(15)) {
                     case 0:
                         // Unity can also report a state again that it has reported before.
                         _paused = Random.Next(2) == 0;
@@ -245,6 +257,13 @@ namespace Assets.Tests.PlayModeTests
                         typeof(SessionCountlyService).GetMethod("SendRequestsAndExtendSession", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(cly.Session, null);
                         break;
                     case 12:
+                        Calls.Add("take part in the A/B test t" + id);
+                        if (Has(Consents.RemoteConfig)) {
+                            _tests.Add($"{_player} [\"t{id}\"]");
+                        }
+                        cly.RemoteConfigs.EnrollIntoABTestsForKeys(new[] { "t" + id });
+                        break;
+                    case 13:
                         Calls.Add("the same player is now d" + id);
                         _playerOfDevice.Add("d" + id, _player);
                         _ = cly.Device.ChangeDeviceIdWithMerge("d" + id);
@@ -273,6 +292,7 @@ namespace Assets.Tests.PlayModeTests
 
                 CheckSessions(requests);
                 CheckProperties(requests);
+                CheckRemoteConfig(requests);
                 List<KeyValuePair<int, JObject>> events = requests.Where(request => request["events"] != null)
                     .SelectMany(request => JArray.Parse(request["events"]).Select(e => new KeyValuePair<int, JObject>(PlayerOf(request), (JObject)e)))
                     .Concat(Countly.Instance.Events._eventRepo.Models.Select(e => new KeyValuePair<int, JObject>(_player, JObject.FromObject(e)))).ToList();
@@ -331,9 +351,31 @@ namespace Assets.Tests.PlayModeTests
                 CollectionAssert.AreEquivalent(_savedProperties, sent, "user properties");
             }
 
+            /// <summary>
+            /// The app never has the values of an earlier device. The download for a device ID that the player changed to comes after
+            /// the request that tells the server about this change. The player takes part in every A/B test once.
+            /// </summary>
+            private void CheckRemoteConfig(List<NameValueCollection> requests)
+            {
+                object device = Countly.Instance.RemoteConfigs.GetValue("device").Value;
+                Assert.IsTrue(device == null || (string)device == Countly.Instance.Device.DeviceId, "values of the device " + device);
+                CollectionAssert.AreEqual(_tests, requests.Where(request => request["method"] == "ab").Select(request => $"{PlayerOf(request)} {request["keys"]}"), "A/B tests");
+
+                List<NameValueCollection> all = _server.Requests();
+                foreach (NameValueCollection download in all.Where(request => request["method"] == "rc")) {
+                    Assert.IsTrue(_automaticConfig, "download that nobody asked for");
+                    int merge = all.FindIndex(request => request["old_device_id"] != null && request["device_id"] == download["device_id"]);
+                    bool isKnown = merge >= 0 ? merge < all.IndexOf(download) : !requests.Any(request => request["old_device_id"] != null && request["device_id"] == download["device_id"]);
+                    Assert.IsTrue(isKnown, "download before the merge request of " + download["device_id"]);
+                }
+            }
+
+            /// <summary>
+            /// The requests that came through the queue. Only the ones for A/B tests go to another endpoint.
+            /// </summary>
             private List<NameValueCollection> Arrived()
             {
-                return _server.Requests().Where(request => request[MockServer.PathKey] == "/i").ToList();
+                return _server.Requests().Where(request => request[MockServer.PathKey] == "/i" || request["method"] == "ab").ToList();
             }
 
             private int PlayerOf(NameValueCollection request)

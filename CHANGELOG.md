@@ -12,6 +12,14 @@
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
 * Added "SetSDKBehaviorSettings" configuration option to provide SDK Behavior Settings that apply until the SDK has the first answer of the server.
 * Added "DisableSDKBehaviorSettingsUpdates()" configuration option to turn off the requests for the SDK Behavior Settings.
+* Added "DownloadAllKeys", "DownloadSpecificKeys" and "DownloadOmittingKeys" functions in "Countly.Instance.RemoteConfigs" to download all or only some remote config values.
+* Added "GetValue", "GetValues" and "ClearAll" functions in "Countly.Instance.RemoteConfigs" to read and delete the stored remote config values.
+* Added "RegisterDownloadCallback" and "RemoveDownloadCallback" functions in "Countly.Instance.RemoteConfigs" and "RemoteConfigRegisterGlobalCallback" configuration option for receiving the result of every remote config download.
+* Added "EnableRemoteConfigAutomaticTriggers()" configuration option to download the remote config values after init and when the user changes.
+* Added "EnableRemoteConfigValueCaching()" configuration option to keep the remote config values of the last user until new ones are downloaded.
+* Added "EnrollIntoABTestsForKeys", "ExitABTestsForKeys", "GetValueAndEnroll" and "GetAllValuesAndEnroll" functions in "Countly.Instance.RemoteConfigs" to let a user take part in A/B tests.
+* Added "EnrollABOnRCDownload()" configuration option to let a user take part in the A/B tests of all downloaded remote config values.
+* Added functions that start with "Testing" in "Countly.Instance.RemoteConfigs" to see the A/B tests and to choose a variant during development.
 * Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.

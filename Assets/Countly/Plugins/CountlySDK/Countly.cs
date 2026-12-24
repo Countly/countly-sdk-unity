@@ -74,7 +74,8 @@ namespace Plugins.CountlySDK
         public Services.LocationService Location { get; private set; }
 
         /// <summary>
-        /// Exposes functionality to update the remote config values. It also provides a way to access the currently downloaded ones.
+        /// Exposes functionality to download the remote config values and to read the stored ones, and to let the user take part
+        /// in A/B tests.
         /// </summary>
         /// <returns>RemoteConfigCountlyService</returns>
         public RemoteConfigCountlyService RemoteConfigs { get; private set; }
@@ -448,13 +449,15 @@ namespace Plugins.CountlySDK
                 Utils.SetServerUrl(url);
                 SendCatchUpRequests();
                 BehaviorSettings.Fetch();
+                RemoteConfigs.ServerChanged();
             });
         }
 
         /// <summary>
         /// Changes the app key of new requests, in memory only: the next init uses the configured app key.
         /// Before the change, it stops the running views, queues the recorded events and user profile changes and ends the session,
-        /// all with the old key. Afterwards it clears the stored remote config values and begins a new session if one was running.
+        /// all with the old key. Afterwards it clears the stored remote config values, or marks them with value caching, and begins a
+        /// new session if one was running.
         /// Queued requests keep their app key. An invalid or unchanged app key is ignored.
         /// </summary>
         /// <param name="appKey">app key of the new app</param>
@@ -483,7 +486,7 @@ namespace Plugins.CountlySDK
                 }
 
                 Utils.AppKey = appKey;
-                RemoteConfigs.ClearStoredConfigs();
+                RemoteConfigs.ForgetValues();
 
                 if (sessionWasRunning) {
                     // begin_session reads device metrics, which Unity allows only on the main thread
@@ -492,6 +495,7 @@ namespace Plugins.CountlySDK
 
                 SendCatchUpRequests();
                 BehaviorSettings.Fetch();
+                RemoteConfigs.ServerChanged();
             });
         }
 
