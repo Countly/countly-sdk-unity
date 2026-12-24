@@ -353,9 +353,10 @@ namespace Plugins.CountlySDK.Services
                 _utils.CopyDictionaryToDestination(accumulatedEventSegm, vd.StartSegmentation, Log);
             }
 
-            Dictionary<string, object> viewSegmentation = CreateViewEventSegmentation(vd, _isFirstView, true, accumulatedEventSegm);
+            bool isFirstInSession = _isFirstView && Countly.Instance.Session.HasSession;
+            Dictionary<string, object> viewSegmentation = CreateViewEventSegmentation(vd, isFirstInSession, true, accumulatedEventSegm);
 
-            if (_isFirstView) {
+            if (isFirstInSession) {
                 Log.Debug($"[ViewCountlyService] RecordViewStartEvent, recording first view in the session, with the viewName: [{vd.ViewName}]");
                 _isFirstView = false;
             }

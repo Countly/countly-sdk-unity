@@ -199,6 +199,111 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The system can end an app in the background without a word. What the app recorded until then is queued and stored, also
+        /// without a session.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void AppInTheBackground_KeepsItsData(bool isClosed)
+        {
+            Countly cly = InitSDK();
+            cly.RequestHelper._requestRepo.Clear();
+            _ = cly.Events.RecordEventAsync("event");
+            cly.UserProfile.SetProperty("level", 7);
+            if (isClosed) {
+                cly.SendMessage("OnApplicationQuit");
+            } else {
+                cly.SendMessage("OnApplicationPause", true);
+            }
+            UnityEngine.Object.DestroyImmediate(cly);
+            InitSDK();
+            Assert.AreEqual("events, user_details", Requests());
+        }
+
+        /// <summary>
+        /// An object of the game, which Unity tells after the SDK that the game closes.
+        /// </summary>
+        private sealed class Match : MonoBehaviour
+        {
+            private void OnDestroy()
+            {
+                Countly.Instance.Sessions.EndSession();
+            }
+        }
+
+        /// <summary>
+        /// The app can end its session while the game closes, also when Unity told the SDK first.
+        /// </summary>
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ClosingGame_CanEndTheSession(bool isDestroyed)
+        {
+            Countly cly = InitSDK();
+            cly.RequestHelper._requestRepo.Clear();
+            Match match = new GameObject("match").AddComponent<Match>();
+            cly.Sessions.BeginSession();
+            LetTimePass(300);
+            cly.SendMessage("OnApplicationQuit");
+            if (!isDestroyed) {
+                cly.Sessions.EndSession();
+            }
+            UnityEngine.Object.DestroyImmediate(match);
+            UnityEngine.Object.DestroyImmediate(cly);
+
+            InitSDK();
+            Assert.AreEqual("begin, end 300", Requests());
+        }
+
+        /// <summary>
+        /// The first view in a session is marked as such, and none outside of a session.
+        /// </summary>
+        [Test]
+        public void FirstView_IsTheFirstOneInTheSession()
+        {
+            Countly cly = InitSDK(config => config.SetEventQueueSizeToSend(1000));
+            cly.Views.StartView("Loading");
+            cly.Sessions.BeginSession();
+            cly.Views.StartView("Menu");
+            cly.Views.StartView("Level");
+            cly.Sessions.EndSession();
+            cly.Views.StartView("Goodbye");
+            cly.Sessions.BeginSession();
+            cly.Views.StartView("Welcome");
+            cly.Sessions.EndSession();
+
+            string views = string.Join(", ", Queued().Where(request => request["events"] != null).SelectMany(request => JArray.Parse(request["events"]))
+                .Select(view => (view["segmentation"]["start"] == null ? "" : "first ") + view["segmentation"]["name"]));
+            Assert.AreEqual("Loading, first Menu, Level, Goodbye, first Welcome", views);
+        }
+
+        /// <summary>
+        /// A view that starts together with its session is the first one, also when another thread starts both and the session has
+        /// to wait for the main thread. An app that does not track sessions has no first view.
+        /// </summary>
+        [TestCase(true, true, "first Menu, Level", ExpectedResult = null)]
+        [TestCase(false, true, "first Menu, Level", ExpectedResult = null)]
+        [TestCase(false, false, "Menu, Level", ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator FirstView_StartsWithTheSession(bool isManual, bool hasSessions, string expected)
+        {
+            Countly cly = InitSDK(config => {
+                config.IsAutomaticSessionTrackingDisabled = isManual;
+                config.SetRequiresConsent(true).SetEventQueueSizeToSend(1000);
+            });
+            yield return Task.Factory.StartNew(() => {
+                cly.Consents.GiveConsent(hasSessions ? new[] { Consents.Views, Consents.Sessions } : new[] { Consents.Views });
+                cly.Sessions.BeginSession();
+                cly.Views.StartView("Menu");
+                cly.Views.StartView("Level");
+            }, TaskCreationOptions.LongRunning).AsCoroutine();
+            yield return null;
+            yield return null;
+
+            Assert.AreEqual(hasSessions, cly.Session.IsSessionInitiated);
+            Assert.AreEqual(expected, string.Join(", ", cly.Events._eventRepo.Models.Select(view => (view.Segmentation.ContainsKey("start") ? "first " : "") + view.Segmentation["name"])));
+        }
+
+        /// <summary>
         /// Without the consent the calls do nothing. A removed consent ends the session, and a given one begins none.
         /// </summary>
         [Test]
@@ -218,6 +323,23 @@ namespace Assets.Tests.PlayModeTests
             cly.Sessions.EndSession();
             cly.Consents.GiveConsent(new[] { Consents.Sessions });
             Assert.AreEqual("consent, begin, end 5, consent, consent", Requests());
+        }
+
+        /// <summary>
+        /// While the server turns tracking off, the health check counts the calls that are ignored because of that.
+        /// </summary>
+        [Test]
+        public void TrackingTurnedOff_CountsTheIgnoredCalls()
+        {
+            Countly cly = InitSDK();
+            cly.RequestHelper._requestRepo.Clear();
+            cly.Configuration.BehaviorSettings = new BehaviorSettingsModel(JObject.Parse("{\"tracking\":false}"), null);
+            cly.Sessions.BeginSession();
+            cly.Sessions.UpdateSession();
+            cly.Sessions.EndSession();
+            cly.Configuration.BehaviorSettings = BehaviorSettingsModel.Empty;
+            Assert.IsEmpty(Queued());
+            Assert.AreEqual("{\"begin\":1,\"update\":1,\"end\":1}{\"w505\":3}", Codes());
         }
 
         /// <summary>
@@ -316,6 +438,39 @@ namespace Assets.Tests.PlayModeTests
             yield return TestUtility.Until(() => Queued().Length == 3, "three requests");
             Assert.AreEqual("begin, end 0, begin", Requests());
             StringAssert.Contains("_resolution", Queued()[2]["metrics"]);
+        }
+
+        /// <summary>
+        /// An end is done before the next call of the same thread, so that no session begins for the next user or app. After it, the
+        /// app can end the session that began for the next one.
+        /// </summary>
+        [TestCase(false, true, "begin, end 0", ExpectedResult = null)]
+        [TestCase(false, false, "begin, end 0, begin of guest, end 0 of guest", ExpectedResult = null)]
+        [TestCase(true, true, "begin, end 0", ExpectedResult = null)]
+        [TestCase(true, false, "begin, end 0, begin, end 0", ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator UserChangeOnAnotherThread_KeepsTheOrder(bool isAnotherApp, bool endsBefore, string requests)
+        {
+            Countly cly = InitSDK();
+            cly.RequestHelper._requestRepo.Clear();
+            cly.Sessions.BeginSession();
+            yield return Task.Factory.StartNew(() => {
+                if (endsBefore) {
+                    cly.Sessions.EndSession();
+                }
+                if (isAnotherApp) {
+                    cly.ChangeAppKey("another_app");
+                } else {
+                    _ = cly.Device.ChangeDeviceIdWithoutMerge("guest");
+                }
+                if (!endsBefore) {
+                    cly.Sessions.EndSession();
+                }
+            }, TaskCreationOptions.LongRunning).AsCoroutine();
+            yield return null;
+            yield return null;
+            Assert.AreEqual(requests, Requests());
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
         }
 
         /// <summary>

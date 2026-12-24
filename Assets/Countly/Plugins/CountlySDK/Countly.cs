@@ -491,8 +491,7 @@ namespace Plugins.CountlySDK
                 RemoteConfigs.ClearStoredConfigs();
 
                 if (sessionWasRunning) {
-                    // begin_session reads device metrics, which Unity allows only on the main thread
-                    countlyMainThreadHandler.RunOnMainThread(() => { _ = Session.BeginSessionAsync(); });
+                    Session.BeginOnMainThread(() => _ = Session.BeginSessionAsync());
                 }
 
                 SendCatchUpRequests();
@@ -593,10 +592,20 @@ namespace Plugins.CountlySDK
                 if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                     _ = Session?.EndSessionAsync();
                 }
+                QueueRecordedData();
                 HealthCheck?.SaveState();
                 Session?._sessionTimer?.Dispose();
-                StorageHelper?.CloseDB();
             }
+        }
+
+        /// <summary>
+        /// Queues what the app recorded, also without a session that ends. The system can end an app in the background at any time.
+        /// </summary>
+        private void QueueRecordedData()
+        {
+            UserProfile.Save();
+            Events.AddEventsToRequestQueue();
+            _ = RequestHelper.ProcessQueue();
         }
 
         internal void CloseDBConnection()
@@ -651,6 +660,7 @@ namespace Plugins.CountlySDK
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                         _ = Session?.EndSessionAsync();
                     }
+                    QueueRecordedData();
                 } else {
                     SubscribeAppLog();
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
@@ -679,10 +689,12 @@ namespace Plugins.CountlySDK
             UnsubscribeAppLog();
         }
 
-        // The timer runs on a thread of its own and would go on
+        // The timer runs on a thread of its own and would go on. The database closes only here, as the app can still record
+        // something in its own OnApplicationQuit
         private void OnDestroy()
         {
             Session?.StopSessionTimer();
+            StorageHelper?.CloseDB();
             BehaviorSettings?.CancelFetch();
         }
 

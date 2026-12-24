@@ -72,7 +72,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyConfiguration configuration = CreateBaseConfig()
                 .SetRequiresConsent(true);
             configuration.SafeViewIDGenerator = customIdProvider;
-            configuration.GiveConsent(new Consents[] { Consents.Views });
+            configuration.GiveConsent(new Consents[] { Consents.Views, Consents.Sessions });
 
             return configuration;
         }

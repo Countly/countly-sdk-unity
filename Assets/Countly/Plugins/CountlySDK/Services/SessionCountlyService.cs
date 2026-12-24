@@ -31,11 +31,22 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         /// <returns>bool</returns>
         internal bool IsSessionInitiated { get; private set; }
+
+        /// <summary>
+        /// Whether a session runs or is about to begin. An automatic session begins by itself as soon as the consent allows it.
+        /// </summary>
+        internal bool HasSession => IsSessionInitiated
+            || ((_waitingBegins > 0 || !_configuration.IsAutomaticSessionTrackingDisabled) && _consentService.CheckConsentInternal(Consents.Sessions));
         private readonly LocationService _locationService;
         private readonly EventCountlyService _eventService;
         internal readonly RequestCountlyHelper _requestCountlyHelper;
         private readonly MonoBehaviour _monoBehaviour;
         bool isInternalTimerStopped;
+
+        /// <summary>
+        /// How many begins wait for the main thread.
+        /// </summary>
+        private int _waitingBegins;
 
         internal SessionCountlyService(CountlyConfiguration configuration, CountlyLogHelper logHelper, EventCountlyService eventService,
             RequestCountlyHelper requestCountlyHelper, LocationService locationService, ConsentCountlyService consentService, MonoBehaviour monoBehaviour) : base(configuration, logHelper, consentService)
@@ -213,7 +224,8 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Ends the running session. Works only with "EnableManualSessionControl".
+        /// Ends the running session. Works only with "EnableManualSessionControl". For a game that closes, call it in
+        /// "OnApplicationQuit": in "OnDestroy" the SDK can already be gone.
         /// </summary>
         public void EndSession()
         {
@@ -229,27 +241,61 @@ namespace Plugins.CountlySDK.Services
         /// <param name="action">does the call</param>
         private void CallManually(string call, bool needsSession, bool isDoneBySDK, Action action)
         {
-            // begin_session reads device metrics, which Unity allows only on the main thread. All calls go there to keep their order
+            bool isBeginWaiting;
+            lock (LockObj) {
+                isBeginWaiting = _waitingBegins > 0;
+            }
+
+            if (!needsSession) {
+                BeginOnMainThread(() => CheckAndCall(call, needsSession, isDoneBySDK, action));
+            } else if (isBeginWaiting) {
+                CountlyMainThreadHandler.Instance.RunOnMainThread(() => CheckAndCall(call, needsSession, isDoneBySDK, action));
+            } else {
+                // Not in the next frame, as the next call of the app can already be for another user
+                CheckAndCall(call, needsSession, isDoneBySDK, action);
+            }
+        }
+
+        private void CheckAndCall(string call, bool needsSession, bool isDoneBySDK, Action action)
+        {
+            lock (LockObj) {
+                Log.Info($"[SessionCountlyService] CheckAndCall, call: [{call}]");
+                Log.RecordUsage(HealthCheckCountlyService.AreaSessions, call);
+
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning($"[SessionCountlyService] CheckAndCall, Countly.Instance.Init() has to be called first, ignoring the call: [{call}]");
+                } else if (isDoneBySDK || !_configuration.IsAutomaticSessionTrackingDisabled) {
+                    Log.Warning($"[SessionCountlyService] CheckAndCall, the SDK does this by itself, ignoring the call: [{call}]");
+                    Log.RecordLogCode("w740", HealthCheckCountlyService.AreaSessions);
+                } else if (!IgnoreWhileTrackingIsOff(call, Consents.Sessions)) {
+                    if (IsSessionInitiated == needsSession) {
+                        action();
+                    } else {
+                        Log.Warning($"[SessionCountlyService] CheckAndCall, a session is running: [{IsSessionInitiated}], ignoring the call: [{call}]");
+                        Log.RecordLogCode("w760", HealthCheckCountlyService.AreaSessions);
+                    }
+                }
+            }
+        }
+        #endregion
+
+        /// <summary>
+        /// Begins a session on the main thread: begin_session reads device metrics, which Unity allows only there.
+        /// </summary>
+        /// <param name="begin">begins the session, inside the SDK lock</param>
+        internal void BeginOnMainThread(Action begin)
+        {
+            lock (LockObj) {
+                _waitingBegins++;
+            }
+
             CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
                 lock (LockObj) {
-                    Log.Info($"[SessionCountlyService] CallManually, call: [{call}]");
-                    Log.RecordUsage(HealthCheckCountlyService.AreaSessions, call);
-
-                    if (_configuration.IsBeforeInit) {
-                        Log.Warning($"[SessionCountlyService] CallManually, Countly.Instance.Init() has to be called first, ignoring the call: [{call}]");
-                    } else if (isDoneBySDK || !_configuration.IsAutomaticSessionTrackingDisabled) {
-                        Log.Warning($"[SessionCountlyService] CallManually, the SDK does this by itself, ignoring the call: [{call}]");
-                        Log.RecordLogCode("w740", HealthCheckCountlyService.AreaSessions);
-                    } else if (IsSessionInitiated != needsSession) {
-                        Log.Warning($"[SessionCountlyService] CallManually, a session is running: [{IsSessionInitiated}], ignoring the call: [{call}]");
-                        Log.RecordLogCode("w760", HealthCheckCountlyService.AreaSessions);
-                    } else {
-                        action();
-                    }
+                    _waitingBegins--;
+                    begin();
                 }
             });
         }
-        #endregion
 
         /// <summary>
         /// Returns the whole seconds of the session that are not reported yet. The rest of a second is reported with the next ones.
@@ -398,12 +444,7 @@ namespace Plugins.CountlySDK.Services
         {
             if (updatedConsents.Contains(Consents.Sessions) && newConsentValue) {
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    // begin_session reads device metrics, which Unity allows only on the main thread
-                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
-                        lock (LockObj) {
-                            _ = BeginSessionAsync();
-                        }
-                    });
+                    BeginOnMainThread(() => _ = BeginSessionAsync());
                 }
             }
         }

@@ -155,12 +155,7 @@ namespace Plugins.CountlySDK.Services
                 //Begin new session with new device id
                 //Do not initiate timer again, it is already initiated
                 if (sessionWasRunning) {
-                    // begin_session reads device metrics, which Unity allows only on the main thread
-                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
-                        lock (LockObj) {
-                            _ = _sessionCountlyService.BeginSessionAsync();
-                        }
-                    });
+                    _sessionCountlyService.BeginOnMainThread(() => _ = _sessionCountlyService.BeginSessionAsync());
                 }
 
                 NotifyListeners(false);
