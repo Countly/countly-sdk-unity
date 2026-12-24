@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -13,6 +14,7 @@ using Microsoft.CodeAnalysis.CSharp.Syntax;
 /// Usage: PublicApi "&lt;symbol set&gt;;&lt;symbol set&gt;..." &lt;directory&gt; [&lt;directory&gt; ...]
 /// Each symbol set is a comma separated list of preprocessor symbols; the files are parsed once per set and the
 /// lines of every set are merged, so API that only exists for one platform is listed too.
+/// With "--syntax" in place of the symbol sets it reports the syntax errors of every platform's code instead.
 /// </summary>
 internal static class PublicApi
 {
@@ -22,7 +24,7 @@ internal static class PublicApi
     /// Parses the sources once per symbol set and prints the merged, sorted public API lines.
     /// </summary>
     /// <param name="args">[symbol sets] followed by the source directories.</param>
-    /// <returns>0 when lines were printed, 1 when no public declaration was found, 2 on bad arguments.</returns>
+    /// <returns>0 when lines were printed, 1 when no public declaration or a syntax error was found, 2 on bad arguments.</returns>
     private static int Main(string[] args)
     {
         if (args.Length < 2)
@@ -31,8 +33,13 @@ internal static class PublicApi
             return 2;
         }
 
-        string[][] symbolSets = args[0].Split(';').Select(set => set.Split(',', StringSplitOptions.RemoveEmptyEntries)).ToArray();
         List<string> files = args.Skip(1).SelectMany(dir => Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories)).Where(f => !IsBuildOutput(f)).OrderBy(f => f, StringComparer.Ordinal).ToList();
+        if (args[0] == "--syntax")
+        {
+            return files.Sum(CountSyntaxErrors) == 0 ? 0 : 1;
+        }
+
+        string[][] symbolSets = args[0].Split(';').Select(set => set.Split(',', StringSplitOptions.RemoveEmptyEntries)).ToArray();
         SortedSet<string> lines = new SortedSet<string>(StringComparer.Ordinal);
         foreach (string[] symbols in symbolSets)
         {
@@ -57,6 +64,33 @@ internal static class PublicApi
             Console.WriteLine(line);
         }
         return 0;
+    }
+
+    /// <summary>
+    /// Reports the syntax errors of a file: without a symbol, and with each symbol that its #if lines name, because a
+    /// build only compiles the code of its own platform.
+    /// </summary>
+    /// <param name="file">The source file.</param>
+    /// <returns>The number of errors.</returns>
+    private static int CountSyntaxErrors(string file)
+    {
+        string text = File.ReadAllText(file);
+        IEnumerable<string> symbols = CSharpSyntaxTree.ParseText(text).GetRoot().DescendantNodes(descendIntoTrivia: true)
+            .OfType<ConditionalDirectiveTriviaSyntax>()
+            .SelectMany(directive => directive.Condition.DescendantNodesAndSelf().OfType<IdentifierNameSyntax>())
+            .Select(name => name.Identifier.Text).Distinct().Prepend("no symbol");
+        int errors = 0;
+        foreach (string symbol in symbols)
+        {
+            CSharpParseOptions options = new CSharpParseOptions(LanguageVersion.Latest, preprocessorSymbols: new[] { symbol });
+            foreach (Diagnostic error in CSharpSyntaxTree.ParseText(text, options).GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error))
+            {
+                int line = error.Location.GetLineSpan().StartLinePosition.Line + 1;
+                Console.WriteLine($"::error file={file},line={line}::{error.GetMessage(CultureInfo.InvariantCulture)} (with {symbol} defined)");
+                errors++;
+            }
+        }
+        return errors;
     }
 
     /// <summary>

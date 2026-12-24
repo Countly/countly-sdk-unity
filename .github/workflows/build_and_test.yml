@@ -91,6 +91,32 @@ jobs:
           name: code-coverage
           path: ${{ steps.tests.outputs.coveragePath || 'CodeCoverage' }}
 
+      # The minimum is a little below the coverage of December 2026 (88.5%), as a few lines run or not with the timing.
+      - name: Write the CI report sections
+        if: ${{ !cancelled() }}
+        env:
+          RESULTS: ${{ steps.tests.outputs.artifactsPath || 'artifacts' }}
+          COVERAGE: ${{ steps.tests.outputs.coveragePath || 'CodeCoverage' }}
+        run: >
+          python3 .github/scripts/test_report.py --results "$RESULTS" --coverage "$COVERAGE/Report/Summary.json"
+          --minimum-coverage 87 --out "$RUNNER_TEMP"
+
+      - name: Upload the CI report section (tests)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-tests
+          path: ${{ runner.temp }}/ci-report-tests
+          if-no-files-found: ignore
+
+      - name: Upload the CI report section (coverage)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-coverage
+          path: ${{ runner.temp }}/ci-report-coverage
+          if-no-files-found: ignore
+
   build:
     # The editor tests compile for Linux only: player builds also compile the UNITY_ANDROID, UNITY_IOS and UNITY_WEBGL code.
     name: Player build (${{ matrix.targetPlatform }})
@@ -113,6 +139,13 @@ jobs:
           key: Library-${{ matrix.targetPlatform }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: Library-${{ matrix.targetPlatform }}-
 
+      # Maven refuses to answer when there are too many requests ("429"), so Gradle keeps what it has.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.targetPlatform == 'Android'
+        with:
+          path: ${{ runner.temp }}/_github_home/.gradle/caches
+          key: Gradle-${{ hashFiles('ProjectSettings/ProjectVersion.txt') }}-${{ hashFiles('Assets/Countly/Plugins/Android/**/build.gradle') }}
+
       - name: Build player
         uses: game-ci/unity-builder@adaf7cd8f42fd48fbbf2d4f5f67ca30d87f819f1 # v5.0.1
         env:
@@ -123,15 +156,6 @@ jobs:
         with:
           targetPlatform: ${{ matrix.targetPlatform }}
 
-      # Unity leaves a plugin folder it does not recognize out of the build, and the build still succeeds.
       - name: Check that the Android build has the push library
         if: matrix.targetPlatform == 'Android'
-        run: |
-          apk=$(find build -name '*.apk' | head -n 1)
-          manifest=$("$(ls -d "$ANDROID_HOME"/build-tools/* | tail -n 1)/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
-          for name in ly.count.unity.push.RemoteNotificationsService ly.count.unity.push.NotificationActivity com.google.firebase.provider.FirebaseInitProvider; do
-            if ! grep -qF "\"$name\"" <<< "$manifest"; then
-              echo "::error title=Push library missing::$apk does not declare $name. The project defines COUNTLY_ENABLE_ANDROID_PUSH for Android, so the Notifications.androidlib folder and its Firebase dependency belong into this build."
-              exit 1
-            fi
-          done
+        run: bash .github/scripts/check_push_library.sh build
