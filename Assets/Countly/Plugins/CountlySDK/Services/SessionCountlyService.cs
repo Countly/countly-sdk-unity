@@ -50,24 +50,26 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         internal async Task StartSessionService()
         {
+            InitSessionTimer();
+
             if (_configuration.IsAutomaticSessionTrackingDisabled || !_consentService.CheckConsentInternal(Consents.Sessions)) {
-                /* If location is disabled in init
-                and no session consent is given. Send empty location as separate request.*/
-                if (_locationService.IsLocationDisabled || !_consentService.CheckConsentInternal(Consents.Location)) {
-                    await _locationService.SendRequestWithEmptyLocation();
-                } else {
-                    /*
-                 * If there is no session consent or automatic session tracking is disabled, 
-                 * location values set in init should be sent as a separate location request.
-                 */
-                    await _locationService.SendIndependantLocationRequest();
-                }
+                await SendLocationWithoutSession();
             } else {
                 //Start Session
                 await BeginSessionAsync();
             }
+        }
 
-            InitSessionTimer();
+        /// <summary>
+        /// Sends the location as a separate request, as no session starts that carries it.
+        /// </summary>
+        internal async Task SendLocationWithoutSession()
+        {
+            if (_locationService.IsLocationDisabled || !_consentService.CheckConsentInternal(Consents.Location)) {
+                await _locationService.SendRequestWithEmptyLocation();
+            } else {
+                await _locationService.SendIndependantLocationRequest();
+            }
         }
 
         /// <summary>
@@ -78,10 +80,32 @@ namespace Plugins.CountlySDK.Services
 #if UNITY_WEBGL
             _monoBehaviour.StartCoroutine(SessionTimerCoroutine());
 #else
-            _sessionTimer = new Timer { Interval = _configuration.GetUpdateSessionTimerDelay() * 1000 };
+            _sessionTimer = new Timer { Interval = TimerInterval() };
             _sessionTimer.Elapsed += SessionTimerOnElapsedAsync;
             _sessionTimer.AutoReset = true;
             _sessionTimer.Start();
+#endif
+        }
+
+        /// <summary>
+        /// The session update interval in milliseconds, up to the longest one a timer can have. The timer also fetches the SDK
+        /// behavior settings, so it does not run less often than that, and the server can correct a very long interval.
+        /// </summary>
+        private int TimerInterval()
+        {
+            long seconds = Math.Min(_configuration.GetUpdateSessionTimerDelay(), _configuration.BehaviorSettings.FetchInterval * 3600L);
+            return (int)Math.Min(seconds * 1000, int.MaxValue);
+        }
+
+        /// <summary>
+        /// Starts the timer again when the server changed the session update interval. A WebGL build reads the interval each time.
+        /// </summary>
+        internal void UpdateTimerInterval()
+        {
+#if !UNITY_WEBGL
+            if (_sessionTimer != null && !isInternalTimerStopped && (int)_sessionTimer.Interval != TimerInterval()) {
+                _sessionTimer.Interval = TimerInterval();
+            }
 #endif
         }
 
@@ -95,6 +119,8 @@ namespace Plugins.CountlySDK.Services
             if (!_configuration.IsAutomaticSessionTrackingDisabled) {
                 _ = ExtendSessionAsync();
             }
+
+            Countly.Instance.BehaviorSettings.FetchIfDue();
         }
 
         /// <summary>
@@ -106,7 +132,7 @@ namespace Plugins.CountlySDK.Services
             Log.Debug("[SessionCountlyService] SessionTimerCoroutine, Start");
 
             while (!isInternalTimerStopped) {
-                yield return new WaitForSecondsRealtime(_configuration.GetUpdateSessionTimerDelay());
+                yield return new WaitForSecondsRealtime(TimerInterval() / 1000f);
 
                 if (!isInternalTimerStopped) {
                     SendRequestsAndExtendSession();

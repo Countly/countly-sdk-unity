@@ -13,7 +13,12 @@ namespace Plugins.CountlySDK.Services
         internal string Location { get; private set; }
         internal string IPAddress { get; private set; }
         internal string CountryCode { get; private set; }
-        internal bool IsLocationDisabled { get; private set; }
+
+        /// <summary>
+        /// Whether location is off. The server's settings decide it, and without them the last choice of the app.
+        /// </summary>
+        internal bool IsLocationDisabled => !(_configuration.BehaviorSettings.LocationTracking ?? !_isDisabledByApp);
+        private bool _isDisabledByApp;
         private readonly RequestCountlyHelper _requestCountlyHelper;
 
         internal LocationService(CountlyConfiguration configuration, CountlyLogHelper logHelper, RequestCountlyHelper requestCountlyHelper, ConsentCountlyService consentService) : base(configuration, logHelper, consentService)
@@ -28,9 +33,9 @@ namespace Plugins.CountlySDK.Services
             }
 
             _requestCountlyHelper = requestCountlyHelper;
-            IsLocationDisabled = configuration.IsLocationDisabled;
+            _isDisabledByApp = configuration.IsLocationDisabled;
 
-            if (IsLocationDisabled || !_consentService.CheckConsentInternal(Consents.Location)) {
+            if (_isDisabledByApp || !_consentService.CheckConsentInternal(Consents.Location)) {
                 City = null;
                 Location = null;
                 IPAddress = null;
@@ -105,15 +110,20 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info("[LocationService] DisableLocation");
 
-                if (!_consentService.CheckConsentInternal(Consents.Location)) {
+                if (!_consentService.HasConsent(Consents.Location)) {
                     return;
                 }
 
-                IsLocationDisabled = true;
+                _isDisabledByApp = true;
                 City = null;
                 Location = null;
                 IPAddress = null;
                 CountryCode = null;
+
+                if (!IsLocationDisabled) {
+                    Log.Debug("[LocationService] DisableLocation, the server's settings keep the location on.");
+                    return;
+                }
 
                 /*
                  *If the location feature gets disabled or location consent is removed,
@@ -140,6 +150,7 @@ namespace Plugins.CountlySDK.Services
                 Log.Info($"[LocationService] SetLocation, countryCode: [{countryCode}], city: [{city}], gpsCoordinates: [{gpsCoordinates}], ipAddress: [{ipAddress}]");
 
                 if (!_consentService.CheckConsentInternal(Consents.Location)) {
+                    Log.Debug("[LocationService] SetLocation, the location has no consent, or the server's settings turn it off, ignoring the call.");
                     return;
                 }
 
@@ -161,7 +172,7 @@ namespace Plugins.CountlySDK.Services
                  * we send that set location information in a separate request and save it in the internal location cache.
                  */
                 if (countryCode != null || city != null || gpsCoordinates != null || ipAddress != null) {
-                    IsLocationDisabled = false;
+                    _isDisabledByApp = false;
                     _ = SendIndependantLocationRequest();
                 }
             }
@@ -172,14 +183,14 @@ namespace Plugins.CountlySDK.Services
         /// <summary>
         /// If location consent is removed, the SDK sends a request with an empty "location" parameter.
         /// </summary>
-        private async void OnLocationConsentRemoved()
+        private void OnLocationConsentRemoved()
         {
             City = null;
             Location = null;
             IPAddress = null;
             CountryCode = null;
 
-            await SendRequestWithEmptyLocation();
+            _ = SendRequestWithEmptyLocation();
         }
 
         #region override Methods

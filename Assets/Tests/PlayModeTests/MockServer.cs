@@ -13,7 +13,8 @@ namespace Assets.Tests.PlayModeTests
     /// <summary>
     /// Local HTTP server that answers like a Countly server and records the parameters of every request it gets, with
     /// its method, path, query, content type, body and "Expect" header under the "__" keys.
-    /// "/i" accepts every request with a result, whatever its "method" is; only "/o/sdk" answers a remote config request.
+    /// "/i" accepts every request with a result, whatever its "method" is; only "/o/sdk" answers a request for the remote
+    /// config or the SDK behavior settings.
     /// </summary>
     internal sealed class MockServer : IDisposable
     {
@@ -31,6 +32,12 @@ namespace Assets.Tests.PlayModeTests
         /// does that cannot read the configuration.
         /// </summary>
         internal volatile string RemoteConfig;
+
+        /// <summary>
+        /// The answer to a request for the SDK behavior settings. Null answers it with 400, as a server does that does not
+        /// know them.
+        /// </summary>
+        internal volatile string BehaviorSettings;
 
         /// <summary>
         /// URL of the server that every request is redirected to, and the status of the redirect. An empty URL gives a
@@ -131,9 +138,9 @@ namespace Assets.Tests.PlayModeTests
                     int status = 200;
                     string answer = "{\"result\":\"Success\"}";
                     if (parameters[PathKey] == "/o/sdk") {
-                        bool configured = parameters["method"] == "fetch_remote_config" && RemoteConfig != null;
-                        status = configured ? 200 : 400;
-                        answer = configured ? RemoteConfig : "{\"result\":\"Error while fetching remote config data.\"}";
+                        string configured = parameters["method"] == "sc" ? BehaviorSettings : parameters["method"] == "fetch_remote_config" ? RemoteConfig : null;
+                        status = configured != null ? 200 : 400;
+                        answer = configured ?? "{\"result\":\"Error while fetching remote config data.\"}";
                     }
                     Tuple<string, int> redirect = Redirect;
                     if (redirect != null) {

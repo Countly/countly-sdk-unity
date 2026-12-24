@@ -87,6 +87,15 @@ namespace Plugins.CountlySDK.Models
         [JsonIgnore] public static readonly string[] ReservedViewSegmentationKeys = { "name", "visit", "start", "segment" };
         #endregion
 
+        /// <summary>
+        /// Whether a key belongs to an event of the SDK itself. Any other key is a custom event, also with the prefix "[CLY]_".
+        /// </summary>
+        internal static bool IsInternalEvent(string key)
+        {
+            return key == NPSEvent || key == SurveyEvent || key == StarRatingEvent || key == OrientationEvent
+                || key == ViewEvent || key == PushActionEvent || key == ViewActionEvent;
+        }
+
         public override string ToString()
         {
             return $"{nameof(Id)}: {Id}, {nameof(Key)}: {Key}, {nameof(Count)}: {Count}, {nameof(Sum)}: {Sum}, {nameof(Duration)}: {Duration}, {nameof(Segmentation)}: {Segmentation}, {nameof(Timestamp)}: {Timestamp}, {nameof(Hour)}: {Hour}, {nameof(DayOfWeek)}: {DayOfWeek}, {nameof(EventID)}: {EventID}, {nameof(PreviousViewID)}: {PreviousViewID}, {nameof(CurrentViewID)}: {CurrentViewID}, {nameof(PreviousEventID)}: {PreviousEventID},";

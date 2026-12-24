@@ -37,7 +37,8 @@ namespace Assets.Tests.PlayModeTests
         {
             CountlyConfiguration config = new CountlyConfiguration(AppKey, _server.Url)
                 .SetDeviceId(DeviceId)
-                .DisableHealthCheck();
+                .DisableHealthCheck()
+                .DisableSDKBehaviorSettingsUpdates();
             config.DisableAutomaticSessionTracking();
             if (forcedPost) {
                 config.EnableForcedHttpPost();

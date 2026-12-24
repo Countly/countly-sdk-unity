@@ -145,10 +145,27 @@ namespace Plugins.CountlySDK.Models
         internal string IPAddress = null;
         internal string CountryCode = null;
         internal bool IsLocationDisabled = false;
-        internal bool IsAutomaticSessionTrackingDisabled = false;
+        private bool _isAutomaticSessionTrackingDisabled = false;
         internal Action<string, LogLevel> LogListener = null;
         internal bool HealthCheckEnabled = true;
         internal bool RestartViews = true;
+        internal string ProvidedBehaviorSettings;
+        internal bool AreBehaviorSettingsUpdatesDisabled;
+
+        /// <summary>
+        /// The SDK behavior settings in use. A value they have takes precedence over the one the developer set.
+        /// </summary>
+        internal volatile BehaviorSettingsModel BehaviorSettings = BehaviorSettingsModel.Empty;
+
+        /// <summary>
+        /// Whether the SDK begins and ends no sessions by itself. The developer sets it, and the SDK behavior settings can
+        /// override it.
+        /// </summary>
+        internal bool IsAutomaticSessionTrackingDisabled
+        {
+            get { return !(BehaviorSettings.AutomaticSessionTracking ?? !_isAutomaticSessionTrackingDisabled); }
+            set { _isAutomaticSessionTrackingDisabled = value; }
+        }
 
         /// <summary>
         /// Set in the configuration of the services that exist until init. They ignore every call with a warning.
@@ -502,6 +519,32 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
+        /// Provides the SDK behavior settings that the SDK uses until it has the first answer of the server, for example
+        /// when the app starts for the first time without an internet connection. They take precedence over the other
+        /// options of this configuration.
+        /// </summary>
+        /// <param name="sdkBehaviorSettings">the settings as JSON, in the format of the server's answer, for example {"v":2,"t":1742459739383,"c":{"lkl":64}}</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetSDKBehaviorSettings(string sdkBehaviorSettings)
+        {
+            ProvidedBehaviorSettings = sdkBehaviorSettings ?? "";
+
+            return this;
+        }
+
+        /// <summary>
+        /// Disables the requests that ask the server for the SDK behavior settings. The settings that are already stored,
+        /// or provided with "SetSDKBehaviorSettings", still apply.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration DisableSDKBehaviorSettingsUpdates()
+        {
+            AreBehaviorSettingsUpdatesDisabled = true;
+
+            return this;
+        }
+
+        /// <summary>
         /// Enables requirement of the consent.
         /// </summary>
         /// <returns>Modified instance of the CountlyConfiguration</returns>
@@ -573,57 +616,57 @@ namespace Plugins.CountlySDK.Models
         /// <summary>
         /// Returns the interval for the automatic update calls
         /// </summary>
-        public int GetUpdateSessionTimerDelay() { return SessionDuration; }
+        public int GetUpdateSessionTimerDelay() { return BehaviorSettings.SessionUpdateInterval ?? SessionDuration; }
 
         /// <summary>
         /// Returns the maximum size of all string keys
         /// </summary>
-        public int GetMaxKeyLength() { return MaxKeyLength; }
+        public int GetMaxKeyLength() { return BehaviorSettings.MaxKeyLength ?? MaxKeyLength; }
 
         /// <summary>
         /// Returns the maximum size of all values in our key-value pairs
         /// </summary>
-        public int GetMaxValueSize() { return MaxValueSize; }
+        public int GetMaxValueSize() { return BehaviorSettings.MaxValueSize ?? MaxValueSize; }
 
         /// <summary>
         /// Returns the maximum amount of custom (dev provided) segmentation in one event
         /// </summary>
-        public int GetMaxSegmentationValues() { return MaxSegmentationValues; }
+        public int GetMaxSegmentationValues() { return BehaviorSettings.MaxSegmentationValues ?? MaxSegmentationValues; }
 
         /// <summary>
         /// Returns the limit for how many stack trace lines would be recorded per thread
         /// </summary>
-        public int GetMaxStackTraceLinesPerThread() { return MaxStackTraceLinesPerThread; }
+        public int GetMaxStackTraceLinesPerThread() { return BehaviorSettings.MaxStackTraceLinesPerThread ?? MaxStackTraceLinesPerThread; }
 
         /// <summary>
         /// Returns the limit for how many characters are allowed per stack trace line
         /// </summary>
-        public int GetMaxStackTraceLineLength() { return MaxStackTraceLineLength; }
+        public int GetMaxStackTraceLineLength() { return BehaviorSettings.MaxStackTraceLineLength ?? MaxStackTraceLineLength; }
 
         /// <summary>
         /// Returns the threshold value for the number of events that can be stored locally.
         /// </summary>
-        public int GetEventQueueSizeToSend() { return EventQueueThreshold; }
+        public int GetEventQueueSizeToSend() { return BehaviorSettings.EventQueueSize ?? EventQueueThreshold; }
 
         /// <summary>
         /// Returns the limit for the number of requests that can be stored locally.
         /// </summary>
-        public int GetMaxRequestQueueSize() { return StoredRequestLimit; }
+        public int GetMaxRequestQueueSize() { return BehaviorSettings.RequestQueueSize ?? StoredRequestLimit; }
 
         /// <summary>
         /// Returns the maximum amount of breadcrumbs.
         /// </summary>
-        public int GetMaxBreadcrumbCount() { return TotalBreadcrumbsAllowed; }
+        public int GetMaxBreadcrumbCount() { return BehaviorSettings.MaxBreadcrumbCount ?? TotalBreadcrumbsAllowed; }
 
         /// <summary>
         /// Returns true if uncaught crash reporting is enabled.
         /// </summary>
-        public bool IsAutomaticCrashReportingEnabled() { return EnableAutomaticCrashReporting; }
+        public bool IsAutomaticCrashReportingEnabled() { return BehaviorSettings.AutomaticCrashReporting ?? EnableAutomaticCrashReporting; }
 
         /// <summary>
         /// Returns true if consent is required.
         /// </summary>
-        public bool IsConsentRequired() { return RequiresConsent; }
+        public bool IsConsentRequired() { return BehaviorSettings.ConsentRequired ?? RequiresConsent; }
 
         /// <summary>
         /// Returns true unless the health check was disabled.

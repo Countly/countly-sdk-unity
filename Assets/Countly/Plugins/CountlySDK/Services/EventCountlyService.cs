@@ -14,6 +14,7 @@ namespace Plugins.CountlySDK.Services
     {
         private bool isQueueBeingProcessed = false;
         private const int MinEventsPerRequest = 100;
+        private const int MaxEventsInQueue = 1000;
         string previousEventID = "";
         internal readonly NonViewEventRepository _eventRepo;
         internal readonly IDictionary<string, DateTime> _timedEvents;
@@ -31,6 +32,11 @@ namespace Plugins.CountlySDK.Services
             safeEventIDGenerator = configuration.SafeEventIDGenerator;
             _utils = utils;
         }
+
+        /// <summary>
+        /// The number of recorded events at which they are moved into a request.
+        /// </summary>
+        private int EventQueueSize => Math.Min(_configuration.GetEventQueueSizeToSend(), MaxEventsInQueue);
 
         /// <summary>
         /// Add all recorded events to request queue
@@ -62,7 +68,7 @@ namespace Plugins.CountlySDK.Services
             isQueueBeingProcessed = true;
 
             try {
-                int eventsPerRequest = Math.Max(MinEventsPerRequest, _configuration.GetEventQueueSizeToSend());
+                int eventsPerRequest = Math.Max(MinEventsPerRequest, EventQueueSize);
                 do {
                     List<CountlyEventModel> events = _eventRepo.Models.Take(eventsPerRequest).ToList();
                     Dictionary<string, object> requestParams = new Dictionary<string, object>
@@ -73,7 +79,7 @@ namespace Plugins.CountlySDK.Services
                         }
                     };
 
-                    _requestCountlyHelper.AddToRequestQueue(requestParams);
+                    _requestCountlyHelper.AddToRequestQueue(requestParams, isRecordedBefore: true);
 
                     Log.Debug($"[EventCountlyService] AddEventsToRequestQueue, Remove events from event queue, count: [{events.Count}]");
                     _eventRepo.DequeueMany(events.Count);
@@ -97,7 +103,8 @@ namespace Plugins.CountlySDK.Services
         internal async Task RecordEventInternal(string key, IDictionary<string, object> segmentation = null,
             int? count = 1, double? sum = 0, double? duration = null, string eventIDOverride = null)
         {
-            if (!CheckConsentOnKey(key)) {
+            Consents consent = ConsentOf(key);
+            if (IgnoreWhileTrackingIsOff("RecordEventInternal", consent) || !_consentService.CheckConsentInternal(consent)) {
                 return;
             }
 
@@ -111,7 +118,15 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            if (key.Length > _configuration.GetMaxKeyLength()) {
+            BehaviorSettingsModel settings = _configuration.BehaviorSettings;
+            if (!settings.AllowsEvent(key)) {
+                Log.Debug($"[EventCountlyService] RecordEventInternal, the server's settings filter out the event: [{key}]");
+                return;
+            }
+            segmentation = settings.FilterSegmentation(key, segmentation);
+
+            bool isInternalEvent = CountlyEventModel.IsInternalEvent(key);
+            if (!isInternalEvent && key.Length > _configuration.GetMaxKeyLength()) {
                 Log.Warning($"[EventCountlyService] RecordEventInternal, Max allowed key length is [{_configuration.GetMaxKeyLength()}]");
                 Log.RecordLogCode("w201");
                 key = key.Substring(0, _configuration.GetMaxKeyLength());
@@ -136,21 +151,18 @@ namespace Plugins.CountlySDK.Services
                 }
             }
 
-            // View events carry SDK-injected reserved keys (name/visit/start/segment) that must survive the cap.
-            IDictionary<string, object> segments = RemoveSegmentInvalidDataTypes(segmentation,
-                key.Equals(CountlyEventModel.ViewEvent) ? CountlyEventModel.ReservedViewSegmentationKeys : null);
-            segments = FixSegmentKeysAndValues(segments);
+            // The server needs the SDK's own segmentation keys, so the limits do not apply to them. View events have keys of the app too.
+            ICollection<string> reservedKeys = isInternalEvent ? segmentation?.Keys : null;
+            if (key.Equals(CountlyEventModel.ViewEvent)) {
+                reservedKeys = CountlyEventModel.ReservedViewSegmentationKeys;
+            }
+            IDictionary<string, object> segments = RemoveSegmentInvalidDataTypes(segmentation, reservedKeys);
+            segments = FixSegmentKeysAndValues(segments, reservedKeys, key.Equals(CountlyEventModel.ViewEvent));
 
             //before each event is recorded, check if user profile data needs to be saved
             Countly.Instance.UserProfile.Save();
 
-            if (key == CountlyEventModel.NPSEvent ||
-                key == CountlyEventModel.SurveyEvent ||
-                key == CountlyEventModel.StarRatingEvent ||
-                key == CountlyEventModel.OrientationEvent ||
-                key == CountlyEventModel.ViewEvent ||
-                key == CountlyEventModel.PushActionEvent ||
-                key == CountlyEventModel.ViewActionEvent) {
+            if (isInternalEvent) {
                 CountlyEventModel @event = new CountlyEventModel(key, segments, count, sum, duration, eventID, pvid, cvid, null);
                 await RecordEventAsync(@event);
             } else {
@@ -169,35 +181,40 @@ namespace Plugins.CountlySDK.Services
         {
             Log.Debug($"[EventCountlyService] RecordEventAsync, event: [{@event.ToString()}]");
 
-            if (_configuration.EnableTestMode) {
+            if (_configuration.EnableTestMode || IgnoreWhileTrackingIsOff("RecordEventAsync", ConsentOf(@event.Key))) {
                 return;
             }
 
             _eventRepo.Enqueue(@event);
 
-            if (_eventRepo.Count >= _configuration.GetEventQueueSizeToSend()) {
+            if (_eventRepo.Count >= EventQueueSize) {
                 AddEventsToRequestQueue();
                 await _requestCountlyHelper.ProcessQueue();
             }
         }
 
-        private bool CheckConsentOnKey(string key)
+        /// <summary>
+        /// The consent that an event needs. An event of the SDK itself needs the one of its feature.
+        /// </summary>
+        private static Consents ConsentOf(string key)
         {
-            if (key.Equals(CountlyEventModel.ViewEvent)) {
-                return _consentService.CheckConsentInternal(Consents.Views);
-            } else if (key.Equals(CountlyEventModel.StarRatingEvent)) {
-                return _consentService.CheckConsentInternal(Consents.StarRating);
-            } else if (key.Equals(CountlyEventModel.PushActionEvent)) {
-                return _consentService.CheckConsentInternal(Consents.Push);
-            } else if (key.Equals(CountlyEventModel.ViewActionEvent)) {
-                return _consentService.CheckConsentInternal(Consents.Clicks);
-            } else if (key.Equals(CountlyEventModel.NPSEvent)) {
-                return _consentService.CheckConsentInternal(Consents.Feedback);
-            } else if (key.Equals(CountlyEventModel.SurveyEvent)) {
-                return _consentService.CheckConsentInternal(Consents.Feedback);
-            } else if (key.Equals(CountlyEventModel.OrientationEvent)) {
-                return _consentService.CheckConsentInternal(Consents.Users);
-            } else { return _consentService.CheckConsentInternal(Consents.Events); }
+            switch (key) {
+                case CountlyEventModel.ViewEvent:
+                    return Consents.Views;
+                case CountlyEventModel.StarRatingEvent:
+                    return Consents.StarRating;
+                case CountlyEventModel.PushActionEvent:
+                    return Consents.Push;
+                case CountlyEventModel.ViewActionEvent:
+                    return Consents.Clicks;
+                case CountlyEventModel.NPSEvent:
+                case CountlyEventModel.SurveyEvent:
+                    return Consents.Feedback;
+                case CountlyEventModel.OrientationEvent:
+                    return Consents.Users;
+                default:
+                    return Consents.Events;
+            }
         }
 
         /// <summary>
@@ -211,7 +228,7 @@ namespace Plugins.CountlySDK.Services
                 Log.Info($"[EventCountlyService] StartEvent, key: [{key}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaEvents, "start");
 
-                if (!_consentService.CheckConsentInternal(Consents.Events)) {
+                if (IgnoreWhileTrackingIsOff("StartEvent", Consents.Events) || !_consentService.CheckConsentInternal(Consents.Events)) {
                     return;
                 }
 
@@ -277,7 +294,7 @@ namespace Plugins.CountlySDK.Services
                 Log.Info($"[EventCountlyService] EndEvent, key: [{key}], segmentation: [{segmentation}], count: [{count}], sum: [{sum}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaEvents, "end");
 
-                if (!_consentService.CheckConsentInternal(Consents.Events)) {
+                if (IgnoreWhileTrackingIsOff("EndEvent", Consents.Events) || !_consentService.CheckConsentInternal(Consents.Events)) {
                     return;
                 }
 
