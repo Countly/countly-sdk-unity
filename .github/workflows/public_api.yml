@@ -104,6 +104,11 @@ jobs:
           name: public-api-record
           path: ${{ runner.temp }}/public-api-record
 
+      # A build only compiles the code of its own platform, and no job builds for each platform that the code names.
+      - name: Check the syntax of every platform's code
+        if: ${{ !cancelled() && steps.compare.outcome == 'success' }}
+        run: dotnet "$RUNNER_TEMP/tool/out/PublicApi.dll" --syntax Assets/Countly Assets/Tests
+
   comment:
     name: Comment the public API changes
     needs: api
