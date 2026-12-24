@@ -16,6 +16,7 @@ internal sealed class TestServer : IDisposable
     internal readonly string Url;
     internal readonly List<Dictionary<string, string>> Requests = new List<Dictionary<string, string>>();
     private readonly HttpListener _listener = new HttpListener();
+    private bool _stopped;
 
     /// <summary>
     /// Starts on a local port that no other program uses.
@@ -44,6 +45,7 @@ internal sealed class TestServer : IDisposable
     /// </summary>
     public void Dispose()
     {
+        _stopped = true;
         _listener.Close();
     }
 
@@ -66,7 +68,7 @@ internal sealed class TestServer : IDisposable
             }
         } catch (Exception ex) {
             // Stopping the server ends the wait for the next request with an exception too.
-            if (_listener.IsListening) {
+            if (!_stopped) {
                 Debug.LogException(ex);
             }
         }
