@@ -14,6 +14,8 @@ using Plugins.CountlySDK.Persistance.Repositories;
 using Plugins.CountlySDK.Services;
 using UnityEngine;
 using UnityEngine.TestTools;
+// Newer Unity versions have a TestMode in UnityEngine.TestTools too.
+using TestMode = Plugins.CountlySDK.Enums.TestMode;
 
 namespace Assets.Tests.PlayModeTests
 {
