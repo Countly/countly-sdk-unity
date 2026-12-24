@@ -152,7 +152,8 @@ jobs:
         if: matrix.targetPlatform == 'Android'
         run: |
           apk=$(find build -name '*.apk' | head -n 1)
-          manifest=$("$(ls -d "$ANDROID_HOME"/build-tools/* | tail -n 1)/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
+          tools=("$ANDROID_HOME"/build-tools/*)
+          manifest=$("${tools[-1]}/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
           for name in ly.count.unity.push.RemoteNotificationsService ly.count.unity.push.NotificationActivity com.google.firebase.provider.FirebaseInitProvider; do
             if ! grep -qF "\"$name\"" <<< "$manifest"; then
               echo "::error title=Push library missing::$apk does not declare $name. The project defines COUNTLY_ENABLE_ANDROID_PUSH for Android, so the Notifications.androidlib folder and its Firebase dependency belong into this build."
