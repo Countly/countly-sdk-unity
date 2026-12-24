@@ -40,11 +40,12 @@ public class UpdateTests
     }
 
     /// <summary>
-    /// The names of the events in the requests, each with the number in its segmentation.
+    /// The names of the events in the requests, each with the number in its segmentation. A version can write the JSON
+    /// with or without spaces.
     /// </summary>
     private static IEnumerable<string> EventsWithTheirNumber(IEnumerable<string> requests)
     {
-        return Regex.Matches(string.Concat(requests), "\"key\":\"(event\\d)\".*?\"number\":(\\d)").Cast<Match>()
+        return Regex.Matches(string.Concat(requests), "\"key\":\\s*\"(event\\d)\".*?\"number\":\\s*(\\d)", RegexOptions.Singleline).Cast<Match>()
             .Select(match => match.Groups[1].Value + " " + match.Groups[2].Value);
     }
 }
