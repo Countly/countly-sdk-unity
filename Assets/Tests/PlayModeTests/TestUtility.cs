@@ -217,6 +217,20 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// Lets frames pass until the condition is met, and fails when that takes longer than 20 seconds.
+        /// </summary>
+        /// <param name="condition">what to wait for</param>
+        /// <param name="description">the same in words, for a failure</param>
+        internal static IEnumerator Until(Func<bool> condition, string description)
+        {
+            DateTime timeout = DateTime.UtcNow.AddSeconds(20);
+            while (!condition()) {
+                Assert.Less(DateTime.UtcNow, timeout, "timed out: " + description);
+                yield return null;
+            }
+        }
+
+        /// <summary>
         /// Cleans up test environment by clearing Countly storage and destroying its instance.
         /// </summary>
         public static void TestCleanup()

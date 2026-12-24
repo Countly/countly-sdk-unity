@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
@@ -25,11 +26,14 @@ namespace Plugins.CountlySDK.Services
         private const int MaxRememberedCrashes = 1000;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly Dictionary<long, TimeSpan> _reportTimes = new Dictionary<long, TimeSpan>();
+        private readonly GlobalCrashFilterCallback _crashFilter;
+        private bool _isFilterRunning;
 
         internal CrashReportsCountlyService(CountlyConfiguration configuration, CountlyLogHelper logHelper, RequestCountlyHelper requestCountlyHelper, ConsentCountlyService consentService) : base(configuration, logHelper, consentService)
         {
             Log.Debug("[CrashReportsCountlyService] Initializing.");
             _requestCountlyHelper = requestCountlyHelper;
+            _crashFilter = configuration.CrashFilter;
         }
 
         #region Helper Methods
@@ -155,15 +159,24 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Queues a crash report, while crashes have consent.
+        /// Queues a crash report, while crashes have consent and unless the filter of the app drops it. Call on the main thread.
         /// </summary>
-        /// <returns>whether the report was queued</returns>
+        /// <returns>whether the crash was reported or dropped by the filter</returns>
         private bool RecordCrash(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal)
         {
+            CountlyExceptionDetailModel model;
+            List<string> breadcrumbs;
+
             lock (LockObj) {
                 Log.Info($"[CrashReportsCountlyService] SendCrashReportAsync, message: [{message}], stackTrace: [{stackTrace}]");
 
                 if (IgnoreWhileTrackingIsOff("SendCrashReportAsync", Consents.Crashes) || !_consentService.CheckConsentInternal(Consents.Crashes)) {
+                    return false;
+                }
+
+                if (_isFilterRunning) {
+                    // It would call the filter again and again
+                    Log.Warning("[CrashReportsCountlyService] SendCrashReportAsync, a crash inside the crash filter is not reported.");
                     return false;
                 }
 
@@ -178,27 +191,67 @@ namespace Plugins.CountlySDK.Services
 
                 // The server refuses a report without an error, for example of a build without stack traces
                 string error = string.IsNullOrEmpty(stackTrace) ? message : stackTrace;
-                CountlyExceptionDetailModel model = ExceptionDetailModel(message, ManipulateStackTrace(error), nonfatal, segmentation);
-                _ = SendCrashReportInternal(model);
-                return true;
+                model = ExceptionDetailModel(message, ManipulateStackTrace(error), nonfatal, segmentation);
+                breadcrumbs = _crashBreadcrumbs.ToList();
+                ClearBreadcrumbs();
             }
+
+            JObject report = JObject.FromObject(model, JsonSerializer.Create(new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
+            if (_crashFilter != null) {
+                report = FilterCrash(model, report, breadcrumbs);
+            }
+
+            lock (LockObj) {
+                if (report != null && _consentService.CheckConsentInternal(Consents.Crashes)) {
+                    _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "crash", report.ToString(Formatting.Indented) } });
+                    _ = _requestCountlyHelper.ProcessQueue();
+                }
+            }
+            return true;
         }
 
-        internal async Task SendCrashReportInternal(CountlyExceptionDetailModel model)
+        /// <summary>
+        /// Lets the filter of the app change or drop a crash. Call it outside the SDK lock, as it runs code of the app.
+        /// </summary>
+        /// <param name="model">the crash</param>
+        /// <param name="report">the same as JSON</param>
+        /// <param name="breadcrumbs">the breadcrumbs of the crash</param>
+        /// <returns>the report as the filter wants it, or null when the crash is dropped</returns>
+        private JObject FilterCrash(CountlyExceptionDetailModel model, JObject report, List<string> breadcrumbs)
         {
-            Log.Debug($"[CrashReportsCountlyService] SendCrashReportInternal, model: [{model}]");
+            string[] fields = { "_name", "_error", "_nonfatal", "_logs", "_custom" };
+            Dictionary<string, object> metrics = report.Properties().Where(property => !fields.Contains(property.Name)).ToDictionary(property => property.Name, property => ((JValue)property.Value).Value);
+            CrashData crash = new CrashData(model.Name, model.Error, model.Custom ?? new Dictionary<string, object>(), breadcrumbs, metrics, !model.Nonfatal);
 
-            Dictionary<string, object> requestParams = new Dictionary<string, object>
-            {
-                {
-                    "crash", JsonConvert.SerializeObject(model, Formatting.Indented,
-                    new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore })
+            try {
+                _isFilterRunning = true;
+                if (_crashFilter(crash)) {
+                    Log.Debug("[CrashReportsCountlyService] FilterCrash, the crash filter of the app drops the crash.");
+                    return null;
                 }
-            };
+            } catch (Exception ex) {
+                // The filter can be there to remove personal data, so nothing is sent without it
+                Log.Error($"[CrashReportsCountlyService] FilterCrash, the crash filter of the app threw an exception, the crash is dropped: [{ex}]");
+                return null;
+            } finally {
+                _isFilterRunning = false;
+            }
 
-            _requestCountlyHelper.AddToRequestQueue(requestParams);
-            ClearBreadcrumbs();
-            await _requestCountlyHelper.ProcessQueue();
+            int changedFields = crash.ChangedFields();
+            Countly.Instance.Utils.RemoveUnsupportedDataTypes(crash.CrashMetrics, Log);
+            IDictionary<string, object> segmentation = FixSegmentKeysAndValues(RemoveSegmentInvalidDataTypes(crash.CrashSegmentation));
+            IEnumerable<string> logs = crash.Breadcrumbs.Where(breadcrumb => breadcrumb != null).Select(breadcrumb => TrimValue("breadcrumb", breadcrumb));
+
+            JObject filtered = JObject.FromObject(crash.CrashMetrics);
+            filtered["_name"] = crash.Description;
+            filtered["_error"] = ManipulateStackTrace(string.IsNullOrEmpty(crash.StackTrace) ? crash.Description : crash.StackTrace);
+            filtered["_nonfatal"] = !crash.Fatal;
+            filtered["_logs"] = string.Join("\n", logs.Skip(Math.Max(0, logs.Count() - _configuration.GetMaxBreadcrumbCount())));
+            filtered["_ob"] = changedFields;
+            if (segmentation.Count > 0) {
+                filtered["_custom"] = JObject.FromObject(segmentation);
+            }
+            return filtered;
         }
 
         /// <summary>

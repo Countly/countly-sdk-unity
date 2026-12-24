@@ -261,6 +261,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.ServerUrl field string
 Plugins.CountlySDK.Models.CountlyConfiguration.SessionDuration field int
 Plugins.CountlySDK.Models.CountlyConfiguration.SetDeviceId(string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetEventQueueSizeToSend(int) method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.SetGlobalCrashFilterCallback(GlobalCrashFilterCallback) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetLocation(string, string, string, string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetLogListener(Action<string, LogLevel>) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxBreadcrumbCount(int) method CountlyConfiguration
@@ -315,6 +316,14 @@ Plugins.CountlySDK.Models.CountlyUserDetailsModel class
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.CountlyUserDetailsModel(IDictionary<string, object>) constructor
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.CountlyUserDetailsModel(string, string, string, string, string, string, string, string, IDictionary<string, object>) constructor
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.ToString() method string override
+Plugins.CountlySDK.Models.CrashData class
+Plugins.CountlySDK.Models.CrashData.Breadcrumbs property List<string> { get; set; }
+Plugins.CountlySDK.Models.CrashData.CrashMetrics property Dictionary<string, object> { get; set; }
+Plugins.CountlySDK.Models.CrashData.CrashSegmentation property Dictionary<string, object> { get; set; }
+Plugins.CountlySDK.Models.CrashData.Description property string { get; set; }
+Plugins.CountlySDK.Models.CrashData.Fatal property bool { get; set; }
+Plugins.CountlySDK.Models.CrashData.StackTrace property string { get; set; }
+Plugins.CountlySDK.Models.GlobalCrashFilterCallback delegate bool(CrashData)
 Plugins.CountlySDK.Models.SegmentModel class : Dictionary<string, object>, IModel
 Plugins.CountlySDK.Models.SegmentModel.Id property long { get; set; }
 Plugins.CountlySDK.Models.SegmentModel.SegmentModel() constructor
