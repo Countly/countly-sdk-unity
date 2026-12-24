@@ -10,6 +10,7 @@ using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
+using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -184,7 +185,8 @@ namespace Assets.Tests.PlayModeTests
         private static void AssertRequests(string name)
         {
             Countly.Instance.Events.AddEventsToRequestQueue();
-            string current = Report(Countly.Instance.RequestHelper._requestRepo.Models.ToArray());
+            // The records come from the editor, and a built app has the SDK name of its own platform.
+            string current = Report(Countly.Instance.RequestHelper._requestRepo.Models.ToArray()).Replace(Constants.SdkName, "csharp-unity-editor");
             string projectRoot = ProjectRoot();
             string file = Path.Combine(projectRoot, "api", "requests", name + ".json");
             if (Environment.GetEnvironmentVariable("COUNTLY_UPDATE_REQUESTS") != null) {

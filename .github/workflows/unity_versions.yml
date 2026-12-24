@@ -54,6 +54,10 @@ jobs:
           - where: an IL2CPP app
             unityVersion: 2020.3.20f1
           - where: an IL2CPP app
+            unityVersion: 2021.3.45f2
+          - where: an IL2CPP app
+            unityVersion: 2022.3.62f3
+          - where: an IL2CPP app
             unityVersion: 6000.3.17f1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
