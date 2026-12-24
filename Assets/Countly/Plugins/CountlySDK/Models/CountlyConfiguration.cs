@@ -160,6 +160,11 @@ namespace Plugins.CountlySDK.Models
         internal volatile BehaviorSettingsModel BehaviorSettings = BehaviorSettingsModel.Empty;
 
         /// <summary>
+        /// Whether the SDK records the scenes as views. The developer sets it, and the SDK behavior settings can override it.
+        /// </summary>
+        internal bool IsAutomaticViewTrackingEnabled => BehaviorSettings.AutomaticViewTracking ?? _isAutomaticViewTrackingEnabled;
+
+        /// <summary>
         /// Whether the SDK begins and ends no sessions by itself. The developer sets it, and the SDK behavior settings can
         /// override it.
         /// </summary>
@@ -168,11 +173,6 @@ namespace Plugins.CountlySDK.Models
             get { return !(BehaviorSettings.AutomaticSessionTracking ?? !_isAutomaticSessionTrackingDisabled); }
             set { _isAutomaticSessionTrackingDisabled = value; }
         }
-
-        /// <summary>
-        /// Whether the SDK records the scenes as views. The developer sets it, and the SDK behavior settings can override it.
-        /// </summary>
-        internal bool IsAutomaticViewTrackingEnabled => BehaviorSettings.AutomaticViewTracking ?? _isAutomaticViewTrackingEnabled;
 
         /// <summary>
         /// Set in the configuration of the services that exist until init. They ignore every call with a warning.

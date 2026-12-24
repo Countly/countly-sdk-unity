@@ -358,6 +358,7 @@ namespace Plugins.CountlySDK.Services
         private void ActiveSceneChanged(Scene previous, Scene next)
         {
             lock (LockObj) {
+                Log.Debug($"[ViewCountlyService] ActiveSceneChanged, from: [{previous.name}], to: [{next.name}]");
                 // The view goes on while an excluded scene is shown, and can still run when its scene is back
                 if (!viewDataMap.Values.Any(view => view.Scene == next)) {
                     StartViewOfScene(next);
