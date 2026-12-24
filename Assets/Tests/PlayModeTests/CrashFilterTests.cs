@@ -99,7 +99,7 @@ namespace Assets.Tests.PlayModeTests
         public void Filter_ChangesTheReport(string change, int changedFields, string key, string value)
         {
             Crash(InitSDK(crash => {
-                Change(crash, change);
+                ChangeCrash(crash, change);
                 return false;
             }));
             JObject report = Reports().Single();
@@ -107,7 +107,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(value, report[key]?.ToString(Formatting.None));
         }
 
-        private static void Change(CrashData crash, string change)
+        private static void ChangeCrash(CrashData crash, string change)
         {
             switch (change) {
                 case "description":
@@ -153,9 +153,9 @@ namespace Assets.Tests.PlayModeTests
                     crash.CrashMetrics = null;
                     break;
                 default:
-                    Change(crash, "fatal");
-                    Change(crash, "segmentation");
-                    Change(crash, "stack trace");
+                    ChangeCrash(crash, "fatal");
+                    ChangeCrash(crash, "segmentation");
+                    ChangeCrash(crash, "stack trace");
                     break;
             }
         }
