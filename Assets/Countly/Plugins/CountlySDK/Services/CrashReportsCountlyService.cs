@@ -29,6 +29,11 @@ namespace Plugins.CountlySDK.Services
         private readonly GlobalCrashFilterCallback _crashFilter;
         private bool _isFilterRunning;
 
+        /// <summary>
+        /// How many times the user was merged into another one.
+        /// </summary>
+        private int _merges;
+
         internal CrashReportsCountlyService(CountlyConfiguration configuration, CountlyLogHelper logHelper, RequestCountlyHelper requestCountlyHelper, ConsentCountlyService consentService) : base(configuration, logHelper, consentService)
         {
             Log.Debug("[CrashReportsCountlyService] Initializing.");
@@ -109,9 +114,10 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         private void RecordCrashOnMainThread(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal)
         {
-            // The app can change its segmentation before the next frame
+            // The app can change its segmentation and the user before the next frame
             segments = segments == null ? null : new Dictionary<string, object>(segments);
-            CountlyMainThreadHandler.Instance.RunOnMainThread(() => RecordCrash(message, stackTrace, segments, nonfatal));
+            Func<Dictionary<string, object>> getBaseParams = RememberUser();
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => RecordCrash(message, stackTrace, segments, nonfatal, getBaseParams));
         }
 
         /// <summary>
@@ -136,7 +142,7 @@ namespace Plugins.CountlySDK.Services
             HealthCheckCountlyService healthCheck = Log.HealthCheck;
             healthCheck?.StopRecordingForCrash();
             try {
-                if (RecordCrash(message, stackTrace, null, true)) {
+                if (RecordCrash(message, stackTrace, null, true, RememberUser())) {
                     RememberCrash(crash);
                     HealthCheckCountlyService.IncrementAutomaticCrashCount();
                 }
@@ -159,10 +165,24 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
+        /// Remembers the user and the app that a crash belongs to, as another thread can change them until its report is ready.
+        /// </summary>
+        /// <returns>gives the base parameters for the report, or null for the present ones</returns>
+        private Func<Dictionary<string, object>> RememberUser()
+        {
+            lock (LockObj) {
+                int merges = _merges;
+                Dictionary<string, object> baseParams = Countly.Instance.Utils.GetBaseParams();
+                // The server moves the data of a merged user, and would create that user again for a later report
+                return () => merges == _merges ? baseParams : null;
+            }
+        }
+
+        /// <summary>
         /// Queues a crash report, while crashes have consent and unless the filter of the app drops it. Call on the main thread.
         /// </summary>
         /// <returns>whether the crash was reported or dropped by the filter</returns>
-        private bool RecordCrash(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal)
+        private bool RecordCrash(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal, Func<Dictionary<string, object>> getBaseParams)
         {
             CountlyExceptionDetailModel model;
             List<string> breadcrumbs;
@@ -198,12 +218,12 @@ namespace Plugins.CountlySDK.Services
 
             JObject report = JObject.FromObject(model, JsonSerializer.Create(new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
             if (_crashFilter != null) {
-                report = FilterCrash(model, report, breadcrumbs);
+                report = FilterCrash(model, string.IsNullOrEmpty(stackTrace) ? "" : model.Error, report, breadcrumbs);
             }
 
             lock (LockObj) {
                 if (report != null && _consentService.CheckConsentInternal(Consents.Crashes)) {
-                    _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "crash", report.ToString(Formatting.Indented) } });
+                    _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "crash", report.ToString(Formatting.Indented) } }, baseParams: getBaseParams());
                     _ = _requestCountlyHelper.ProcessQueue();
                 }
             }
@@ -214,14 +234,15 @@ namespace Plugins.CountlySDK.Services
         /// Lets the filter of the app change or drop a crash. Call it outside the SDK lock, as it runs code of the app.
         /// </summary>
         /// <param name="model">the crash</param>
-        /// <param name="report">the same as JSON</param>
+        /// <param name="stackTrace">its stack trace, or an empty text when there is none</param>
+        /// <param name="report">the crash as JSON</param>
         /// <param name="breadcrumbs">the breadcrumbs of the crash</param>
         /// <returns>the report as the filter wants it, or null when the crash is dropped</returns>
-        private JObject FilterCrash(CountlyExceptionDetailModel model, JObject report, List<string> breadcrumbs)
+        private JObject FilterCrash(CountlyExceptionDetailModel model, string stackTrace, JObject report, List<string> breadcrumbs)
         {
             string[] fields = { "_name", "_error", "_nonfatal", "_logs", "_custom" };
             Dictionary<string, object> metrics = report.Properties().Where(property => !fields.Contains(property.Name)).ToDictionary(property => property.Name, property => ((JValue)property.Value).Value);
-            CrashData crash = new CrashData(model.Name, model.Error, model.Custom ?? new Dictionary<string, object>(), breadcrumbs, metrics, !model.Nonfatal);
+            CrashData crash = new CrashData(model.Name, stackTrace, model.Custom ?? new Dictionary<string, object>(), breadcrumbs, metrics, !model.Nonfatal);
 
             try {
                 _isFilterRunning = true;
@@ -229,6 +250,7 @@ namespace Plugins.CountlySDK.Services
                     Log.Debug("[CrashReportsCountlyService] FilterCrash, the crash filter of the app drops the crash.");
                     return null;
                 }
+                return CreateReport(crash);
             } catch (Exception ex) {
                 // The filter can be there to remove personal data, so nothing is sent without it
                 Log.Error($"[CrashReportsCountlyService] FilterCrash, the crash filter of the app threw an exception, the crash is dropped: [{ex}]");
@@ -236,7 +258,13 @@ namespace Plugins.CountlySDK.Services
             } finally {
                 _isFilterRunning = false;
             }
+        }
 
+        /// <summary>
+        /// Creates the report of a crash as the filter left it.
+        /// </summary>
+        private JObject CreateReport(CrashData crash)
+        {
             int changedFields = crash.ChangedFields();
             Countly.Instance.Utils.RemoveUnsupportedDataTypes(crash.CrashMetrics, Log);
             IDictionary<string, object> segmentation = FixSegmentKeysAndValues(RemoveSegmentInvalidDataTypes(crash.CrashSegmentation));
@@ -354,7 +382,9 @@ namespace Plugins.CountlySDK.Services
         #region override Methods
         internal override void DeviceIdChanged(string deviceId, bool merged)
         {
-
+            if (merged) {
+                _merges++;
+            }
         }
 
         internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)

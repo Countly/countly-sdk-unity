@@ -209,16 +209,30 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual("", (string)Reports().Single()["_logs"]);
         }
 
+        private sealed class Unreadable
+        {
+            public override string ToString()
+            {
+                throw new InvalidOperationException("thrown on purpose");
+            }
+        }
+
         /// <summary>
-        /// Nothing is sent when the filter fails, as it can be there to remove personal data. The app goes on.
+        /// Nothing is sent when the filter fails, or when it leaves something that cannot be read, as it can be there to remove
+        /// personal data. The app goes on.
         /// </summary>
-        [Test]
-        public void FilterThatThrows_DropsTheCrash()
+        [TestCase(false)]
+        [TestCase(true)]
+        public void FilterThatThrows_DropsTheCrash(bool isThrownLater)
         {
             Countly cly = InitSDK(crash => {
-                throw new InvalidOperationException("thrown on purpose");
+                crash.CrashSegmentation["value"] = new Unreadable();
+                if (!isThrownLater) {
+                    throw new InvalidOperationException("thrown on purpose");
+                }
+                return false;
             });
-            Crash(cly);
+            cly.CrashReports.SendAutomaticCrashReport("Shop is closed", "at Shop");
             Assert.IsEmpty(Reports());
         }
 
@@ -279,6 +293,72 @@ namespace Assets.Tests.PlayModeTests
             }));
             Assert.AreEqual("Shop is closed", (string)Reports().Single()["_error"]);
             Assert.AreEqual(16, (int)Reports().Single()["_ob"]);
+        }
+
+        /// <summary>
+        /// A crash without a stack trace has its description in place of it, as the server needs one. A filter that cleans the
+        /// description cleans both.
+        /// </summary>
+        [TestCase("")]
+        [TestCase(null)]
+        public void CrashWithoutStackTrace_IsCleanedByTheFilter(string stackTrace)
+        {
+            string seen = null;
+            Countly cly = InitSDK(crash => {
+                seen = crash.StackTrace;
+                crash.Description = crash.Description.Replace("Anna", "[user]");
+                return false;
+            });
+            cly.CrashReports.SendAutomaticCrashReport("No save game of Anna", stackTrace);
+
+            Assert.AreEqual("", seen);
+            JObject report = Reports().Single();
+            Assert.AreEqual("No save game of [user]", (string)report["_name"]);
+            Assert.AreEqual("No save game of [user]", (string)report["_error"]);
+            Assert.AreEqual(64, (int)report["_ob"]);
+        }
+
+        /// <summary>
+        /// Another thread can change the user or the app while a crash report is made. The crash stays with the user it happened to,
+        /// and goes with that user when the change is a merge.
+        /// </summary>
+        [TestCase("user", "crash of test_user", ExpectedResult = null)]
+        [TestCase("merge", "crash of next", ExpectedResult = null)]
+        [TestCase("app", "crash of test_user", ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator Crash_StaysWithItsUser(string change, string expected)
+        {
+            Countly cly = null;
+            string appKey = null;
+            Action changeUser = () => {
+                if (change == "user") {
+                    _ = cly.Device.ChangeDeviceIdWithoutMerge("next");
+                } else if (change == "merge") {
+                    _ = cly.Device.ChangeDeviceIdWithMerge("next");
+                } else {
+                    cly.ChangeAppKey("another_app");
+                }
+            };
+            Func<string> crashes = () => string.Join(", ", cly.RequestHelper._requestRepo.Models.Select(request => CountlyUtils.ParseQueryString(request.RequestData))
+                .Where(request => request["crash"] != null && request["app_key"] == appKey).Select(request => "crash of " + request["device_id"]));
+
+            cly = InitSDK(crash => {
+                Task.Factory.StartNew(changeUser, TaskCreationOptions.LongRunning).Wait(5000);
+                return false;
+            });
+            appKey = cly.Utils.AppKey;
+            Crash(cly);
+            Assert.AreEqual(expected, crashes());
+            TestUtility.TestCleanup();
+
+            cly = InitSDK(null);
+            yield return Task.Factory.StartNew(() => {
+                Crash(cly);
+                changeUser();
+            }, TaskCreationOptions.LongRunning).AsCoroutine();
+            yield return null;
+            yield return null;
+            Assert.AreEqual(expected, crashes());
         }
 
         /// <summary>

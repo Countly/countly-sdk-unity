@@ -42,7 +42,8 @@ namespace Plugins.CountlySDK.Models
         public string Description { get { return _description; } set { _description = value ?? _description; } }
 
         /// <summary>
-        /// The stack trace, with a line break between two lines.
+        /// The stack trace, with a line break between two lines. Empty when there is none: the report has the description in its
+        /// place then.
         /// </summary>
         public string StackTrace { get { return _stackTrace; } set { _stackTrace = value ?? _stackTrace; } }
 
@@ -62,7 +63,7 @@ namespace Plugins.CountlySDK.Models
         public Dictionary<string, object> CrashMetrics { get { return _crashMetrics; } set { _crashMetrics = value ?? _crashMetrics; } }
 
         /// <summary>
-        /// Whether the crash was not handled by the app.
+        /// Whether the crash ended the app. An exception that Unity caught is not fatal, as the app goes on after it.
         /// </summary>
         public bool Fatal { get; set; }
 
