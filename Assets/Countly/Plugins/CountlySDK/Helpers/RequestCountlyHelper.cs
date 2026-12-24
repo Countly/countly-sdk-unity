@@ -32,14 +32,14 @@ namespace Plugins.CountlySDK.Helpers
         /// The headers of the app for every request. A change replaces the dictionary, as requests are sent on other threads.
         /// </summary>
         private volatile Dictionary<string, string> _customHeaders = new Dictionary<string, string>();
-        private readonly int _timeoutSeconds;
+        internal readonly int _timeoutSeconds;
 
         /// <summary>
         /// The server that reads compressed requests, or null.
         /// </summary>
         private volatile string _compressionServer;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
-        private readonly object _pauseLock = new object();
+        private readonly object _sendLock = new object();
 
         /// <summary>
         /// Until when the queue waits after a slow answer.
@@ -50,6 +50,7 @@ namespace Plugins.CountlySDK.Helpers
         /// Goes up when the app goes to the background, where a request can stand still.
         /// </summary>
         private int _backgroundTimes;
+        private volatile bool _isInBackground;
         private readonly CountlyLogHelper Log;
         private readonly CountlyUtils _countlyUtils;
         private readonly CountlyConfiguration _config;
@@ -152,13 +153,14 @@ namespace Plugins.CountlySDK.Helpers
                 return;
             }
 
-            if (_isQueueBeingProcess) {
-                Log.Verbose("[RequestCountlyHelper] ProcessQueue, queue is being processed.");
-                _processAgain = true;
-                return;
+            // The end of a pause calls this without the SDK lock
+            lock (_sendLock) {
+                if (_isQueueBeingProcess) {
+                    _processAgain = true;
+                    return;
+                }
+                _isQueueBeingProcess = true;
             }
-
-            _isQueueBeingProcess = true;
 
             try {
                 bool allSent;
@@ -413,6 +415,7 @@ namespace Plugins.CountlySDK.Helpers
             CountlyResponse countlyResponse = new CountlyResponse();
             byte[] compressed = null;
             Stopwatch duration = Stopwatch.StartNew();
+            bool isInBackground = _isInBackground;
             int backgroundTimes = Volatile.Read(ref _backgroundTimes);
 
             try {
@@ -449,7 +452,7 @@ namespace Plugins.CountlySDK.Helpers
                     using (StreamReader reader = new StreamReader(response.GetResponseStream())) {
                         countlyResponse.Data = await reader.ReadToEndAsync();
                     }
-                    countlyResponse.Duration = backgroundTimes == Volatile.Read(ref _backgroundTimes) ? duration.Elapsed : (TimeSpan?)null;
+                    countlyResponse.Duration = !isInBackground && backgroundTimes == Volatile.Read(ref _backgroundTimes) ? duration.Elapsed : (TimeSpan?)null;
                     SetSuccess(uri, ref countlyResponse);
                 }
             } catch (Exception ex) {
@@ -505,8 +508,14 @@ namespace Plugins.CountlySDK.Helpers
 
         #region Headers and Timeout
         /// <summary>
-        /// Adds headers to every request from now on. A header with the name of an earlier one replaces it. A header that cannot be
-        /// sent is left out with a warning, as it would let every request fail. The values can be secret, so they are not logged.
+        /// The SDK does not read a compressed answer, and says itself when a request is compressed.
+        /// </summary>
+        private static readonly string[] EncodingHeaders = { "Accept-Encoding", "Content-Encoding" };
+
+        /// <summary>
+        /// Adds headers to every request from now on. A header with the name of an earlier one replaces it, and removes it when its
+        /// value is null. A header that cannot be sent is left out with a warning, as it would let every request fail. The values
+        /// can be secret, so they are not logged.
         /// </summary>
         /// <param name="headers">the headers by their names</param>
         /// <param name="logCode">code of the health check for a header that is left out</param>
@@ -516,7 +525,7 @@ namespace Plugins.CountlySDK.Helpers
             foreach (KeyValuePair<string, string> header in headers) {
                 if (IsValidHeader(header.Key, header.Value)) {
                     all[header.Key] = header.Value;
-                } else {
+                } else if (header.Value != null || !all.Remove(header.Key)) {
                     Log.Warning($"[RequestCountlyHelper] AddCustomHeaders, the header is not valid, or the SDK sets it itself, ignoring it: [{header.Key}]");
                     Log.RecordLogCode(logCode);
                 }
@@ -546,7 +555,7 @@ namespace Plugins.CountlySDK.Helpers
 
             try {
                 new WebHeaderCollection().Add(name, value);
-                return IsUserAgent(name) || !WebHeaderCollection.IsRestricted(name);
+                return IsUserAgent(name) || !(WebHeaderCollection.IsRestricted(name) || EncodingHeaders.Contains(name, StringComparer.OrdinalIgnoreCase));
             } catch (ArgumentException) {
                 return false;
             }
@@ -626,18 +635,22 @@ namespace Plugins.CountlySDK.Helpers
         private bool IsPaused
         {
             get {
-                lock (_pauseLock) {
+                lock (_sendLock) {
                     return _clock.Elapsed < _pausedUntil;
                 }
             }
         }
 
         /// <summary>
-        /// The app went to the background. An answer that comes later can be late because of that.
+        /// The app went to the background or came back. The answer to a request that was on its way in the background can be late
+        /// because of that.
         /// </summary>
-        internal void EnteredBackground()
+        internal void BackgroundChanged(bool isInBackground)
         {
-            Interlocked.Increment(ref _backgroundTimes);
+            _isInBackground = isInBackground;
+            if (isInBackground) {
+                Interlocked.Increment(ref _backgroundTimes);
+            }
         }
 
         /// <summary>
@@ -666,7 +679,7 @@ namespace Plugins.CountlySDK.Helpers
 
             Log.Warning($"[RequestCountlyHelper] PauseAfterSlowAnswer, the server answered after [{duration}], the queue waits for [{settings.BackoffDuration}] seconds.");
             Log.HealthCheck?.LogBackoffRequest();
-            lock (_pauseLock) {
+            lock (_sendLock) {
                 _pausedUntil = _clock.Elapsed + TimeSpan.FromSeconds(settings.BackoffDuration);
             }
             _mainThread.RunOnMainThread(() => {
@@ -762,16 +775,26 @@ namespace Plugins.CountlySDK.Helpers
             string body = AddChecksum(data);
             byte[] plain = Encoding.ASCII.GetBytes(body);
             byte[] compressed = Compress(uri, plain);
-            Stopwatch duration = Stopwatch.StartNew();
-            int backgroundTimes = Volatile.Read(ref _backgroundTimes);
 
             using (UnityWebRequest webRequest = UnityWebRequest.Put(compressed == null ? uri : uri + CompressionMark, compressed ?? plain)) {
                 webRequest.method = UnityWebRequest.kHttpVerbPOST;
                 webRequest.timeout = TimeoutWithUpload(_timeoutSeconds, compressed ?? plain);
                 webRequest.SetRequestHeader("Content-Type", "application/x-www-form-urlencoded");
                 SetCustomHeaders(webRequest);
-                yield return webRequest.SendWebRequest();
-                countlyResponse.Duration = backgroundTimes == Volatile.Read(ref _backgroundTimes) ? duration.Elapsed : (TimeSpan?)null;
+
+                UnityWebRequestAsyncOperation sending = webRequest.SendWebRequest();
+                TimeSpan duration = TimeSpan.Zero;
+                TimeSpan lastFrame = _clock.Elapsed;
+                while (!sending.isDone) {
+                    yield return null;
+                    TimeSpan frame = _clock.Elapsed - lastFrame;
+                    lastFrame += frame;
+                    // A long frame, for example in a hidden browser tab, tells nothing about the server
+                    if (frame.TotalSeconds < 1) {
+                        duration += frame;
+                    }
+                }
+                countlyResponse.Duration = duration;
                 int code = (int)webRequest.responseCode;
 
                 countlyResponse.Data = webRequest.downloadHandler.text;

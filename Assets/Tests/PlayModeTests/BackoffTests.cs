@@ -2,9 +2,11 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
+using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -48,13 +50,15 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// After a slow answer the queue waits, whatever asks it to send. Other requests go out. When the pause is over, the queue
-        /// goes on by itself.
+        /// After a slow answer the queue waits, whatever asks it to send, also when the app was in the background before. Other
+        /// requests go out. When the pause is over, the queue goes on by itself.
         /// </summary>
         [UnityTest]
         public IEnumerator SlowAnswer_PausesTheQueue()
         {
             Countly cly = InitSDK();
+            cly.SendMessage("OnApplicationPause", true);
+            cly.SendMessage("OnApplicationPause", false);
             _server.Delay = 1100;
             Queue(3);
             cly.AttemptToSendStoredRequests();
@@ -87,6 +91,7 @@ namespace Assets.Tests.PlayModeTests
         [TestCase("full queue", ",\"bom_rqp\":0.001", ExpectedResult = null)]
         [TestCase("old request", ",\"bom_ra\":2", ExpectedResult = null)]
         [TestCase("background", "", ExpectedResult = null)]
+        [TestCase("sent in the background", "", ExpectedResult = null)]
         [UnityTest]
         public IEnumerator SlowAnswer_DoesNotPause(string reason, string settings)
         {
@@ -102,15 +107,39 @@ namespace Assets.Tests.PlayModeTests
                 string now = CountlyUtils.ParseQueryString(first.RequestData)["timestamp"];
                 first.RequestData = first.RequestData.Replace(now, (long.Parse(now) - 3 * 3600000L).ToString());
             }
+            if (reason == "sent in the background") {
+                cly.SendMessage("OnApplicationPause", true);
+            }
             cly.AttemptToSendStoredRequests();
             yield return TestUtility.Until(() => _server.Count == 1, "the first request");
             if (reason == "background") {
                 cly.SendMessage("OnApplicationPause", true);
-                cly.SendMessage("OnApplicationPause", false);
             }
+            cly.SendMessage("OnApplicationPause", false);
             _server.Delay = 0;
             yield return TestUtility.Until(() => _server.Count == 2, "the second request");
             Assert.AreEqual("0 0 0 0", Counters());
+        }
+
+        /// <summary>
+        /// A WebGL build sees an answer only between two frames. A frame that takes long, for example while the game loads something
+        /// or its browser tab is hidden, does not make the server slow.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator WebGLRequest_MeasuresTheServerOnly()
+        {
+            Countly cly = InitSDK();
+            CountlyResponse response = default(CountlyResponse);
+            IEnumerator request = cly.RequestHelper.ProcessRequestCoroutine(cly.Utils.ServerInputUrl, "marker=1", answer => response = answer);
+            request.MoveNext();
+            Thread.Sleep(1300);
+            yield return request;
+            Assert.IsTrue(response.IsSuccess);
+            Assert.Less(response.Duration.Value.TotalSeconds, 0.9);
+
+            _server.Delay = 1100;
+            yield return cly.RequestHelper.ProcessRequestCoroutine(cly.Utils.ServerInputUrl, "marker=2", answer => response = answer);
+            Assert.GreaterOrEqual(response.Duration.Value.TotalSeconds, 0.9);
         }
 
         /// <summary>

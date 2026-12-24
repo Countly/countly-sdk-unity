@@ -91,16 +91,33 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// A header that cannot be sent would let every request fail, so it is left out. The others are sent.
+        /// The app can take a header back, for example the token of a user who leaves.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator CustomHeader_CanBeTakenBack()
+        {
+            Countly cly = InitSDK(config => config.AddCustomNetworkRequestHeaders(new Dictionary<string, string> { { "X-Token", "secret-1" }, { "X-Region", "eu" } }));
+            cly.AddCustomNetworkRequestHeaders(new Dictionary<string, string> { { "x-token", null } });
+            Assert.IsNull(cly.HealthCheck.Snapshot()["lc"]["w700"]);
+            Send("marker");
+            yield return UntilSent();
+            string sent = Requests("marker").Single()[MockServer.HeadersKey].ToLowerInvariant();
+            StringAssert.Contains("x-region: eu\n", sent);
+            StringAssert.DoesNotContain("x-token", sent);
+        }
+
+        /// <summary>
+        /// A header that cannot be sent, or that lets the server answer or read in another way, would let every request fail, so it
+        /// is left out. The others are sent.
         /// </summary>
         [UnityTest]
         public IEnumerator InvalidHeaders_AreLeftOut()
         {
-            Dictionary<string, string> headers = new Dictionary<string, string> { { "", "a" }, { "X-Null", null }, { "X-Empty", "" }, { "X-Lines", "a\r\nb: c" }, { "X Space", "secret-1" }, { "Content-Length", "5" }, { "Host", "secret-2" }, { "X-Good", "good" } };
+            Dictionary<string, string> headers = new Dictionary<string, string> { { "", "a" }, { "X-Null", null }, { "X-Empty", "" }, { "X-Lines", "a\r\nb: c" }, { "X Space", "secret-1" }, { "Content-Length", "5" }, { "Host", "secret-2" }, { "accept-encoding", "gzip" }, { "Content-Encoding", "gzip" }, { "X-Good", "good" } };
             Countly cly = InitSDK(config => config.AddCustomNetworkRequestHeaders(headers));
-            Assert.AreEqual(7, (int)cly.HealthCheck.Snapshot()["lc"]["w121"]);
+            Assert.AreEqual(9, (int)cly.HealthCheck.Snapshot()["lc"]["w121"]);
             cly.AddCustomNetworkRequestHeaders(headers);
-            Assert.AreEqual(7, (int)cly.HealthCheck.Snapshot()["lc"]["w700"]);
+            Assert.AreEqual(9, (int)cly.HealthCheck.Snapshot()["lc"]["w700"]);
 
             Send("marker");
             yield return UntilSent();
@@ -212,16 +229,21 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// A limit below one second is ignored with a warning, and requests work with the default.
+        /// The default is 30 seconds. A limit below one second is ignored with a warning.
         /// </summary>
-        [UnityTest]
-        public IEnumerator RequestTimeout_ThatIsInvalidIsIgnored()
+        [TestCase(null, 30, 0)]
+        [TestCase(1, 1, 0)]
+        [TestCase(0, 30, 1)]
+        [TestCase(-5, 30, 1)]
+        public void RequestTimeout_HasADefault(int? timeout, int expected, int warnings)
         {
-            _server.Delay = 300;
-            Countly cly = InitSDK(config => config.DisableSDKBehaviorSettingsUpdates().SetRequestTimeoutDuration(0));
-            Assert.AreEqual(1, (int)cly.HealthCheck.Snapshot()["lc"]["w121"]);
-            Send("marker");
-            yield return UntilSent();
+            Countly cly = InitSDK(config => {
+                if (timeout != null) {
+                    config.SetRequestTimeoutDuration(timeout.Value);
+                }
+            });
+            Assert.AreEqual(expected, cly.RequestHelper._timeoutSeconds);
+            Assert.AreEqual(warnings, (int?)cly.HealthCheck.Snapshot()["lc"]["w121"] ?? 0);
         }
 
         /// <summary>
