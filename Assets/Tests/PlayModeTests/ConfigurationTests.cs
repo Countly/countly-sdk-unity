@@ -1,4 +1,6 @@
-﻿using NUnit.Framework;
+﻿using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK;
@@ -184,6 +186,61 @@ namespace Assets.Tests.PlayModeTests
 
             Assert.AreEqual(Countly.Instance.Configuration.AppKey, _appKey);
             Assert.AreEqual(Countly.Instance.Configuration.ServerUrl, "https://xyz.com");
+        }
+
+        /// <summary>
+        /// A server URL that no request can be sent to gives an error at init, and the SDK still starts.
+        /// </summary>
+        [TestCase("my.server.com", true)]
+        [TestCase("ftp://my.server.com", true)]
+        [TestCase("http://127.0.0.1:9/", false)]
+        public void Init_InvalidServerUrl_LogsAnError(string serverUrl, bool isInvalid)
+        {
+            List<string> errors = new List<string>();
+            CountlyConfiguration config = new CountlyConfiguration(_appKey, serverUrl)
+                .DisableHealthCheck()
+                .SetLogListener((message, level) => {
+                    if (level == LogLevel.Error) {
+                        lock (errors) {
+                            errors.Add(message);
+                        }
+                    }
+                });
+            Countly.Instance.Init(config);
+
+            Assert.IsTrue(Countly.Instance.IsSDKInitialized);
+            lock (errors) {
+                Assert.AreEqual(isInvalid, errors.Any(message => message.Contains("Invalid server URL")));
+            }
+        }
+
+        /// <summary>
+        /// Spaces around the server URL and every "/" at its end are removed at init, the latter with a warning, and the
+        /// rest is no invalid URL.
+        /// </summary>
+        [TestCase("http://127.0.0.1:9", false)]
+        [TestCase("http://127.0.0.1:9//", true)]
+        [TestCase(" http://127.0.0.1:9/ ", true)]
+        public void Init_ServerUrl_SpacesAndTrailingSlashesAreRemoved(string serverUrl, bool isWarned)
+        {
+            List<string> messages = new List<string>();
+            CountlyConfiguration config = new CountlyConfiguration(_appKey, serverUrl)
+                .DisableHealthCheck()
+                .SetLogListener((message, level) => {
+                    if (level == LogLevel.Error || level == LogLevel.Warning) {
+                        lock (messages) {
+                            messages.Add(message);
+                        }
+                    }
+                });
+            Countly.Instance.Init(config);
+
+            Assert.AreEqual("http://127.0.0.1:9", Countly.Instance.Configuration.GetServerUrl());
+            Assert.AreEqual("http://127.0.0.1:9/i?", Countly.Instance.Utils.ServerInputUrl);
+            lock (messages) {
+                Assert.AreEqual(isWarned ? 1 : 0, messages.Count(message => message.Contains("which is removed")));
+                Assert.IsFalse(messages.Any(message => message.Contains("Invalid server URL")));
+            }
         }
 
         [Test]

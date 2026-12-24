@@ -29,7 +29,6 @@ public class TestingEntryPoint : MonoBehaviour, INotificationListener
             CountlyConfiguration configuration = new CountlyConfiguration(_appKey, _serverUrl)
                 .EnableLogging()
                 .SetParameterTamperingProtectionSalt("test-salt-checksum")
-                .EnableForcedHttpPost()
                 .SetRequiresConsent(true)
                 .SetEventQueueSizeToSend(1)
                 .SetNotificationMode(TestMode.AndroidTestToken);

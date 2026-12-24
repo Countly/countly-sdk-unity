@@ -134,10 +134,8 @@ namespace Plugins.CountlySDK.Helpers
                     break;
                 }
 
-                // Add the remaining request count in RequestData
-                reqModel.RequestData += "&rr=" + (requests.Length - 1);
-
-                CountlyResponse response = await ProcessRequest(reqModel);
+                // "rr", the number of requests behind this one, is not stored, because it changes with every try
+                CountlyResponse response = await ProcessRequest($"{reqModel.RequestData}&rr={_requestRepo.Count - 1}");
 
                 if (!response.IsSuccess) {
                     Log.Verbose($"[RequestCountlyHelper] SendQueuedRequests, Request failed. Response: [{response.ToString()}]");
@@ -183,9 +181,7 @@ namespace Plugins.CountlySDK.Helpers
             string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
 
             foreach (CountlyRequestModel request in _requestRepo.Models.ToArray()) {
-                // "rr" is added in memory on every send attempt and is not part of the stored request
                 request.RequestData = string.Join("&", request.RequestData.Split('&')
-                    .Where(param => !param.StartsWith("rr="))
                     .Select(param => param.StartsWith("app_key=") ? appKeyParam : param));
                 _requestRepo.Update(request);
             }
@@ -204,10 +200,10 @@ namespace Plugins.CountlySDK.Helpers
         /// <summary>
         /// Sends a request to the server's input endpoint.
         /// </summary>
-        private Task<CountlyResponse> ProcessRequest(CountlyRequestModel model)
+        private Task<CountlyResponse> ProcessRequest(string data)
         {
-            Log.Verbose($"[RequestCountlyHelper] ProcessRequest, request: [{model}]");
-            return SendAsync(_countlyUtils.ServerInputUrl, model.RequestData);
+            Log.Verbose($"[RequestCountlyHelper] ProcessRequest, request: [{data}]");
+            return SendAsync(_countlyUtils.ServerInputUrl, data);
         }
 
         /// <summary>
@@ -222,23 +218,16 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Decides whether to use a POST or GET method based on configuration and request size, and then send the request accordingly.
+        /// Sends the request as a form POST, with its data in the body.
         /// </summary>
-        private async Task<CountlyResponse> SendAsync(string uri, string data)
+        private Task<CountlyResponse> SendAsync(string uri, string data)
         {
-            bool shouldPost = _config.IsForcedHttpPostEnabled() || data.Length > 2000;
-
 #if UNITY_WEBGL
-            // There is not HTTP GET for WebGL. We always do a HTTP POST
+            // WebGL has no HttpWebRequest, so the request goes through UnityWebRequest
             Log.Debug($"[RequestCountlyHelper] SendAsync, Calling StartProcessRequestRoutine for WebGL");
-            return await StartProcessRequestRoutine(uri, data);
+            return StartProcessRequestRoutine(uri, data);
 #else
-            if (shouldPost) {
-                Log.Debug($"[RequestCountlyHelper] SendAsync, Using HTTP POST");
-                return await Task.Run(() => PostAsync(uri, data));
-            }
-            Log.Debug($"[RequestCountlyHelper] SendAsync, Using HTTP GET");
-            return await Task.Run(() => GetAsync(uri, data));
+            return Task.Run(() => PostAsync(uri, data));
 #endif
         }
 
@@ -247,6 +236,8 @@ namespace Plugins.CountlySDK.Helpers
         /// them to the server. Set by the tests only.
         /// </summary>
         internal static Func<string, Task<CountlyResponse>> ImmediateRequestSender;
+
+        private const int MaxRedirects = 5;
 
         /// <summary>
         /// Sends a request right away, outside the request queue, with the base request parameters, and returns the
@@ -260,7 +251,7 @@ namespace Plugins.CountlySDK.Helpers
             if (sender != null) {
                 return sender(requestModel.RequestData);
             }
-            return ProcessRequest(requestModel);
+            return ProcessRequest(requestModel.RequestData);
         }
 
         /// <summary>
@@ -287,102 +278,107 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Makes an Asynchronous GET request to the Countly server.
+        /// Sends the data to the Countly server as a form POST, also to the address the server redirects to. A failed
+        /// request gives a response that is not successful, and never an exception.
         /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="data"></param>
-        /// <returns></returns>
-        internal async Task<CountlyResponse> GetAsync(string uri, string data)
-        {
-            Log.Verbose($"[RequestCountlyHelper] GetAsync, calling with request: [{uri}], params: [{data}]");
-
-            CountlyResponse countlyResponse = new CountlyResponse();
-            string query = AddChecksum(data);
-            string url = uri + query;
-
-            try {
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
-                using (HttpWebResponse response = (HttpWebResponse)await request.GetResponseAsync()) {
-                    int code = (int)response.StatusCode;
-                    using (Stream stream = response.GetResponseStream())
-                    using (StreamReader reader = new StreamReader(stream)) {
-                        string res = await reader.ReadToEndAsync();
-
-                        countlyResponse.Data = res;
-                        countlyResponse.StatusCode = code;
-                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
-                    }
-                }
-            } catch (WebException ex) {
-                countlyResponse.ErrorMessage = ex.Message;
-                if (ex.Response != null) {
-                    HttpWebResponse response = (HttpWebResponse)ex.Response;
-                    int code = (int)response.StatusCode;
-                    using (Stream stream = ex.Response.GetResponseStream())
-                    using (StreamReader reader = new StreamReader(stream)) {
-                        string res = await reader.ReadToEndAsync();
-                        countlyResponse.StatusCode = code;
-                        countlyResponse.Data = res;
-                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
-                    }
-                }
-            }
-
-            Log.Verbose($"[RequestCountlyHelper] GetAsync, Request URL: [{url}], Params: [{query}], Response: [{countlyResponse.ToString()}]");
-            return countlyResponse;
-        }
-
-        /// <summary>
-        /// Makes an Asynchronous POST request to the Countly server.
-        /// </summary>
-        /// <param name="uri"></param>
-        /// <param name="data"></param>
-        /// <returns></returns>
+        /// <param name="uri">the URL to send to</param>
+        /// <param name="data">the url encoded request data, without the checksum</param>
+        /// <returns>the answer</returns>
         internal async Task<CountlyResponse> PostAsync(string uri, string data)
         {
             CountlyResponse countlyResponse = new CountlyResponse();
 
             try {
-                string query = AddChecksum(data);
-                byte[] dataBytes = Encoding.ASCII.GetBytes(query);
-
-                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
-                request.ContentLength = dataBytes.Length;
-                request.ContentType = "application/x-www-form-urlencoded";
-                request.Method = "POST";
-
-                using (Stream requestBody = request.GetRequestStream()) {
-                    await requestBody.WriteAsync(dataBytes, 0, dataBytes.Length);
+                byte[] dataBytes = Encoding.ASCII.GetBytes(AddChecksum(data));
+                HttpWebResponse response = await SendFormAsync(new Uri(uri), dataBytes);
+                int redirects = 0;
+                while (redirects < MaxRedirects && TryGetRedirect(response.ResponseUri, (int)response.StatusCode, response.Headers["Location"], out Uri target)) {
+                    redirects++;
+                    Log.Debug($"[RequestCountlyHelper] PostAsync, The server redirects to: [{target}]");
+                    response.Dispose();
+                    response = await SendFormAsync(target, dataBytes);
                 }
 
-                using (HttpWebResponse response = (HttpWebResponse)await request.GetResponseAsync()) {
-                    int code = (int)response.StatusCode;
-                    using (Stream stream = response.GetResponseStream())
-                    using (StreamReader reader = new StreamReader(stream)) {
-                        string res = await reader.ReadToEndAsync();
-
-                        countlyResponse.Data = res;
-                        countlyResponse.StatusCode = code;
-                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
+                using (response) {
+                    // everything the headers say is kept first, because the connection can break off within the body
+                    countlyResponse.StatusCode = (int)response.StatusCode;
+                    if (countlyResponse.StatusCode < 200 || countlyResponse.StatusCode >= 300) {
+                        countlyResponse.ErrorMessage = $"The remote server returned an error: ({countlyResponse.StatusCode}) {response.StatusDescription}.";
                     }
-                }
-            } catch (WebException ex) {
-                countlyResponse.ErrorMessage = ex.Message;
-                if (ex.Response != null) {
-                    HttpWebResponse response = (HttpWebResponse)ex.Response;
-                    int code = (int)response.StatusCode;
-                    using (Stream stream = ex.Response.GetResponseStream())
-                    using (StreamReader reader = new StreamReader(stream)) {
-                        string res = await reader.ReadToEndAsync();
-                        countlyResponse.StatusCode = code;
-                        countlyResponse.Data = res;
-                        countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
+                    if (countlyResponse.StatusCode >= 300 && countlyResponse.StatusCode < 400) {
+                        string reason = redirects == MaxRedirects
+                            ? $"after [{MaxRedirects}] redirects that were followed, so the request is given up. Check whether your server redirects in a circle."
+                            : "which is not followed. Set the final server URL if your server has moved.";
+                        Log.Warning($"[RequestCountlyHelper] PostAsync, The server redirects to: [{response.Headers["Location"]}] with the status: [{countlyResponse.StatusCode}], {reason}");
                     }
+
+                    using (StreamReader reader = new StreamReader(response.GetResponseStream())) {
+                        countlyResponse.Data = await reader.ReadToEndAsync();
+                    }
+                    SetSuccess(uri, ref countlyResponse);
                 }
+            } catch (Exception ex) {
+                // a connection that is closed early gives an IOException or an ObjectDisposedException
+                countlyResponse.ErrorMessage = countlyResponse.ErrorMessage ?? ex.Message;
             }
 
             Log.Verbose($"[RequestCountlyHelper] PostAsync, Request URL: [{uri}], Body: [{data}], Response: [{countlyResponse.ToString()}]");
             return countlyResponse;
+        }
+
+        /// <summary>
+        /// Sends one form POST and returns its answer, also when that is an error or a redirect. A redirect is not
+        /// followed here, because the automatic one sends a GET without the data.
+        /// </summary>
+        /// <param name="uri">the URL to send to</param>
+        /// <param name="body">the form data</param>
+        /// <returns>the answer</returns>
+        private static async Task<HttpWebResponse> SendFormAsync(Uri uri, byte[] body)
+        {
+            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
+            request.ContentLength = body.Length;
+            request.ContentType = "application/x-www-form-urlencoded";
+            request.Method = "POST";
+            request.AllowAutoRedirect = false;
+            // some proxies refuse the "Expect: 100-continue" header that a POST gets by default
+            request.ServicePoint.Expect100Continue = false;
+
+            try {
+                using (Stream requestBody = request.GetRequestStream()) {
+                    await requestBody.WriteAsync(body, 0, body.Length);
+                }
+                return (HttpWebResponse)await request.GetResponseAsync();
+            } catch (WebException ex) when (ex.Response is HttpWebResponse) {
+                return (HttpWebResponse)ex.Response;
+            }
+        }
+
+        /// <summary>
+        /// Reads where an answer redirects a POST to. Only a redirect to the same endpoint is one to follow, and none
+        /// from HTTPS to HTTP, because it would send the data unencrypted.
+        /// </summary>
+        /// <param name="uri">the URL that answered</param>
+        /// <param name="statusCode">status code of the answer</param>
+        /// <param name="location">the "Location" header of the answer, or null</param>
+        /// <param name="target">the URL to repeat the request at</param>
+        /// <returns>true when the request has to be repeated at the target</returns>
+        internal static bool TryGetRedirect(Uri uri, int statusCode, string location, out Uri target)
+        {
+            target = null;
+            bool isRedirect = statusCode == 301 || statusCode == 302 || statusCode == 307 || statusCode == 308;
+            return isRedirect && Uri.TryCreate(uri, location, out target)
+                && (target.Scheme == Uri.UriSchemeHttps || (target.Scheme == Uri.UriSchemeHttp && uri.Scheme == Uri.UriSchemeHttp))
+                // a network's login page can answer in place of an "http" server. It usually has a path of its own, so it
+                // gets no data
+                && GetEndpoint(target) == GetEndpoint(uri);
+        }
+
+        /// <summary>
+        /// Returns the last part of the URL's path, which names the endpoint, for example "i" or "sdk".
+        /// </summary>
+        private static string GetEndpoint(Uri uri)
+        {
+            return uri.Segments[uri.Segments.Length - 1].Trim('/');
         }
 
         /// <summary>
@@ -441,11 +437,25 @@ namespace Plugins.CountlySDK.Helpers
                 countlyResponse.Data = webRequest.downloadHandler.text;
                 countlyResponse.ErrorMessage = webRequest.error;
                 countlyResponse.StatusCode = code;
-                countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
+                SetSuccess(uri, ref countlyResponse);
                 Log.Debug($"[RequestCountlyHelper] ProcessRequestCoroutine, Request URL: [{uri}], Body: [{body}], Response: [{countlyResponse}]");
             }
             Log.Debug($"[RequestCountlyHelper] ProcessRequestCoroutine, Process completed invoking callback.");
             callback?.Invoke(countlyResponse);
+        }
+
+        /// <summary>
+        /// Sets whether the server accepted the request. When it did not and there is no error message yet, the new one
+        /// says that the answer is not one of a Countly server.
+        /// </summary>
+        /// <param name="uri">the endpoint that answered</param>
+        /// <param name="countlyResponse">the answer with its status and data, changed in place</param>
+        private void SetSuccess(string uri, ref CountlyResponse countlyResponse)
+        {
+            countlyResponse.IsSuccess = IsSuccess(uri, countlyResponse);
+            if (!countlyResponse.IsSuccess && string.IsNullOrEmpty(countlyResponse.ErrorMessage)) {
+                countlyResponse.ErrorMessage = $"The answer with the status ({countlyResponse.StatusCode}) is not one of a Countly server.";
+            }
         }
 
         /// <summary>

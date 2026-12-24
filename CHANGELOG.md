@@ -3,6 +3,8 @@
 * ! Minor breaking change ! Repeated calls of the same "UserProfile" method for the same property are now combined until they are saved, for example two calls of "IncrementBy" add up. Different changes of the same property are sent one after the other. Until now only the latest call was sent.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib" and has no sample "google-services.xml" any more. Put the file of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder when you update.
 * ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view. View IDs keep working. A view that the app never stops also starts again, so stop it when its screen closes.
+* ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated and no longer needed.
+* ! Minor breaking change ! Set the final server URL if yours redirects. The SDK follows a redirect only to the same endpoint, such as "/i", never from "https" to "http" and never with the status 303. On WebGL the browser drops the data of a request redirected with 301, 302 or 303.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving every log message of the SDK and its "LogLevel", also while logging is disabled. The listener is called inside the SDK's own calls, so it should return quickly and must not call the SDK.
 * Added the health check feature. The SDK now sends a health check request once after each initialization. Like any request, it updates the user's last seen time on the server.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
@@ -26,6 +28,7 @@
 * Fixed a bug where the server ignored the second of two equal requests from the same millisecond, for example two equal user property changes. Every request and event now has its own timestamp.
 * Fixed a bug where the request queue could stop sending after an unexpected network error.
 * Fixed a bug where the breadcrumbs of a crash report were sent again with every later one. They are now cleared after each report, and when the "Crashes" consent is removed.
+* Fixed a bug where a request got one more "rr" parameter with every failed try, and where the number in it did not go down while the queue was sent.
 * Fixed a bug where the segmentation of sent events stayed in the local database, so that the database grew with every event and recording events became slower over time.
 * Fixed a bug where calls before "Init" threw an exception into the app. They are now ignored with a warning. For this, features such as "Countly.Instance.Events" are no longer null before "Init". Use "Countly.Instance.IsSDKInitialized" to check if the SDK has started.
 * Fixed a bug where no call worked any more after the scene with the Countly prefab was loaded a second time.
@@ -39,8 +42,10 @@
 * Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing, so that the values of "Set", "Increment" and the other calls before it were lost.
 * Fixed a bug where a "UserProfile" value that has no JSON form, such as a "Vector3", kept all other custom values from being saved.
 * Fixed a bug where a device ID change from a background thread, for example in the callback of a login, was not stored and not sent to the server.
+* Fixed a bug where an invalid server URL was not reported at init, and where no data arrived when the URL ended with several "/" characters. The SDK now logs an error for the first and removes the characters with a warning.
+* Fixed a bug where a failed "RemoteConfigs.Update" had no error message when something other than a Countly server answered, for example the login page of a network.
 * The deprecated "RecordOpenViewAsync", "RecordCloseViewAsync" and the "SendCrashReportAsync" overload with a "LogType" now log a warning that names the call to use instead.
-* Invalid configuration values and a second "Init" call are now logged at warning level instead of error level. Messages of the SDK's own session handling, such as a session that has not started yet, are now logged at debug level.
+* Invalid configuration values, except the server URL, and a second "Init" call are now logged at warning level instead of error level. Messages of the SDK's own session handling, such as a session that has not started yet, are now logged at debug level.
 * Fixed a bug where no event of a user was sent any more after a text was cut in the middle of an emoji, or after many events with many details waited together. The events that were kept back are sent after the update.
 * Fixed a bug where a user property or a crash report was lost when a text in it was cut in the middle of an emoji.
 * Fixed a bug where Unity left the push library out of Android builds, so that no push notification arrived. The library now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.

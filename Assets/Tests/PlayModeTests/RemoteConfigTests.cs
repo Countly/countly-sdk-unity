@@ -24,16 +24,13 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// Initializes the SDK for the local server, without a session, so that it sends nothing by itself.
         /// </summary>
-        private Countly InitSDK(bool consentRequired = false, bool post = false)
+        private Countly InitSDK(bool consentRequired = false)
         {
             CountlyConfiguration config = new CountlyConfiguration(AppKey, _server.Url)
                 .SetDeviceId(DeviceId)
                 .DisableHealthCheck()
                 .SetRequiresConsent(consentRequired);
             config.DisableAutomaticSessionTracking();
-            if (post) {
-                config.EnableForcedHttpPost();
-            }
 
             Countly.Instance.Init(config);
             return Countly.Instance;
@@ -46,25 +43,16 @@ namespace Assets.Tests.PlayModeTests
         [UnityTest]
         public IEnumerator Update_ReturnsTheValuesOfTheServer()
         {
-            yield return UpdateAndCheckValues(post: false);
-        }
-
-        /// <summary>
-        /// With forced HTTP POST, the same request goes as a POST and gets the same answer.
-        /// </summary>
-        [UnityTest]
-        public IEnumerator Update_WithForcedPost_ReturnsTheValuesOfTheServer()
-        {
-            yield return UpdateAndCheckValues(post: true);
+            yield return UpdateAndCheckValues();
         }
 
         /// <summary>
         /// Sets values of every type on the server, updates, and checks the request and the values the game gets.
         /// </summary>
-        private IEnumerator UpdateAndCheckValues(bool post)
+        private IEnumerator UpdateAndCheckValues()
         {
             _server.RemoteConfig = "{\"level_speed\":5,\"welcome\":\"Hello\",\"ads\":false,\"shop\":{\"price\":1.5}}";
-            Countly cly = InitSDK(post: post);
+            Countly cly = InitSDK();
             Assert.IsNull(cly.RemoteConfigs.Configs);
 
             Task<CountlyResponse> update = cly.RemoteConfigs.Update();
@@ -78,7 +66,8 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(1.5, (double)((JObject)cly.RemoteConfigs.Configs["shop"])["price"]);
 
             NameValueCollection request = _server.Requests().Single();
-            Assert.AreEqual(post ? "POST" : "GET", request[MockServer.MethodKey]);
+            Assert.AreEqual("POST", request[MockServer.MethodKey]);
+            Assert.AreEqual("", request[MockServer.QueryKey]);
             Assert.AreEqual("/o/sdk", request[MockServer.PathKey]);
             Assert.AreEqual("fetch_remote_config", request["method"]);
             Assert.AreEqual(AppKey, request["app_key"]);
@@ -125,6 +114,7 @@ namespace Assets.Tests.PlayModeTests
 
         /// <summary>
         /// A refused request, a server that is down and an answer that is not a JSON object leave the values as they are.
+        /// An error status is named in the error message.
         /// </summary>
         [UnityTest]
         public IEnumerator Update_FailedRequestKeepsTheValues()
@@ -146,6 +136,7 @@ namespace Assets.Tests.PlayModeTests
             Task<CountlyResponse> refused = cly.RemoteConfigs.Update();
             yield return refused.AsCoroutine();
             Assert.IsFalse(refused.Result.IsSuccess);
+            StringAssert.Contains("(503)", refused.Result.ErrorMessage);
             Assert.AreEqual(5, cly.RemoteConfigs.Configs.Single().Value);
         }
 

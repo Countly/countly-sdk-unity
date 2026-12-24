@@ -375,7 +375,7 @@ namespace Assets.Tests.PlayModeTests
         public void ChangeDeviceIdWithoutMergeWithRecordedValue_A_CNR()
         {
             Countly cly = Countly.Instance;
-            cly.Init(TestUtility.CreateBaseConfig().EnableLogging());
+            cly.Init(TestUtility.CreateBaseConfig());
             TestUtility.ValidateRQEQSize(cly, 1, 0);
             cly.RequestHelper._requestRepo.Clear();
 
