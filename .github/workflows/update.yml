@@ -1,0 +1,155 @@
+# Updates an app from the last release, the way a developer does: imports the new package over the old one. Before the
+# update the app records data without a network. After it, the data has to arrive, and the app has to build.
+name: Update from the last release
+
+on:
+  push:
+    branches: [staging]
+  pull_request:
+    paths:
+      - .github/workflows/update.yml
+      - .github/package-test/**
+      - .github/scripts/make_package.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UNITY_VERSION: 6000.3.17f1
+
+jobs:
+  unity-license:
+    name: Check Unity license secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      # Pull requests from forks and from Dependabot get no secrets, so the Unity job is skipped instead of failing.
+      - name: Check secrets
+        id: check
+        env:
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: echo "available=${UNITY_PASSWORD:+true}" >> "$GITHUB_OUTPUT"
+
+  update:
+    name: Update of an app
+    needs: unity-license
+    if: needs.unity-license.outputs.available == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Make a new project
+        run: |
+          mkdir -p project/Assets/Editor
+          cp .github/package-test/SetUpProject.cs project/Assets/Editor/
+
+      - name: Get the package of the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download --pattern '*.unitypackage' --output project/countly.unitypackage
+
+      - name: Import the package of the last release
+        uses: game-ci/unity-builder@adaf7cd8f42fd48fbbf2d4f5f67ca30d87f819f1 # v5.0.1
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          projectPath: project
+          targetPlatform: Android
+          buildMethod: SetUpProject.Run
+          versioning: None
+
+      - name: Add the test of the last release
+        run: |
+          mkdir project/Assets/PackageTests
+          cp .github/package-test/PackageTests.asmdef .github/package-test/LastReleaseTests.cs project/Assets/PackageTests/
+
+      - name: Record data with the last release
+        id: before
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          # The image that the other steps use, so that this job gets only one.
+          customImage: unityci/editor:ubuntu-${{ env.UNITY_VERSION }}-android-3
+          projectPath: project
+          testMode: playmode
+          artifactsPath: artifacts/before
+
+      - name: Make the new package
+        run: python3 .github/scripts/make_package.py project/countly.unitypackage
+
+      # An import adds and replaces files, and never deletes one. CHANGELOG.md tells to delete this folder.
+      - name: Delete what the update no longer has
+        run: |
+          sudo rm -rf project/Assets/Countly/Plugins/Android/Notifications project/Assets/Countly/Plugins/Android/Notifications.meta
+          sudo rm project/Assets/PackageTests/LastReleaseTests.cs project/Assets/PackageTests/LastReleaseTests.cs.meta
+
+      - name: Import the new package over the old one
+        uses: game-ci/unity-builder@adaf7cd8f42fd48fbbf2d4f5f67ca30d87f819f1 # v5.0.1
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          projectPath: project
+          targetPlatform: Android
+          buildMethod: SetUpProject.Run
+          versioning: None
+
+      - name: Add the test of the update
+        run: cp .github/package-test/TestServer.cs .github/package-test/UpdateTests.cs project/Assets/PackageTests/
+
+      - name: Look for the data with the new version
+        id: after
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          customImage: unityci/editor:ubuntu-${{ env.UNITY_VERSION }}-android-3
+          projectPath: project
+          testMode: playmode
+          artifactsPath: artifacts/after
+
+      - name: Report the tests
+        if: ${{ !cancelled() && steps.before.outcome == 'success' }}
+        run: python3 .github/scripts/test_report.py --results artifacts/after --title "Tests after the update" --out "$RUNNER_TEMP"
+
+      - name: Build an Android app
+        uses: game-ci/unity-builder@adaf7cd8f42fd48fbbf2d4f5f67ca30d87f819f1 # v5.0.1
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ env.UNITY_VERSION }}
+          projectPath: project
+          targetPlatform: Android
+          versioning: None
+
+      - name: Check that the Android app has the push library
+        run: bash .github/scripts/check_push_library.sh build
