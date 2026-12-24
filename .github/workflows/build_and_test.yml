@@ -74,6 +74,8 @@ jobs:
           githubToken: ${{ github.token }}
           checkName: Unity test results
           coverageOptions: generateAdditionalMetrics;generateHtmlReport;generateBadgeReport;dontClear;assemblyFilters:+Countly.Core
+          # A pull request always plays the same random games, so that only its own change can fail them. A merge plays new ones.
+          customParameters: ${{ github.event_name == 'push' && format('-firstRandomGame {0}00', github.run_number) || '' }}
 
       - name: Upload test results
         if: always()

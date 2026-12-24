@@ -87,6 +87,8 @@ jobs:
           testMode: ${{ matrix.where == 'an IL2CPP app' && 'standalone' || 'playmode' }}
           githubToken: ${{ github.token }}
           checkName: Unity test results (${{ matrix.where }}, ${{ matrix.unityVersion }})
+          # A merge plays new random games, as in "Build and Test".
+          customParameters: ${{ github.event_name == 'push' && format('-firstRandomGame {0}00', github.run_number) || '' }}
 
       - name: Check that the test app is an IL2CPP app
         if: matrix.where == 'an IL2CPP app'
