@@ -3,6 +3,8 @@
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib". Put the "google-services.xml" of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder.
 * ! Minor breaking change ! Repeated calls of the same "UserProfile" method for the same property are now combined until they are saved, for example two calls of "IncrementBy" add up. Until now only the last call was sent.
 * ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view.
+* ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated.
+* ! Minor breaking change ! The SDK no longer follows every redirect. Set the final server URL if yours redirects.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving the SDK's log messages, also while logging is disabled.
 * Added the health check feature. The SDK now sends a health check request once after each initialization.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
@@ -21,6 +23,7 @@
 * Fixed a bug where "Init" threw an exception when the local database was damaged or in use by a second copy of the app.
 * Fixed a bug where no call worked any more after the scene with the Countly prefab was loaded a second time.
 * Fixed a bug where some invalid values, such as a null breadcrumb, threw an exception into the app.
+* Fixed a bug where an invalid server URL was not reported at init, and where no data arrived when the URL ended with several "/" characters.
 * Fixed a bug where an exception thrown on every frame was reported on every frame. It is now reported once per minute.
 * Fixed a bug where errors reported with "SendCrashReportAsync" could be lost, for example when they came from a background thread or had no stack trace.
 * Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.
@@ -40,6 +43,7 @@
 * Fixed a bug where a request that was queued while others were being sent waited for up to a minute.
 * Fixed a bug where the local database grew with every event, so that recording events became slower over time.
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server.
+* Fixed a bug where a failed "RemoteConfigs.Update" had no error message when something other than a Countly server answered.
 * Fixed a bug where pending "UserProfile" changes could be saved for the next user, sent twice or lost.
 * Fixed a bug where one "UserProfile" value without a JSON form, such as a "Vector3", kept all other custom values from being saved.
 * Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing.

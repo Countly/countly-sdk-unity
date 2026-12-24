@@ -210,8 +210,15 @@ namespace Plugins.CountlySDK
                 throw new ArgumentNullException(configuration.GetAppKey(), "App Key is required.");
             }
 
-            if (configuration.GetServerUrl()[configuration.GetServerUrl().Length - 1] == '/') {
-                configuration.ServerUrl = configuration.GetServerUrl().Remove(configuration.GetServerUrl().Length - 1);
+            string serverUrl = configuration.GetServerUrl().Trim();
+            if (serverUrl.EndsWith("/", StringComparison.Ordinal)) {
+                _logHelper.Warning($"[Countly] InitInternal, The server URL: [{serverUrl}] ends with \"/\", which is removed.");
+                serverUrl = serverUrl.TrimEnd('/');
+            }
+            configuration.ServerUrl = serverUrl;
+
+            if (!CountlyUtils.IsValidServerUrl(serverUrl)) {
+                _logHelper.Error($"[Countly] InitInternal, Invalid server URL: [{serverUrl}]. Requests to it can fail, because it is not an absolute \"http\" or \"https\" URL without a query and a fragment.");
             }
 
             _logHelper.Debug($"[Countly] InitInternal, SDK initialized with the URL: [{configuration.GetServerUrl()}] and the appKey: [{configuration.GetAppKey()}]");
@@ -223,12 +230,15 @@ namespace Plugins.CountlySDK
             }
             _logHelper.Debug($"[Countly] InitInternal, Final session duration: [{configuration.GetUpdateSessionTimerDelay()}]");
 
-            if (configuration.IsForcedHttpPostEnabled()) {
-                _logHelper.Debug("[Countly] InitInternal, Forced HTTP POST enabled.");
-            }
-
             if (configuration.GetParameterTamperingProtectionSalt() != null) {
                 _logHelper.Debug("[Countly] InitInternal, Parameter Tampering Protection enabled.");
+            }
+
+#pragma warning disable CS0618
+            if (configuration.IsForcedHttpPostEnabled()) {
+#pragma warning restore CS0618
+                _logHelper.Warning("[Countly] InitInternal, \"EnableForcedHttpPost\" and \"EnablePost\" are deprecated and have no effect, because every request is sent as an HTTP POST.");
+                _logHelper.RecordLogCode("w120");
             }
 
             if (configuration.GetNotificationMode() != TestMode.None) {
@@ -421,8 +431,9 @@ namespace Plugins.CountlySDK
                 _logHelper.Info($"[Countly] ChangeServerUrl, serverUrl: [{serverUrl}]");
 
                 string url = serverUrl?.TrimEnd('/');
-                if (!Utils.IsValidServerUrl(url)) {
+                if (!CountlyUtils.IsValidServerUrl(url)) {
                     _logHelper.Error($"[Countly] ChangeServerUrl, Invalid server URL: [{serverUrl}]. The current server URL stays in use.");
+                    _logHelper.RecordLogCode("e102");
                     return;
                 }
 
@@ -445,6 +456,7 @@ namespace Plugins.CountlySDK
 
                 if (Utils.IsNullEmptyOrWhitespace(appKey) || appKey == "YOUR_APP_KEY") {
                     _logHelper.Error($"[Countly] ChangeAppKey, Invalid app key: [{appKey}]. The current app key stays in use.");
+                    _logHelper.RecordLogCode("e103");
                     return;
                 }
 

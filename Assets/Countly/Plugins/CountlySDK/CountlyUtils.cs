@@ -51,7 +51,7 @@ namespace Plugins.CountlySDK
         /// </summary>
         /// <param name="serverUrl">server URL to check</param>
         /// <returns><c>true</c> if the server URL is valid; otherwise, <c>false</c>.</returns>
-        internal bool IsValidServerUrl(string serverUrl)
+        internal static bool IsValidServerUrl(string serverUrl)
         {
             return serverUrl != null
                 && serverUrl.Trim() == serverUrl

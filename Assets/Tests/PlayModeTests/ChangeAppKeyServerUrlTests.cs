@@ -90,7 +90,8 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// Changes the server URL to valid values, with and without trailing slashes, and to invalid values that must be ignored.
+        /// Changes the server URL to valid values, with and without trailing slashes, and to invalid values that must be ignored
+        /// and counted for the health check.
         /// The app key and the configuration stay as they are, and no request is created.
         /// </summary>
         [Test]
@@ -109,6 +110,7 @@ namespace Assets.Tests.PlayModeTests
                 cly.ChangeServerUrl(invalidUrl);
                 Assert.AreEqual("https://server-b.example/i?", cly.Utils.ServerInputUrl, $"URL: [{invalidUrl}]");
             }
+            Assert.AreEqual(invalidUrls.Length, cly.HealthCheck.Snapshot()["lc"]["e102"]?.Value<int>());
 
             cly.ChangeServerUrl("http://server-c.example:8080/countly/");
             Assert.AreEqual("http://server-c.example:8080/countly/i?", cly.Utils.ServerInputUrl);
@@ -223,6 +225,7 @@ namespace Assets.Tests.PlayModeTests
 
         /// <summary>
         /// Invalid, placeholder and same app keys are ignored: the key stays, the session keeps running and no request is created.
+        /// All but the same key are counted for the health check.
         /// </summary>
         [Test]
         public void ChangeAppKey_InvalidPlaceholderAndSameKeyAreIgnored()
@@ -236,6 +239,7 @@ namespace Assets.Tests.PlayModeTests
                 Assert.IsTrue(cly.Session.IsSessionInitiated);
                 TestUtility.ValidateRQEQSize(cly, 0, 0);
             }
+            Assert.AreEqual(4, cly.HealthCheck.Snapshot()["lc"]["e103"]?.Value<int>());
         }
 
         /// <summary>
