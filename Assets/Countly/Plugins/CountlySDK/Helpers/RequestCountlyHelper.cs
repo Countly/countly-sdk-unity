@@ -19,6 +19,9 @@ namespace Plugins.CountlySDK.Helpers
     public class RequestCountlyHelper
     {
         private bool _isQueueBeingProcess;
+
+        /// <summary>Whether ProcessQueue was called while it was running, so that a request may wait which the running pass does not send.</summary>
+        private bool _processAgain;
         private volatile bool _isSendingStopped;
         private readonly CountlyLogHelper Log;
         private readonly CountlyUtils _countlyUtils;
@@ -79,6 +82,7 @@ namespace Plugins.CountlySDK.Helpers
         /// <summary>
         ///  An internal method which iterates a queue of requests and sends them for processing.
         ///  If a request fails, processing stops, and only successful requests are removed from the queue.
+        ///  A call that comes while the queue is being processed makes it run once more after the requests of the running pass.
         /// </summary>
         internal async Task ProcessQueue()
         {
@@ -89,55 +93,64 @@ namespace Plugins.CountlySDK.Helpers
 
             if (_isQueueBeingProcess) {
                 Log.Verbose("[RequestCountlyHelper] ProcessQueue, queue is being processed.");
+                _processAgain = true;
                 return;
             }
 
             _isQueueBeingProcess = true;
-            CountlyRequestModel[] requests = null;
 
             try {
-                requests = _requestRepo.Models.ToArray();
-                Log.Verbose($"[RequestCountlyHelper] ProcessQueue, request count: [{requests.Length}]");
-            } catch (Exception ex) {
-                Log.Warning($"[RequestCountlyHelper] ProcessQueue, exception occurred while converting Models to array. Exception: {ex}");
-                _isQueueBeingProcess = false;
-                return;
-            }
-
-            // make sure that flag is corrected and exit
-            if (requests.Length == 0) {
-                Log.Verbose("[RequestCountlyHelper] ProcessQueue, Request Queue is empty. Returning.");
-                _isQueueBeingProcess = false;
-                return;
-            }
-
-            try {
-                foreach (CountlyRequestModel reqModel in requests) {
-                    // The queue can be flushed or filtered while a request is on its way
-                    if (_isSendingStopped || !IsFirstInQueue(reqModel)) {
-                        break;
-                    }
-
-                    // "rr", the number of requests behind this one, is not stored, because it changes with every try
-                    CountlyResponse response = await ProcessRequest($"{reqModel.RequestData}&rr={_requestRepo.Count - 1}");
-
-                    if (!response.IsSuccess) {
-                        Log.Verbose($"[RequestCountlyHelper] ProcessQueue, Request failed. Response: [{response.ToString()}]");
-                        if (response.StatusCode > 0) {
-                            Log.HealthCheck?.LogFailedNetworkRequest(response.StatusCode, response.Data);
-                        }
-                        break;
-                    }
-
-                    if (!_isSendingStopped && IsFirstInQueue(reqModel)) {
-                        _requestRepo.Dequeue();
-                    }
-                }
+                bool allSent;
+                do {
+                    _processAgain = false;
+                    allSent = await SendQueuedRequests();
+                } while (allSent && _processAgain && !_isSendingStopped);
             } finally {
                 _isQueueBeingProcess = false;
             }
 
             Log.Verbose("[RequestCountlyHelper] ProcessQueue, _isQueueBeingProcess is false");
+        }
+
+        /// <summary>
+        /// Sends the requests that are in the queue at the time of the call, the oldest first, and removes each one the server accepted.
+        /// </summary>
+        /// <returns>false when a request failed, which stops the sending</returns>
+        private async Task<bool> SendQueuedRequests()
+        {
+            CountlyRequestModel[] requests;
+
+            try {
+                requests = _requestRepo.Models.ToArray();
+                Log.Verbose($"[RequestCountlyHelper] SendQueuedRequests, request count: [{requests.Length}]");
+            } catch (Exception ex) {
+                Log.Warning($"[RequestCountlyHelper] SendQueuedRequests, exception occurred while converting Models to array. Exception: {ex}");
+                return false;
+            }
+
+            foreach (CountlyRequestModel reqModel in requests) {
+                // The queue can be flushed or filtered while a request is on its way
+                if (_isSendingStopped || !IsFirstInQueue(reqModel)) {
+                    break;
+                }
+
+                // "rr", the number of requests behind this one, is not stored, because it changes with every try
+                CountlyResponse response = await ProcessRequest($"{reqModel.RequestData}&rr={_requestRepo.Count - 1}");
+
+                if (!response.IsSuccess) {
+                    Log.Verbose($"[RequestCountlyHelper] SendQueuedRequests, Request failed. Response: [{response.ToString()}]");
+                    if (response.StatusCode > 0) {
+                        Log.HealthCheck?.LogFailedNetworkRequest(response.StatusCode, response.Data);
+                    }
+                    return false;
+                }
+
+                if (!_isSendingStopped && IsFirstInQueue(reqModel)) {
+                    _requestRepo.Dequeue();
+                }
+            }
+
+            return true;
         }
 
         /// <summary>

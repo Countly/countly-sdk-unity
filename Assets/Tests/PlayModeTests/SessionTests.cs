@@ -7,6 +7,7 @@ using System.Collections.Specialized;
 using Newtonsoft.Json.Linq;
 using Plugins.CountlySDK.Enums;
 using System.Collections;
+using UnityEngine;
 using UnityEngine.TestTools;
 using System.Linq;
 using System;
@@ -253,6 +254,152 @@ namespace Assets.Tests.PlayModeTests
             // RQ will have Consent change request and Session begin request
             Countly.Instance.Consents.GiveConsent(new Consents[] { Consents.Sessions });
             Assert.AreEqual(2, Countly.Instance.Session._requestCountlyHelper._requestRepo.Count);
+        }
+
+        /// <summary>
+        /// Removing the 'Sessions' consent while a session is running ends that session.
+        /// Exactly one 'end_session' request with the session duration is queued, before the consent request
+        /// that carries the removed consent, and the session is no longer extended afterwards.
+        /// </summary>
+        [Test]
+        public void SessionEnd_SessionsConsentRemoved()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfigConsent(new Consents[] { Consents.Sessions }));
+            Countly cly = Countly.Instance;
+            Assert.IsTrue(cly.Session.IsSessionInitiated);
+            cly.RequestHelper._requestRepo.Clear();
+            cly.Session._lastSessionRequestTime = DateTime.Now.AddSeconds(-2);
+
+            cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
+
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
+            TestUtility.ValidateRQEQSize(cly, 2, 0);
+
+            NameValueCollection endSession = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            AssertSessionRequest(endSession, "end_session");
+            Assert.AreEqual("2", endSession.Get("session_duration"));
+            Assert.IsNull(endSession.Get("consent"));
+
+            NameValueCollection consent = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            Assert.IsNull(consent.Get("end_session"));
+            Assert.IsFalse(JObject.Parse(consent.Get("consent")).Value<bool>("sessions"));
+        }
+
+        /// <summary>
+        /// Removing the 'Sessions' consent with an empty queue sends both the end of the session and the consent request
+        /// right away. The second one is queued while the first one is still on its way to the server.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SessionEnd_SessionsConsentRemoved_SentAtOnce()
+        {
+            using (MockServer server = new MockServer()) {
+                CountlyConfiguration configuration = new CountlyConfiguration("app_key", server.Url).SetDeviceId("device_id").DisableHealthCheck();
+                configuration.SetRequiresConsent(true);
+                configuration.GiveConsent(new Consents[] { Consents.Sessions });
+                Countly.Instance.Init(configuration);
+                Countly cly = Countly.Instance;
+
+                yield return WaitUntilSent(cly);
+                int sentAtInit = server.Count;
+
+                cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
+                yield return WaitUntilSent(cly);
+
+                List<NameValueCollection> sent = server.Requests().Skip(sentAtInit).ToList();
+                Assert.AreEqual(2, sent.Count);
+                AssertSessionRequest(sent[0], "end_session");
+                Assert.IsFalse(JObject.Parse(sent[1].Get("consent")).Value<bool>("sessions"));
+            }
+        }
+
+        /// <summary>
+        /// Giving the 'Sessions' consent begins the session at once, also while the server has not answered yet.
+        /// Removing and giving it again in the meantime ends that session and begins another one.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SessionBegin_SessionsConsentGiven_ServerIsSlow()
+        {
+            using (MockServer server = new MockServer()) {
+                CountlyConfiguration configuration = new CountlyConfiguration("app_key", server.Url).SetDeviceId("device_id").DisableHealthCheck();
+                configuration.SetRequiresConsent(true);
+                Countly.Instance.Init(configuration);
+                Countly cly = Countly.Instance;
+                yield return WaitUntilSent(cly);
+                int sentAtInit = server.Count;
+
+                server.Hold();
+                cly.Consents.GiveConsent(new Consents[] { Consents.Sessions });
+                Assert.IsTrue(cly.Session.IsSessionInitiated);
+                cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
+                Assert.IsFalse(cly.Session.IsSessionInitiated);
+                cly.Consents.GiveConsent(new Consents[] { Consents.Sessions });
+                Assert.IsTrue(cly.Session.IsSessionInitiated);
+                server.Release();
+                yield return WaitUntilSent(cly);
+
+                string[] sent = server.Requests().Skip(sentAtInit)
+                    .Select(r => r.Get("begin_session") != null ? "begin" : r.Get("end_session") != null ? "end" : r.Get("consent") != null ? "consent" : "other").ToArray();
+                Assert.AreEqual(new[] { "consent", "begin", "end", "consent", "consent", "begin" }, sent);
+            }
+        }
+
+        /// <summary>
+        /// Waits until the server accepted every queued request. The time is well under the 60 seconds of the session timer,
+        /// which sends the queue too.
+        /// </summary>
+        private IEnumerator WaitUntilSent(Countly cly)
+        {
+            float end = Time.realtimeSinceStartup + 20f;
+            while (cly.RequestHelper._requestRepo.Count > 0 && Time.realtimeSinceStartup < end) {
+                yield return null;
+            }
+            Assert.AreEqual(0, cly.RequestHelper._requestRepo.Count, "requests that were not sent");
+        }
+
+        /// <summary>
+        /// Removing the 'Sessions' consent while no session is running sends only the consent request.
+        /// </summary>
+        [Test]
+        public void SessionEnd_SessionsConsentRemoved_NoSession()
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfigConsent(new Consents[] { Consents.Sessions });
+            configuration.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(configuration);
+            Countly cly = Countly.Instance;
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
+            cly.RequestHelper._requestRepo.Clear();
+
+            cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
+
+            TestUtility.ValidateRQEQSize(cly, 1, 0);
+            NameValueCollection consent = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            Assert.IsNull(consent.Get("end_session"));
+            Assert.IsFalse(JObject.Parse(consent.Get("consent")).Value<bool>("sessions"));
+        }
+
+        /// <summary>
+        /// Giving the 'Sessions' consent again after it was removed begins a new session,
+        /// after the consent request.
+        /// </summary>
+        [Test]
+        public void SessionBegin_SessionsConsentGivenAgain()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfigConsent(new Consents[] { Consents.Sessions }));
+            Countly cly = Countly.Instance;
+            cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
+            cly.RequestHelper._requestRepo.Clear();
+
+            cly.Consents.GiveConsent(new Consents[] { Consents.Sessions });
+
+            Assert.IsTrue(cly.Session.IsSessionInitiated);
+            TestUtility.ValidateRQEQSize(cly, 2, 0);
+
+            NameValueCollection consent = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            Assert.IsTrue(JObject.Parse(consent.Get("consent")).Value<bool>("sessions"));
+
+            NameValueCollection beginSession = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            AssertSessionRequest(beginSession, "begin_session", hasMetrics: true);
         }
 
         /// <summary>

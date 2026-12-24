@@ -54,6 +54,7 @@
 * Fixed a bug where, on iOS, the app crashed when a notification of another sender opened it, and a tap on a Countly notification that opened the closed app was not recorded.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed. The SDK now clears the push token on the server in these cases.
 * Fixed a bug where the "_locale" metric held the name of the device language, such as "German", instead of its code, such as "de". The server could not match it with the translations of a push notification.
+* Fixed a bug where a request that was queued while others were being sent waited for the next session update, up to a minute by default.
 
 ## 24.8.2
 * Fixed a bug where adding segmentation to a view more than once ("AddSegmentationToViewWithID"/"AddSegmentationToViewWithName") discarded every call after the first.
