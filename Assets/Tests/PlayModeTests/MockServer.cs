@@ -11,7 +11,8 @@ using Plugins.CountlySDK;
 namespace Assets.Tests.PlayModeTests
 {
     /// <summary>
-    /// Local HTTP server that answers like a Countly server and records the parameters of every request it gets.
+    /// Local HTTP server that answers like a Countly server and records the parameters of every request it gets, with
+    /// its method, path, query, content type, body and "Expect" header under the "__" keys.
     /// "/i" accepts every request with a result, whatever its "method" is; only "/o/sdk" answers a request for the remote
     /// config or the SDK behavior settings.
     /// </summary>
@@ -19,6 +20,10 @@ namespace Assets.Tests.PlayModeTests
     {
         internal const string PathKey = "__path";
         internal const string MethodKey = "__method";
+        internal const string QueryKey = "__query";
+        internal const string ContentTypeKey = "__content_type";
+        internal const string BodyKey = "__body";
+        internal const string ExpectKey = "__expect";
         internal readonly string Url;
         internal volatile bool Down;
 
@@ -33,6 +38,12 @@ namespace Assets.Tests.PlayModeTests
         /// know them.
         /// </summary>
         internal volatile string BehaviorSettings;
+
+        /// <summary>
+        /// URL of the server that every request is redirected to, and the status of the redirect. An empty URL gives a
+        /// relative address, so the server redirects to itself. Null answers the requests here.
+        /// </summary>
+        internal volatile Tuple<string, int> Redirect;
         private readonly HttpListener _listener = new HttpListener();
         private readonly List<NameValueCollection> _requests = new List<NameValueCollection>();
         private readonly ManualResetEventSlim _gate = new ManualResetEventSlim(true);
@@ -91,7 +102,7 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// Records each request and answers it, or answers with 503 while the server is down.
+        /// Records each request and answers it, or answers with 503 when the server was down as the request arrived.
         /// </summary>
         private void Serve()
         {
@@ -103,15 +114,21 @@ namespace Assets.Tests.PlayModeTests
                     return;
                 }
 
-                string data = context.Request.Url.Query.TrimStart('?');
+                string query = context.Request.Url.Query.TrimStart('?');
+                string requestBody = "";
                 if (context.Request.HasEntityBody) {
                     using (StreamReader reader = new StreamReader(context.Request.InputStream)) {
-                        data = reader.ReadToEnd();
+                        requestBody = reader.ReadToEnd();
                     }
                 }
-                NameValueCollection parameters = CountlyUtils.ParseQueryString(data);
+                NameValueCollection parameters = CountlyUtils.ParseQueryString(requestBody.Length > 0 ? requestBody : query);
                 parameters.Add(PathKey, context.Request.Url.AbsolutePath);
                 parameters.Add(MethodKey, context.Request.HttpMethod);
+                parameters.Add(QueryKey, query);
+                parameters.Add(ContentTypeKey, context.Request.ContentType ?? "");
+                parameters.Add(BodyKey, requestBody);
+                parameters.Add(ExpectKey, context.Request.Headers["Expect"] ?? "");
+                bool down = Down;
                 lock (_requests) {
                     _requests.Add(parameters);
                 }
@@ -125,8 +142,13 @@ namespace Assets.Tests.PlayModeTests
                         status = configured != null ? 200 : 400;
                         answer = configured ?? "{\"result\":\"Error while fetching remote config data.\"}";
                     }
+                    Tuple<string, int> redirect = Redirect;
+                    if (redirect != null) {
+                        status = redirect.Item2;
+                        context.Response.RedirectLocation = redirect.Item1 + parameters[PathKey];
+                    }
                     byte[] body = Encoding.UTF8.GetBytes(answer);
-                    context.Response.StatusCode = Down ? 503 : status;
+                    context.Response.StatusCode = down ? 503 : status;
                     context.Response.ContentType = "application/json";
                     context.Response.ContentLength64 = body.Length;
                     context.Response.OutputStream.Write(body, 0, body.Length);
