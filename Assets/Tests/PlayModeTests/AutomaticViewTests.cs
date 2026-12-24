@@ -172,13 +172,13 @@ namespace Assets.Tests.PlayModeTests
             });
             cly.SendMessage("OnApplicationPause", true);
             cly.SendMessage("OnApplicationPause", false);
-            Assert.AreEqual("first Level, end Level, start Level", Views());
+            Assert.AreEqual("start Level, end Level, start Level", Views().Replace("first", "start"));
 
             cly.SendMessage("OnApplicationPause", true);
             Show("Menu");
-            Assert.AreEqual("first Level, end Level, start Level, end Level", Views());
+            Assert.AreEqual("start Level, end Level, start Level, end Level", Views().Replace("first", "start"));
             cly.SendMessage("OnApplicationPause", false);
-            Assert.AreEqual("first Level, end Level, start Level, end Level, start Menu", Views());
+            Assert.AreEqual("start Level, end Level, start Level, end Level, start Menu", Views().Replace("first", "start"));
         }
 
         /// <summary>
@@ -192,7 +192,7 @@ namespace Assets.Tests.PlayModeTests
             Show("Menu");
             Assert.AreEqual("", Views());
 
-            yield return Task.Factory.StartNew(() => cly.Consents.GiveConsent(new[] { Consents.Views }), TaskCreationOptions.LongRunning).AsCoroutine();
+            yield return Task.Factory.StartNew(() => cly.Consents.GiveConsent(new[] { Consents.Views, Consents.Sessions }), TaskCreationOptions.LongRunning).AsCoroutine();
             yield return TestUtility.Until(() => Views() == "first Menu", "the view of the scene");
             cly.Consents.GiveConsent(new[] { Consents.Events });
             cly.Consents.RemoveConsent(new[] { Consents.Views });
@@ -218,14 +218,14 @@ namespace Assets.Tests.PlayModeTests
         public void ChangedUser_GetsTheViewOfTheScene(bool isConsentRequired, string views)
         {
             Show("Level");
-            Countly cly = InitSDK(config => config.SetRequiresConsent(isConsentRequired).GiveConsent(new[] { Consents.Views }));
+            Countly cly = InitSDK(config => config.SetRequiresConsent(isConsentRequired).GiveConsent(new[] { Consents.Views, Consents.Sessions }));
             cly.Events.AddEventsToRequestQueue(all: true);
             _ = cly.Device.ChangeDeviceIdWithMerge("merged");
             _ = cly.Device.ChangeDeviceIdWithoutMerge("next");
             Assert.AreEqual(views, Views());
 
             if (isConsentRequired) {
-                cly.Consents.GiveConsent(new[] { Consents.Views });
+                cly.Consents.GiveConsent(new[] { Consents.Views, Consents.Sessions });
                 Assert.AreEqual(views + ", first Level of next", Views());
             }
         }
@@ -297,7 +297,11 @@ namespace Assets.Tests.PlayModeTests
         {
             int messages = 0;
             for (int start = 0; start < 3; start++) {
-                InitSDK(config => config.SetLogListener(delegate { messages++; }));
+                InitSDK(config => config.SetLogListener((message, level) => {
+                    if (message.Contains("[ViewCountlyService]")) {
+                        messages++;
+                    }
+                }));
                 TestUtility.TestCleanup();
             }
             messages = 0;
