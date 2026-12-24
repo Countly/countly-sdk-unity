@@ -24,7 +24,8 @@ namespace Assets.Tests.PlayModeTests
         private MockServer _server;
 
         /// <summary>
-        /// Every event arrives once, no request arrives twice, no call throws, and no thread waits forever.
+        /// Every event and every change of a user property arrives once, no request arrives twice, no call throws, and no
+        /// thread waits forever.
         /// </summary>
         [UnityTest]
         public IEnumerator CallsFromManyThreads_ArriveOnce()
@@ -52,6 +53,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.IsEmpty(exceptions);
             Assert.IsFalse(threads.Any(thread => thread.IsAlive), "a thread waits forever");
 
+            Countly.Instance.UserProfile.Save();
             Countly.Instance.Events.AddEventsToRequestQueue();
             while (Countly.Instance.RequestHelper._requestRepo.Count > 0 && Time.realtimeSinceStartup < end) {
                 Countly.Instance.AttemptToSendStoredRequests();
@@ -63,6 +65,8 @@ namespace Assets.Tests.PlayModeTests
                 .Where(e => (string)e["key"] == "event").Select(e => (int)e["segmentation"]["id"]).ToList();
             CollectionAssert.IsEmpty(Enumerable.Range(0, Threads * RoundsPerThread).Except(events), "events that did not arrive");
             CollectionAssert.AllItemsAreUnique(events, "events");
+            Assert.AreEqual(Threads * RoundsPerThread, requests.Where(request => request["user_details"] != null)
+                .Sum(request => (int?)JObject.Parse(request["user_details"])["custom"]["counter"]?["$inc"] ?? 0), "increments of the user property");
         }
 
         /// <summary>
