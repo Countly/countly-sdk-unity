@@ -18,6 +18,11 @@
 * Added "ReplaceAllAppKeysInQueueWithCurrentAppKey" function in "Countly.Instance" to set the current app key on all queued requests.
 * Added "RemoveDifferentAppKeysFromQueue" function in "Countly.Instance" to remove queued requests of other app keys.
 * Added "AttemptToSendStoredRequests" function in "Countly.Instance" to send stored requests right away.
+* Added a backoff mechanism, which is enabled by default. After a slow answer of the server, the SDK waits for a minute before it sends more stored requests.
+* Added "DisableBackoffMechanism()" configuration option to turn off the backoff mechanism.
+* Added "AddCustomNetworkRequestHeaders" configuration option, and function in "Countly.Instance", to send HTTP headers of the app with every request.
+* Added "SetRequestTimeoutDuration" configuration option to set how long a request waits for the server. The default is 30 seconds.
+* Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.
 * Fixed a bug where no push notification arrived on Android, because Unity left the push library out of the build. It now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed.

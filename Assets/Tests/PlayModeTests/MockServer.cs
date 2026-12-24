@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
@@ -25,6 +26,21 @@ namespace Assets.Tests.PlayModeTests
         internal const string ContentTypeKey = "__content_type";
         internal const string BodyKey = "__body";
         internal const string ExpectKey = "__expect";
+
+        /// <summary>
+        /// All headers of a request, one per line.
+        /// </summary>
+        internal const string HeadersKey = "__headers";
+
+        /// <summary>
+        /// Milliseconds that the server needs for each answer.
+        /// </summary>
+        internal volatile int Delay;
+
+        /// <summary>
+        /// Whether something in front of the server refuses compressed requests.
+        /// </summary>
+        internal volatile bool RefusesCompression;
         internal readonly string Url;
         internal volatile bool Down;
 
@@ -118,7 +134,8 @@ namespace Assets.Tests.PlayModeTests
                 string query = context.Request.Url.Query.TrimStart('?');
                 string requestBody = "";
                 if (context.Request.HasEntityBody) {
-                    using (StreamReader reader = new StreamReader(context.Request.InputStream)) {
+                    bool isCompressed = query == "content_encoding=gzip";
+                    using (StreamReader reader = new StreamReader(isCompressed ? new GZipStream(context.Request.InputStream, CompressionMode.Decompress) : context.Request.InputStream)) {
                         requestBody = reader.ReadToEnd();
                     }
                 }
@@ -129,11 +146,13 @@ namespace Assets.Tests.PlayModeTests
                 parameters.Add(ContentTypeKey, context.Request.ContentType ?? "");
                 parameters.Add(BodyKey, requestBody);
                 parameters.Add(ExpectKey, context.Request.Headers["Expect"] ?? "");
-                bool down = Down;
+                parameters.Add(HeadersKey, string.Concat(Array.ConvertAll(context.Request.Headers.AllKeys, name => name + ": " + context.Request.Headers[name] + "\n")));
+                bool down = Down || (RefusesCompression && query.Length > 0);
                 lock (_requests) {
                     _requests.Add(parameters);
                 }
 
+                Thread.Sleep(Delay);
                 _gate.Wait(TimeSpan.FromSeconds(30));
                 try {
                     int status = 200;

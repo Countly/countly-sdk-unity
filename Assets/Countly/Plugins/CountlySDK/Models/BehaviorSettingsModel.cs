@@ -53,6 +53,31 @@ namespace Plugins.CountlySDK.Models
         /// </summary>
         internal readonly int UserPropertyCacheLimit;
 
+        /// <summary>
+        /// Whether the request queue pauses after a slow answer of the server.
+        /// </summary>
+        internal readonly bool? BackoffMechanism;
+
+        /// <summary>
+        /// Seconds from which an answer is slow.
+        /// </summary>
+        internal readonly int BackoffAcceptedTimeout;
+
+        /// <summary>
+        /// The queue goes on without a pause while a larger part of it than this is full, from 0 to 1.
+        /// </summary>
+        internal readonly double BackoffQueueShare;
+
+        /// <summary>
+        /// The queue goes on without a pause after a request that is older than this, in hours.
+        /// </summary>
+        internal readonly int BackoffRequestAge;
+
+        /// <summary>
+        /// Length of the pause in seconds.
+        /// </summary>
+        internal readonly int BackoffDuration;
+
         private readonly NameFilter _events;
         private readonly NameFilter _userProperties;
         private readonly NameFilter _segmentation;
@@ -90,6 +115,12 @@ namespace Plugins.CountlySDK.Models
             FetchInterval = ReadNumber(settings, "scui", 1, log) ?? 4;
             RequestDropAge = ReadNumber(settings, "dort", 0, log) ?? 0;
             UserPropertyCacheLimit = ReadNumber(settings, "upcl", 1, log) ?? 100;
+
+            BackoffMechanism = ReadSwitch(settings, "bom", log);
+            BackoffAcceptedTimeout = ReadNumber(settings, "bom_at", 1, log) ?? 10;
+            BackoffQueueShare = ReadShare(settings, "bom_rqp", log) ?? 0.5;
+            BackoffRequestAge = ReadNumber(settings, "bom_ra", 1, log) ?? 24;
+            BackoffDuration = ReadNumber(settings, "bom_d", 1, log) ?? 60;
 
             _events = ReadFilter(settings, "eb", "ew", log);
             _userProperties = ReadFilter(settings, "upb", "upw", log);
@@ -227,6 +258,20 @@ namespace Plugins.CountlySDK.Models
             JToken value = settings[key];
             if (value is JValue json && json.Value is long number && number >= min) {
                 return (int)Math.Min(number, int.MaxValue);
+            }
+
+            WarnIfPresent(key, value, log);
+            return null;
+        }
+
+        /// <summary>
+        /// Reads a number above 0 and up to 1.
+        /// </summary>
+        private static double? ReadShare(JObject settings, string key, CountlyLogHelper log)
+        {
+            JToken value = settings[key];
+            if (IsNumber(value) && (double)value > 0 && (double)value <= 1) {
+                return (double)value;
             }
 
             WarnIfPresent(key, value, log);

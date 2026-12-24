@@ -15,6 +15,7 @@ namespace Plugins.CountlySDK
     {
         private readonly Countly _countly;
         private string _appKey;
+        internal string ServerUrl { get; private set; }
         internal string ServerInputUrl { get; private set; }
         internal string ServerOutputUrl { get; private set; }
 
@@ -41,6 +42,7 @@ namespace Plugins.CountlySDK
         /// <param name="serverUrl">server URL without a trailing "/"</param>
         internal void SetServerUrl(string serverUrl)
         {
+            ServerUrl = serverUrl;
             ServerInputUrl = serverUrl + "/i?";
             ServerOutputUrl = serverUrl + "/o/sdk?";
         }

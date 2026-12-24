@@ -1,12 +1,15 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Net;
 using System.Security.Cryptography;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -24,12 +27,36 @@ namespace Plugins.CountlySDK.Helpers
         /// <summary>Whether ProcessQueue was called while it was running, so that a request may wait which the running pass does not send.</summary>
         private bool _processAgain;
         private volatile bool _isSendingStopped;
+
+        /// <summary>
+        /// The headers of the app for every request. A change replaces the dictionary, as requests are sent on other threads.
+        /// </summary>
+        private volatile Dictionary<string, string> _customHeaders = new Dictionary<string, string>();
+        private readonly int _timeoutSeconds;
+
+        /// <summary>
+        /// The server that reads compressed requests, or null.
+        /// </summary>
+        private volatile string _compressionServer;
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+        private readonly object _pauseLock = new object();
+
+        /// <summary>
+        /// Until when the queue waits after a slow answer.
+        /// </summary>
+        private TimeSpan _pausedUntil;
+
+        /// <summary>
+        /// Goes up when the app goes to the background, where a request can stand still.
+        /// </summary>
+        private int _backgroundTimes;
         private readonly CountlyLogHelper Log;
         private readonly CountlyUtils _countlyUtils;
         private readonly CountlyConfiguration _config;
         private readonly RequestBuilder _requestBuilder;
         internal readonly RequestRepository _requestRepo;
         private readonly MonoBehaviour _monoBehaviour;
+        private readonly CountlyMainThreadHandler _mainThread;
         private readonly int countlyRequestRemoveLimit = 100;
 
         /// <summary>
@@ -45,6 +72,15 @@ namespace Plugins.CountlySDK.Helpers
             _countlyUtils = countlyUtils;
             _requestBuilder = requestBuilder;
             _monoBehaviour = monoBehaviour;
+            _mainThread = CountlyMainThreadHandler.Instance;
+
+            _timeoutSeconds = config.RequestTimeoutDuration;
+            if (_timeoutSeconds < 1) {
+                _timeoutSeconds = 30;
+                Log.Warning($"[RequestCountlyHelper] The request timeout has to be at least 1 second, using [{_timeoutSeconds}] in place of [{config.RequestTimeoutDuration}]");
+                Log.RecordLogCode("w121");
+            }
+            AddCustomHeaders(config.CustomNetworkRequestHeaders, "w121");
         }
 
         /// <summary>
@@ -101,6 +137,11 @@ namespace Plugins.CountlySDK.Helpers
 
             if (IsNetworkingOff) {
                 Log.Verbose("[RequestCountlyHelper] ProcessQueue, the server's settings turn networking off, the queue waits.");
+                return;
+            }
+
+            if (IsPaused) {
+                Log.Verbose("[RequestCountlyHelper] ProcessQueue, the server answered slowly, the queue waits.");
                 return;
             }
 
@@ -161,6 +202,10 @@ namespace Plugins.CountlySDK.Helpers
                 if (!_isSendingStopped && _requestRepo.RemoveFirst(reqModel) && IsMergeRequest(reqModel)) {
                     MergeRequestSent?.Invoke();
                 }
+
+                if (PauseAfterSlowAnswer(reqModel, response.Duration)) {
+                    return false;
+                }
             }
 
             return true;
@@ -190,10 +235,11 @@ namespace Plugins.CountlySDK.Helpers
         private bool IsTooOld(CountlyRequestModel request)
         {
             int maxHours = _config.BehaviorSettings.RequestDropAge;
-            if (maxHours == 0) {
-                return false;
-            }
+            return maxHours > 0 && IsOlderThan(request, maxHours);
+        }
 
+        private static bool IsOlderThan(CountlyRequestModel request, int hours)
+        {
             const string timestampParam = "&timestamp=";
             string data = request.RequestData ?? "";
             int start = data.IndexOf(timestampParam, StringComparison.Ordinal);
@@ -205,7 +251,7 @@ namespace Plugins.CountlySDK.Helpers
             int end = data.IndexOf('&', start);
             string timestamp = end < 0 ? data.Substring(start) : data.Substring(start, end - start);
             return long.TryParse(timestamp, NumberStyles.None, CultureInfo.InvariantCulture, out long recorded)
-                && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - recorded > maxHours * 3600000L;
+                && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - recorded > hours * 3600000L;
         }
 
         /// <summary>
@@ -342,16 +388,26 @@ namespace Plugins.CountlySDK.Helpers
         internal async Task<CountlyResponse> PostAsync(string uri, string data)
         {
             CountlyResponse countlyResponse = new CountlyResponse();
+            byte[] compressed = null;
+            Stopwatch duration = Stopwatch.StartNew();
+            int backgroundTimes = Volatile.Read(ref _backgroundTimes);
 
             try {
                 byte[] dataBytes = Encoding.ASCII.GetBytes(AddChecksum(data));
-                HttpWebResponse response = await SendFormAsync(new Uri(uri), dataBytes);
+                compressed = Compress(uri, dataBytes);
+                Uri address = new Uri(compressed == null ? uri : uri + CompressionMark);
+                HttpWebResponse response = await SendFormAsync(address, compressed ?? dataBytes, _customHeaders, _timeoutSeconds);
                 int redirects = 0;
                 while (redirects < MaxRedirects && TryGetRedirect(response.ResponseUri, (int)response.StatusCode, response.Headers["Location"], out Uri target)) {
                     redirects++;
                     Log.Debug($"[RequestCountlyHelper] PostAsync, The server redirects to: [{target}]");
                     response.Dispose();
-                    response = await SendFormAsync(target, dataBytes);
+                    if (compressed != null) {
+                        target = new UriBuilder(target) { Query = CompressionMark }.Uri;
+                    }
+                    // The headers can have a token, which is for no other server
+                    Dictionary<string, string> headers = target.Host == address.Host ? _customHeaders : new Dictionary<string, string>();
+                    response = await SendFormAsync(target, compressed ?? dataBytes, headers, _timeoutSeconds);
                 }
 
                 using (response) {
@@ -370,11 +426,16 @@ namespace Plugins.CountlySDK.Helpers
                     using (StreamReader reader = new StreamReader(response.GetResponseStream())) {
                         countlyResponse.Data = await reader.ReadToEndAsync();
                     }
+                    countlyResponse.Duration = backgroundTimes == Volatile.Read(ref _backgroundTimes) ? duration.Elapsed : (TimeSpan?)null;
                     SetSuccess(uri, ref countlyResponse);
                 }
             } catch (Exception ex) {
                 // a connection that is closed early gives an IOException or an ObjectDisposedException
                 countlyResponse.ErrorMessage = countlyResponse.ErrorMessage ?? ex.Message;
+            }
+
+            if (compressed != null) {
+                StopCompressionIfRefused(countlyResponse);
             }
 
             Log.Verbose($"[RequestCountlyHelper] PostAsync, Request URL: [{uri}], Body: [{data}], Response: [{countlyResponse.ToString()}]");
@@ -387,14 +448,25 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         /// <param name="uri">the URL to send to</param>
         /// <param name="body">the form data</param>
+        /// <param name="headers">the headers of the app</param>
+        /// <param name="timeoutSeconds">how long to wait for the server</param>
         /// <returns>the answer</returns>
-        private static async Task<HttpWebResponse> SendFormAsync(Uri uri, byte[] body)
+        private static async Task<HttpWebResponse> SendFormAsync(Uri uri, byte[] body, Dictionary<string, string> headers, int timeoutSeconds)
         {
             HttpWebRequest request = (HttpWebRequest)WebRequest.Create(uri);
             request.ContentLength = body.Length;
             request.ContentType = "application/x-www-form-urlencoded";
             request.Method = "POST";
             request.AllowAutoRedirect = false;
+            request.Timeout = TimeoutWithUpload(timeoutSeconds, body) * 1000;
+            request.ReadWriteTimeout = request.Timeout;
+            foreach (KeyValuePair<string, string> header in headers) {
+                if (IsUserAgent(header.Key)) {
+                    request.UserAgent = header.Value;
+                } else {
+                    request.Headers[header.Key] = header.Value;
+                }
+            }
             // some proxies refuse the "Expect: 100-continue" header that a POST gets by default
             request.ServicePoint.Expect100Continue = false;
 
@@ -407,6 +479,189 @@ namespace Plugins.CountlySDK.Helpers
                 return (HttpWebResponse)ex.Response;
             }
         }
+
+        #region Headers and Timeout
+        /// <summary>
+        /// Adds headers to every request from now on. A header with the name of an earlier one replaces it. A header that cannot be
+        /// sent is left out with a warning, as it would let every request fail. The values can be secret, so they are not logged.
+        /// </summary>
+        /// <param name="headers">the headers by their names</param>
+        /// <param name="logCode">code of the health check for a header that is left out</param>
+        internal void AddCustomHeaders(Dictionary<string, string> headers, string logCode)
+        {
+            Dictionary<string, string> all = new Dictionary<string, string>(_customHeaders, StringComparer.OrdinalIgnoreCase);
+            foreach (KeyValuePair<string, string> header in headers) {
+                if (IsValidHeader(header.Key, header.Value)) {
+                    all[header.Key] = header.Value;
+                } else {
+                    Log.Warning($"[RequestCountlyHelper] AddCustomHeaders, the header is not valid, or the SDK sets it itself, ignoring it: [{header.Key}]");
+                    Log.RecordLogCode(logCode);
+                }
+            }
+            _customHeaders = all;
+        }
+
+        /// <summary>
+        /// Gives the headers of the app to a UnityWebRequest, which throws for some headers that it sets itself.
+        /// </summary>
+        private void SetCustomHeaders(UnityWebRequest webRequest)
+        {
+            foreach (KeyValuePair<string, string> header in _customHeaders) {
+                try {
+                    webRequest.SetRequestHeader(header.Key, header.Value);
+                } catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException) {
+                    Log.Debug($"[RequestCountlyHelper] SetCustomHeaders, Unity does not send the header: [{header.Key}], [{ex.Message}]");
+                }
+            }
+        }
+
+        private static bool IsValidHeader(string name, string value)
+        {
+            if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(value)) {
+                return false;
+            }
+
+            try {
+                new WebHeaderCollection().Add(name, value);
+                return IsUserAgent(name) || !WebHeaderCollection.IsRestricted(name);
+            } catch (ArgumentException) {
+                return false;
+            }
+        }
+
+        private static bool IsUserAgent(string name)
+        {
+            return string.Equals(name, "User-Agent", StringComparison.OrdinalIgnoreCase);
+        }
+
+        /// <summary>
+        /// The time limit of a request in seconds. It includes the upload, so a large request gets a second more for every 8 KB:
+        /// on a slow network it would fail each time otherwise.
+        /// </summary>
+        internal static int TimeoutWithUpload(int timeoutSeconds, byte[] body)
+        {
+            // .NET takes the limit in milliseconds as an int
+            return (int)Math.Min(timeoutSeconds + body.Length / 8192L, int.MaxValue / 1000);
+        }
+        #endregion
+
+        #region Request Compression
+        private const string CompressionMark = "content_encoding=gzip";
+        private const int MinCompressedLength = 1024;
+        private const int MaxCompressedLength = 1024 * 1024;
+
+        /// <summary>
+        /// Sets which server gets compressed requests from now on.
+        /// </summary>
+        /// <param name="serverUrl">the server that said that it reads them, or null for none</param>
+        internal void UseCompressionFor(string serverUrl)
+        {
+            _compressionServer = _config.IsRequestCompressionEnabled ? serverUrl : null;
+        }
+
+        /// <summary>
+        /// Compresses a request for a server that reads this. A short request fits into one packet anyway, and the server refuses a
+        /// long one.
+        /// </summary>
+        /// <param name="uri">the URL to send to</param>
+        /// <param name="body">the form data with the checksum</param>
+        /// <returns>the compressed data, or null when the request is sent as it is</returns>
+        private byte[] Compress(string uri, byte[] body)
+        {
+            string server = _compressionServer;
+            if (server == null || (uri != server + "/i?" && uri != server + "/o/sdk?") || body.Length < MinCompressedLength || body.Length > MaxCompressedLength) {
+                return null;
+            }
+
+            try {
+                using (MemoryStream compressed = new MemoryStream()) {
+                    using (GZipStream gzip = new GZipStream(compressed, CompressionMode.Compress, true)) {
+                        gzip.Write(body, 0, body.Length);
+                    }
+                    return compressed.Length < body.Length ? compressed.ToArray() : null;
+                }
+            } catch (Exception ex) {
+                Log.Debug($"[RequestCountlyHelper] Compress, the request is sent uncompressed: [{ex.Message}]");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Stops the compression when the server, or something in front of it, answered a compressed request but did not accept it.
+        /// The next answer with the SDK behavior settings can start it again.
+        /// </summary>
+        private void StopCompressionIfRefused(CountlyResponse response)
+        {
+            if (!response.IsSuccess && response.StatusCode > 0) {
+                Log.Debug("[RequestCountlyHelper] StopCompressionIfRefused, a compressed request was refused, the next ones are sent uncompressed.");
+                _compressionServer = null;
+            }
+        }
+        #endregion
+
+        #region Backoff
+        private bool IsPaused
+        {
+            get {
+                lock (_pauseLock) {
+                    return _clock.Elapsed < _pausedUntil;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The app went to the background. An answer that comes later can be late because of that.
+        /// </summary>
+        internal void EnteredBackground()
+        {
+            Interlocked.Increment(ref _backgroundTimes);
+        }
+
+        /// <summary>
+        /// Lets the queue wait when the server took long for an answer, so that it can recover. With a full queue or an old request
+        /// the SDK has to catch up, and goes on.
+        /// </summary>
+        /// <param name="request">the request that the server accepted</param>
+        /// <param name="duration">how long that took, or null when it is not known</param>
+        /// <returns>whether the queue waits now</returns>
+        private bool PauseAfterSlowAnswer(CountlyRequestModel request, TimeSpan? duration)
+        {
+            BehaviorSettingsModel settings = _config.BehaviorSettings;
+            bool isEnabled = settings.BackoffMechanism ?? !_config.IsBackoffMechanismDisabled;
+            if (!isEnabled || duration == null) {
+                return false;
+            }
+
+            if (duration.Value.TotalSeconds < settings.BackoffAcceptedTimeout) {
+                Log.HealthCheck?.LogConsecutiveBackoffRequest();
+                return false;
+            }
+
+            if (_requestRepo.Count > _config.GetMaxRequestQueueSize() * settings.BackoffQueueShare || IsOlderThan(request, settings.BackoffRequestAge)) {
+                return false;
+            }
+
+            Log.Warning($"[RequestCountlyHelper] PauseAfterSlowAnswer, the server answered after [{duration}], the queue waits for [{settings.BackoffDuration}] seconds.");
+            Log.HealthCheck?.LogBackoffRequest();
+            lock (_pauseLock) {
+                _pausedUntil = _clock.Elapsed + TimeSpan.FromSeconds(settings.BackoffDuration);
+            }
+            _mainThread.RunOnMainThread(() => {
+                if (_monoBehaviour != null) {
+                    _monoBehaviour.StartCoroutine(SendAfterPause());
+                }
+            });
+            return true;
+        }
+
+        private IEnumerator SendAfterPause()
+        {
+            while (IsPaused) {
+                yield return null;
+            }
+            _ = ProcessQueue();
+        }
+        #endregion
 
         /// <summary>
         /// Reads where an answer redirects a POST to. Only a redirect to the same endpoint is one to follow, and none
@@ -482,17 +737,27 @@ namespace Plugins.CountlySDK.Helpers
             CountlyResponse countlyResponse = new CountlyResponse();
 
             string body = AddChecksum(data);
+            byte[] plain = Encoding.ASCII.GetBytes(body);
+            byte[] compressed = Compress(uri, plain);
+            Stopwatch duration = Stopwatch.StartNew();
+            int backgroundTimes = Volatile.Read(ref _backgroundTimes);
 
-            using (UnityWebRequest webRequest = UnityWebRequest.Put(uri, body)) {
+            using (UnityWebRequest webRequest = UnityWebRequest.Put(compressed == null ? uri : uri + CompressionMark, compressed ?? plain)) {
                 webRequest.method = UnityWebRequest.kHttpVerbPOST;
+                webRequest.timeout = TimeoutWithUpload(_timeoutSeconds, compressed ?? plain);
                 webRequest.SetRequestHeader("Content-Type", "application/x-www-form-urlencoded");
+                SetCustomHeaders(webRequest);
                 yield return webRequest.SendWebRequest();
+                countlyResponse.Duration = backgroundTimes == Volatile.Read(ref _backgroundTimes) ? duration.Elapsed : (TimeSpan?)null;
                 int code = (int)webRequest.responseCode;
 
                 countlyResponse.Data = webRequest.downloadHandler.text;
                 countlyResponse.ErrorMessage = webRequest.error;
                 countlyResponse.StatusCode = code;
                 SetSuccess(uri, ref countlyResponse);
+                if (compressed != null) {
+                    StopCompressionIfRefused(countlyResponse);
+                }
                 Log.Debug($"[RequestCountlyHelper] ProcessRequestCoroutine, Request URL: [{uri}], Body: [{body}], Response: [{countlyResponse}]");
             }
             Log.Debug($"[RequestCountlyHelper] ProcessRequestCoroutine, Process completed invoking callback.");

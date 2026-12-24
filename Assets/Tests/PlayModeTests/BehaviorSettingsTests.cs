@@ -141,7 +141,8 @@ namespace Assets.Tests.PlayModeTests
             string[] invalid = {
                 "\"tracking\":0", "\"networking\":null", "\"st\":\"false\"", "\"ast\":0", "\"vt\":[]", "\"cet\":{}", "\"crt\":\"\"", "\"acr\":0", "\"lt\":0", "\"cr\":1",
                 "\"lkl\":0", "\"lvs\":-1", "\"lsv\":1.5", "\"lbc\":\"10\"", "\"ltlpt\":true", "\"ltl\":null", "\"eqs\":0", "\"rqs\":999999999999999999999999", "\"sui\":[5]",
-                "\"scui\":0", "\"dort\":-1", "\"upcl\":0", "\"eb\":\"event\"", "\"ew\":{}", "\"upb\":1", "\"upw\":null", "\"sb\":true", "\"sw\":\"a\"", "\"esb\":[]", "\"esw\":{\"event\":\"a\"}"
+                "\"scui\":0", "\"dort\":-1", "\"upcl\":0", "\"eb\":\"event\"", "\"ew\":{}", "\"upb\":1", "\"upw\":null", "\"sb\":true", "\"sw\":\"a\"", "\"esb\":[]", "\"esw\":{\"event\":\"a\"}",
+                "\"bom\":1", "\"bom_at\":0", "\"bom_rqp\":0", "\"bom_ra\":0.5", "\"bom_d\":\"60\""
             };
             Receive(cly, "{" + string.Join(",", invalid) + ",\"unknown\":0}");
 
@@ -151,11 +152,13 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(new[] { 4, 0, 100 }, new[] { settings.FetchInterval, settings.RequestDropAge, settings.UserPropertyCacheLimit });
             Assert.IsTrue(settings.AllowsEvent("event") && settings.AllowsUserProperty("event"));
             Assert.AreEqual(1, settings.FilterSegmentation("event", new Dictionary<string, object> { { "a", 1 } }).Count);
+            Assert.AreEqual(new object[] { null, 10, 0.5, 24, 60 }, new object[] { settings.BackoffMechanism, settings.BackoffAcceptedTimeout, settings.BackoffQueueShare, settings.BackoffRequestAge, settings.BackoffDuration });
             Assert.AreEqual(invalid.Length, LogCode(cly, "w121"));
 
-            Receive(cly, "{\"lkl\":\"long\",\"lvs\":12}");
+            Receive(cly, "{\"lkl\":\"long\",\"lvs\":12,\"bom_rqp\":1.01}");
             Assert.AreEqual(128, config.GetMaxKeyLength());
             Assert.AreEqual(12, config.GetMaxValueSize());
+            Assert.AreEqual(0.5, config.BehaviorSettings.BackoffQueueShare);
         }
 
         /// <summary>
