@@ -89,6 +89,32 @@ jobs:
           name: code-coverage
           path: ${{ steps.tests.outputs.coveragePath || 'CodeCoverage' }}
 
+      # The minimum is a little below the coverage of December 2026 (89.8%), as a few lines run or not with the timing.
+      - name: Write the CI report sections
+        if: ${{ !cancelled() }}
+        env:
+          RESULTS: ${{ steps.tests.outputs.artifactsPath || 'artifacts' }}
+          COVERAGE: ${{ steps.tests.outputs.coveragePath || 'CodeCoverage' }}
+        run: >
+          python3 .github/scripts/test_report.py --results "$RESULTS" --coverage "$COVERAGE/Report/Summary.json"
+          --minimum-coverage 88 --out "$RUNNER_TEMP"
+
+      - name: Upload the CI report section (tests)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-tests
+          path: ${{ runner.temp }}/ci-report-tests
+          if-no-files-found: ignore
+
+      - name: Upload the CI report section (coverage)
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-report-coverage
+          path: ${{ runner.temp }}/ci-report-coverage
+          if-no-files-found: ignore
+
   build:
     # The editor tests compile for Linux only: player builds also compile the UNITY_ANDROID, UNITY_IOS and UNITY_WEBGL code.
     name: Player build (${{ matrix.targetPlatform }})
