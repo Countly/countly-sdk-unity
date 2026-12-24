@@ -12,6 +12,8 @@
 * Added "SetSDKBehaviorSettings" configuration option to provide SDK Behavior Settings that apply until the SDK has the first answer of the server.
 * Added "DisableSDKBehaviorSettingsUpdates()" configuration option to turn off the requests for the SDK Behavior Settings.
 * Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background.
+* Added "EnableManualSessionControl()" configuration option and "BeginSession", "UpdateSession" and "EndSession" functions in "Countly.Instance.Sessions" for an app that controls its sessions itself.
+* Added "EnableManualSessionControlHybridMode()" configuration option to let the SDK update the sessions that the app begins and ends.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
 * Added "FlushQueues" function in "Countly.Instance" to clear the request and event queues.
@@ -37,6 +39,7 @@
 * Fixed a bug where closing a desktop app did not end its session, so that a short session counted as 0 seconds.
 * Fixed a bug where giving or removing the "Sessions" consent did not begin or end the session right away.
 * Fixed a bug where the session was not extended, and data was not sent regularly, until the server had answered the first request.
+* Fixed a bug where a change of the time of the device, for example to summer time, made a session longer or shorter.
 * Fixed a bug where only the first view after the initialization was marked as the first view of a session.
 * Fixed a bug where the duration of a view could be a second too long or too short.
 * Fixed a bug where an open view went on for the next user after a device ID change without merge, and after the "Views" consent was removed.

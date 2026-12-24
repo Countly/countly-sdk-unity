@@ -120,6 +120,7 @@ namespace Assets.Tests.PlayModeTests
             private int _player;
             private int _openViews;
             private int _sessions;
+            private bool _manualSessionRuns;
 
             // Each is "[number of the player] [name]", as a request must not carry the data of another player.
             private readonly List<string> _events = new List<string>();
@@ -240,6 +241,10 @@ namespace Assets.Tests.PlayModeTests
                         cly.UserProfile.Save();
                         break;
                     case 11:
+                        if (!_automaticSessions && Random.Next(4) > 0) {
+                            MakeRandomSessionCall();
+                            break;
+                        }
                         Calls.Add("session timer");
                         SaveProperties();
                         typeof(SessionCountlyService).GetMethod("SendRequestsAndExtendSession", BindingFlags.NonPublic | BindingFlags.Instance).Invoke(cly.Session, null);
@@ -257,6 +262,24 @@ namespace Assets.Tests.PlayModeTests
                         _openViews = 0;
                         _ = cly.Device.ChangeDeviceIdWithoutMerge("d" + id);
                         break;
+                }
+            }
+
+            /// <summary>
+            /// Begins, updates or ends a session, also when the call is out of order.
+            /// </summary>
+            private void MakeRandomSessionCall()
+            {
+                int call = Random.Next(3);
+                Calls.Add(new[] { "begin", "update", "end" }[call] + " session");
+                if (call == 0) {
+                    _manualSessionRuns |= Has(Consents.Sessions);
+                    Countly.Instance.Sessions.BeginSession();
+                } else if (call == 1) {
+                    Countly.Instance.Sessions.UpdateSession();
+                } else {
+                    _manualSessionRuns = false;
+                    Countly.Instance.Sessions.EndSession();
                 }
             }
 
@@ -310,7 +333,7 @@ namespace Assets.Tests.PlayModeTests
                         runs = request["end_session"] == null;
                     }
                 }
-                Assert.AreEqual(SessionRuns, runs, "a session runs");
+                Assert.AreEqual(SessionRuns || _manualSessionRuns, runs, "a session runs");
 
                 List<NameValueCollection> begins = requests.Where(request => request["begin_session"] != null).ToList();
                 if (begins.Count > _sessions) {
@@ -365,6 +388,8 @@ namespace Assets.Tests.PlayModeTests
                         _unsavedProperties.Clear();
                     } else if (consent == Consents.Views) {
                         _openViews = 0;
+                    } else if (consent == Consents.Sessions) {
+                        _manualSessionRuns = false;
                     }
                 }
             }

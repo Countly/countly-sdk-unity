@@ -168,6 +168,11 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
+        /// Whether the SDK updates the sessions that the app begins and ends itself.
+        /// </summary>
+        internal bool IsManualSessionUpdatedBySDK;
+
+        /// <summary>
         /// Set in the configuration of the services that exist until init. They ignore every call with a warning.
         /// </summary>
         internal bool IsBeforeInit;
@@ -230,11 +235,35 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
-        /// Disabled the automatic session tracking.
+        /// Disabled the automatic session tracking. It does the same as "EnableManualSessionControl".
         /// </summary>
         public void DisableAutomaticSessionTracking()
         {
             IsAutomaticSessionTrackingDisabled = true;
+        }
+
+        /// <summary>
+        /// Lets the app begin, update and end the sessions itself with "Countly.Instance.Sessions". By default the SDK does this:
+        /// a session runs while the app is in the foreground.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableManualSessionControl()
+        {
+            IsAutomaticSessionTrackingDisabled = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK update the sessions regularly that the app begins and ends itself. Works only together with
+        /// "EnableManualSessionControl".
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableManualSessionControlHybridMode()
+        {
+            IsManualSessionUpdatedBySDK = true;
+
+            return this;
         }
 
         /// <summary>

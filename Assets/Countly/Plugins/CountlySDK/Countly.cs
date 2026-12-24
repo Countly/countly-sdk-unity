@@ -80,6 +80,11 @@ namespace Plugins.CountlySDK
         public RemoteConfigCountlyService RemoteConfigs { get; private set; }
 
         /// <summary>
+        /// Exposes functionality to begin, update and end the sessions, for an app that uses "EnableManualSessionControl".
+        /// </summary>
+        public ISessionModule Sessions => Session;
+
+        /// <summary>
         /// Exposes functionality to report start rating.
         /// </summary>
         /// <returns>StarRatingCountlyService</returns>
