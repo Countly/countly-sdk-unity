@@ -77,7 +77,7 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = InitSDK(config => config.SetParameterTamperingProtectionSalt("salt"));
             cly.RemoteConfigs.EnrollIntoABTestsForKeys(new[] { "color", null, "speed & size", "" });
             cly.RemoteConfigs.ExitABTestsForKeys(new[] { "color", "" });
-            cly.RemoteConfigs.ExitABTestsForKeys();
+            cly.RemoteConfigs.ExitABTestsForKeys(null);
             cly.RemoteConfigs.ExitABTestsForKeys(new string[0]);
             yield return cly.Events.RecordEventAsync("event").AsCoroutine();
             Assert.AreEqual(4, cly.RequestHelper._requestRepo.Count);
@@ -128,7 +128,7 @@ namespace Assets.Tests.PlayModeTests
         public void EnrollAndExit_AreIgnored()
         {
             Countly.Instance.RemoteConfigs.EnrollIntoABTestsForKeys(new[] { "color" });
-            Countly.Instance.RemoteConfigs.ExitABTestsForKeys();
+            Countly.Instance.RemoteConfigs.ExitABTestsForKeys(null);
 
             Countly cly = InitSDK(config => config.SetRequiresConsent(true).GiveConsent(new[] { Consents.RemoteConfig }));
             TestUtility.ClearSDKQueues(cly);
@@ -140,14 +140,14 @@ namespace Assets.Tests.PlayModeTests
 
             cly.Configuration.BehaviorSettings = new BehaviorSettingsModel(JObject.Parse("{\"tracking\":false}"), null);
             cly.RemoteConfigs.EnrollIntoABTestsForKeys(new[] { "color" });
-            cly.RemoteConfigs.ExitABTestsForKeys();
+            cly.RemoteConfigs.ExitABTestsForKeys(null);
             cly.Configuration.BehaviorSettings = BehaviorSettingsModel.Empty;
             Assert.IsEmpty(Queued());
 
             cly.Consents.RemoveConsent(new[] { Consents.RemoteConfig });
             TestUtility.ClearSDKQueues(cly);
             cly.RemoteConfigs.EnrollIntoABTestsForKeys(new[] { "color" });
-            cly.RemoteConfigs.ExitABTestsForKeys();
+            cly.RemoteConfigs.ExitABTestsForKeys(null);
             Assert.IsEmpty(Queued());
         }
 
@@ -209,7 +209,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(2, cly.RemoteConfigs.TestingGetAllVariants().Count);
 
             _server.Answers["ab_fetch_variants"] = "{}";
-            cly.RemoteConfigs.TestingDownloadVariantInformation();
+            cly.RemoteConfigs.TestingDownloadVariantInformation(null);
             yield return TestUtility.Until(() => cly.RemoteConfigs.TestingGetAllVariants().Count == 0, "no variants");
         }
 
@@ -316,7 +316,7 @@ namespace Assets.Tests.PlayModeTests
             int sent = _server.Count;
             cly.RemoteConfigs.TestingEnrollIntoVariant("", "Variant A", Note);
             cly.RemoteConfigs.TestingEnrollIntoVariant("color", null, Note);
-            cly.RemoteConfigs.TestingEnrollIntoVariant(null, null);
+            cly.RemoteConfigs.TestingEnrollIntoVariant(null, null, null);
             Assert.AreEqual(3, (int)cly.HealthCheck.Snapshot()["lc"]["w700"]);
             cly.Configuration.BehaviorSettings = new BehaviorSettingsModel(JObject.Parse("{\"tracking\":false}"), null);
             cly.RemoteConfigs.TestingEnrollIntoVariant("color", "Variant A", Note);

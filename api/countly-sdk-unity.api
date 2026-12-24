@@ -440,20 +440,20 @@ Plugins.CountlySDK.Services.PushCountlyService class : AbstractBaseService
 Plugins.CountlySDK.Services.RemoteConfigCountlyService class : AbstractBaseService
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.ClearAll() method void
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.Configs property Dictionary<string, object> { get; }
-Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadAllKeys(RCDownloadCallback = ...) method void
-Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadOmittingKeys(string[], RCDownloadCallback = ...) method void
-Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadSpecificKeys(string[], RCDownloadCallback = ...) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadAllKeys(RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadOmittingKeys(string[], RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadSpecificKeys(string[], RCDownloadCallback) method void
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.EnrollIntoABTestsForKeys(string[]) method void
-Plugins.CountlySDK.Services.RemoteConfigCountlyService.ExitABTestsForKeys(string[] = ...) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.ExitABTestsForKeys(string[]) method void
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetAllValuesAndEnroll() method Dictionary<string, RCData>
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValue(string) method RCData
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValueAndEnroll(string) method RCData
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValues() method Dictionary<string, RCData>
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.RegisterDownloadCallback(RCDownloadCallback) method void
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.RemoveDownloadCallback(RCDownloadCallback) method void
-Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingDownloadExperimentInformation(RCVariantCallback = ...) method void
-Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingDownloadVariantInformation(RCVariantCallback = ...) method void
-Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingEnrollIntoVariant(string, string, RCVariantCallback = ...) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingDownloadExperimentInformation(RCVariantCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingDownloadVariantInformation(RCVariantCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingEnrollIntoVariant(string, string, RCVariantCallback) method void
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetAllExperimentInfo() method Dictionary<string, ExperimentInformation>
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetAllVariants() method Dictionary<string, string[]>
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetVariantsForKey(string) method string[]

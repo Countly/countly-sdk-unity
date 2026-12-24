@@ -40,12 +40,12 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// The remote config of the app as a JSON object.
         /// </summary>
-        internal string RemoteConfig { set { Answers["rc"] = value; } }
+        internal string RemoteConfig { get { return Answers["rc"]; } set { Answers["rc"] = value; } }
 
         /// <summary>
         /// The SDK behavior settings of the app.
         /// </summary>
-        internal string BehaviorSettings { set { Answers["sc"] = value; } }
+        internal string BehaviorSettings { get { return Answers["sc"]; } set { Answers["sc"] = value; } }
 
         /// <summary>
         /// URL of the server that every request is redirected to, and the status of the redirect. An empty URL gives a

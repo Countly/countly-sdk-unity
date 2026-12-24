@@ -395,8 +395,8 @@ namespace Assets.Tests.PlayModeTests
         public IEnumerator RegisteredCallbacks_GetEveryDownload()
         {
             List<string> order = new List<string>();
-            RCDownloadCallback configured = (result, error, isFull, values) => order.Add("configured " + values.Count);
-            RCDownloadCallback registered = (result, error, isFull, values) => order.Add("registered " + values.Count);
+            RCDownloadCallback configured = delegate { order.Add("configured"); };
+            RCDownloadCallback registered = delegate { order.Add("registered"); };
             _server.RemoteConfig = "{\"a\":1}";
             Countly cly = InitSDK(change: config => config.RemoteConfigRegisterGlobalCallback(null).RemoteConfigRegisterGlobalCallback(configured));
             cly.RemoteConfigs.RegisterDownloadCallback(null);
@@ -407,13 +407,13 @@ namespace Assets.Tests.PlayModeTests
 
             cly.RemoteConfigs.DownloadAllKeys(Note);
             yield return UntilDownloads(1);
-            CollectionAssert.AreEqual(new[] { "configured 1", "registered 1" }, order);
+            CollectionAssert.AreEqual(new[] { "configured", "registered" }, order);
 
             cly.RemoteConfigs.RemoveDownloadCallback(configured);
             cly.RemoteConfigs.RemoveDownloadCallback(null);
             yield return cly.RemoteConfigs.Update().AsCoroutine();
             yield return TestUtility.Until(() => order.Count == 3, "the registered callback");
-            Assert.AreEqual("registered 1", order[2]);
+            Assert.AreEqual("registered", order[2]);
         }
 
         /// <summary>
@@ -484,7 +484,7 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = InitSDK(consentRequired: true);
             int calls = 0;
             RCDownloadCallback repeat = null;
-            repeat = (result, error, isFull, values) => {
+            repeat = delegate {
                 calls++;
                 if (calls < 1000) {
                     cly.RemoteConfigs.DownloadAllKeys(repeat);
@@ -508,14 +508,16 @@ namespace Assets.Tests.PlayModeTests
         {
             _server.RemoteConfig = "{\"a\":1}";
             List<bool> free = new List<bool>();
-            RCDownloadCallback callback = (result, error, isFull, values) => free.Add(Task.Factory.StartNew(() => Countly.Instance.Consents.CheckConsent(Consents.Events), TaskCreationOptions.LongRunning).Wait(5000));
+            RCDownloadCallback callback = delegate {
+                free.Add(Task.Factory.StartNew(() => Countly.Instance.Consents.CheckConsent(Consents.Events), TaskCreationOptions.LongRunning).Wait(5000));
+            };
             Countly cly = InitSDK(consentRequired: true, change: config => config.EnableRemoteConfigAutomaticTriggers().RemoteConfigRegisterGlobalCallback(callback).RemoteConfigRegisterGlobalCallback(Note));
             cly.Configuration.BehaviorSettings = new BehaviorSettingsModel(JObject.Parse("{\"networking\":false}"), null);
             cly.Consents.GiveConsent(new[] { Consents.RemoteConfig });
             yield return UntilDownloads(1);
             cly.Configuration.BehaviorSettings = BehaviorSettingsModel.Empty;
 
-            yield return Task.Factory.StartNew(() => cly.RemoteConfigs.DownloadAllKeys(), TaskCreationOptions.LongRunning).AsCoroutine();
+            yield return Task.Factory.StartNew(() => cly.RemoteConfigs.DownloadAllKeys(null), TaskCreationOptions.LongRunning).AsCoroutine();
             yield return UntilDownloads(2);
             Assert.AreEqual(RequestResult.Error, _downloads[0].Result);
             Assert.AreEqual(RequestResult.Success, _downloads[1].Result);

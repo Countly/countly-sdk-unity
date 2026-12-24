@@ -85,7 +85,7 @@ namespace Plugins.CountlySDK.Services
         /// Downloads all remote config values. They replace all stored ones.
         /// </summary>
         /// <param name="callback">gets the result, on the main thread, or null</param>
-        public void DownloadAllKeys(RCDownloadCallback callback = null)
+        public void DownloadAllKeys(RCDownloadCallback callback)
         {
             Log.Info("[RemoteConfigCountlyService] DownloadAllKeys");
             _ = Download(null, null, callback);
@@ -97,7 +97,7 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         /// <param name="keysToInclude">the keys to download</param>
         /// <param name="callback">gets the result, on the main thread, or null</param>
-        public void DownloadSpecificKeys(string[] keysToInclude, RCDownloadCallback callback = null)
+        public void DownloadSpecificKeys(string[] keysToInclude, RCDownloadCallback callback)
         {
             Log.Info($"[RemoteConfigCountlyService] DownloadSpecificKeys, keysToInclude: [{Join(keysToInclude)}]");
             _ = Download("keys", ValidKeys(nameof(DownloadSpecificKeys), keysToInclude), callback);
@@ -109,7 +109,7 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         /// <param name="keysToOmit">the keys not to download</param>
         /// <param name="callback">gets the result, on the main thread, or null</param>
-        public void DownloadOmittingKeys(string[] keysToOmit, RCDownloadCallback callback = null)
+        public void DownloadOmittingKeys(string[] keysToOmit, RCDownloadCallback callback)
         {
             Log.Info($"[RemoteConfigCountlyService] DownloadOmittingKeys, keysToOmit: [{Join(keysToOmit)}]");
             _ = Download("omit_keys", ValidKeys(nameof(DownloadOmittingKeys), keysToOmit), callback);
@@ -245,7 +245,7 @@ namespace Plugins.CountlySDK.Services
         /// Takes the user out of the A/B tests of the given keys.
         /// </summary>
         /// <param name="keys">the remote config keys, null or none for all A/B tests</param>
-        public void ExitABTestsForKeys(string[] keys = null)
+        public void ExitABTestsForKeys(string[] keys)
         {
             lock (LockObj) {
                 Log.Info($"[RemoteConfigCountlyService] ExitABTestsForKeys, keys: [{Join(keys)}]");
@@ -266,7 +266,7 @@ namespace Plugins.CountlySDK.Services
         /// Downloads the variants of all A/B tests that run. This is for testing and not for a released app.
         /// </summary>
         /// <param name="completionCallback">gets the result, on the main thread, or null</param>
-        public void TestingDownloadVariantInformation(RCVariantCallback completionCallback = null)
+        public void TestingDownloadVariantInformation(RCVariantCallback completionCallback)
         {
             Log.Info("[RemoteConfigCountlyService] TestingDownloadVariantInformation");
             AskForTesting(null, () => Fetch("ab_fetch_variants"), answer => {
@@ -282,7 +282,7 @@ namespace Plugins.CountlySDK.Services
         /// Downloads the information about all A/B tests that run. This is for testing and not for a released app.
         /// </summary>
         /// <param name="completionCallback">gets the result, on the main thread, or null</param>
-        public void TestingDownloadExperimentInformation(RCVariantCallback completionCallback = null)
+        public void TestingDownloadExperimentInformation(RCVariantCallback completionCallback)
         {
             Log.Info("[RemoteConfigCountlyService] TestingDownloadExperimentInformation");
             AskForTesting(null, () => Fetch("ab_fetch_experiments"), answer => {
@@ -313,7 +313,7 @@ namespace Plugins.CountlySDK.Services
         /// <param name="keyName">the remote config key of the A/B test</param>
         /// <param name="variantName">name of the variant, see "TestingDownloadVariantInformation"</param>
         /// <param name="completionCallback">gets the result, on the main thread, or null</param>
-        public void TestingEnrollIntoVariant(string keyName, string variantName, RCVariantCallback completionCallback = null)
+        public void TestingEnrollIntoVariant(string keyName, string variantName, RCVariantCallback completionCallback)
         {
             Log.Info($"[RemoteConfigCountlyService] TestingEnrollIntoVariant, keyName: [{keyName}], variantName: [{variantName}]");
             string problem = null;
