@@ -155,6 +155,10 @@ namespace Plugins.CountlySDK.Models
         internal bool RestartViews = true;
         internal string ProvidedBehaviorSettings;
         internal bool AreBehaviorSettingsUpdatesDisabled;
+        internal bool IsRemoteConfigDownloadedAutomatically;
+        internal bool AreRemoteConfigValuesCached;
+        internal bool IsABEnrolledOnRCDownload;
+        internal readonly List<RCDownloadCallback> RemoteConfigCallbacks = new List<RCDownloadCallback>();
 
         /// <summary>
         /// The SDK behavior settings in use. A value they have takes precedence over the one the developer set.
@@ -597,6 +601,56 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration DisableSDKBehaviorSettingsUpdates()
         {
             AreBehaviorSettingsUpdatesDisabled = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK download all remote config values by itself: at the end of init, when the remote config consent is
+        /// given, and after a change of the device ID, the app key or the server URL.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableRemoteConfigAutomaticTriggers()
+        {
+            IsRemoteConfigDownloadedAutomatically = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Keeps the remote config values after a change of the device ID, until the next download of all values. Such a value
+        /// can belong to the earlier user, which its "IsCurrentUsersData" tells. By default the values are deleted.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableRemoteConfigValueCaching()
+        {
+            AreRemoteConfigValuesCached = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Registers a callback for every remote config download, also for the ones the SDK starts by itself. It runs on the
+        /// main thread.
+        /// </summary>
+        /// <param name="callback">gets the result and the values of the download</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration RemoteConfigRegisterGlobalCallback(RCDownloadCallback callback)
+        {
+            RemoteConfigCallbacks.Add(callback);
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the user take part in the A/B tests of all remote config values that are downloaded. By default a user takes
+        /// part once the app uses a value, see "GetValueAndEnroll" and "EnrollIntoABTestsForKeys" of
+        /// "Countly.Instance.RemoteConfigs". Use this only when everyone who downloads the values also sees what is tested.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnrollABOnRCDownload()
+        {
+            IsABEnrolledOnRCDownload = true;
 
             return this;
         }

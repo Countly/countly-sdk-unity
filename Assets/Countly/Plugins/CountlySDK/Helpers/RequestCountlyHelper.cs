@@ -60,6 +60,13 @@ namespace Plugins.CountlySDK.Helpers
         private readonly int countlyRequestRemoveLimit = 100;
 
         /// <summary>
+        /// The parameter that marks a queued request for the server's output endpoint. It is taken out before the request is sent.
+        /// </summary>
+        internal const string EndpointParam = "new_end_point";
+        internal const string OutputEndpoint = "/o/sdk";
+        private static readonly string OutputEndpointMark = $"&{EndpointParam}={Uri.EscapeDataString(OutputEndpoint)}";
+
+        /// <summary>
         /// Raised when a request that merges two users was sent.
         /// </summary>
         internal event Action MergeRequestSent;
@@ -188,8 +195,7 @@ namespace Plugins.CountlySDK.Helpers
                     continue;
                 }
 
-                // "rr", the number of requests behind this one, is not stored, because it changes with every try
-                CountlyResponse response = await ProcessRequest($"{reqModel.RequestData}&rr={_requestRepo.Count - 1}");
+                CountlyResponse response = await SendQueuedRequest(reqModel);
 
                 if (!response.IsSuccess) {
                     Log.Verbose($"[RequestCountlyHelper] SendQueuedRequests, Request failed. Response: [{response.ToString()}]");
@@ -209,6 +215,23 @@ namespace Plugins.CountlySDK.Helpers
             }
 
             return true;
+        }
+
+        /// <summary>
+        /// Sends a request of the queue to its endpoint.
+        /// </summary>
+        /// <returns>the answer, successful only when the server confirmed the request</returns>
+        private async Task<CountlyResponse> SendQueuedRequest(CountlyRequestModel request)
+        {
+            // "rr", the number of requests behind this one, is not stored, because it changes with every try
+            string data = $"{request.RequestData}&rr={_requestRepo.Count - 1}";
+            if (!data.Contains(OutputEndpointMark)) {
+                return await ProcessRequest(data);
+            }
+
+            CountlyResponse response = await FetchAsync(data.Replace(OutputEndpointMark, ""));
+            response.IsSuccess = response.IsSuccess && HasResult(response.Data);
+            return response;
         }
 
         /// <summary>
@@ -304,7 +327,7 @@ namespace Plugins.CountlySDK.Helpers
         /// is not stored and not retried.
         /// </summary>
         /// <param name="data">the url encoded request data, with the base request parameters</param>
-        /// <returns>the answer, successful when it is a 2xx with a JSON object</returns>
+        /// <returns>the answer, successful when it is a 2xx with a JSON object or array</returns>
         internal Task<CountlyResponse> FetchAsync(string data)
         {
             return SendAsync(_countlyUtils.ServerOutputUrl, data);
@@ -784,24 +807,30 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         /// <param name="uri">The endpoint that answered.</param>
         /// <param name="countlyResponse">The CountlyResponse object to evaluate.</param>
-        /// <returns>True if the status code is between 200 and 299 and the response data is a JSON object, from the input endpoint one with a "result" key; otherwise, false.</returns>
+        /// <returns>True if the status code is between 200 and 299 and the response data is, from the input endpoint, a JSON object with a "result" key, or from the output endpoint a JSON object or array; otherwise, false.</returns>
         private bool IsSuccess(string uri, CountlyResponse countlyResponse)
         {
             if (countlyResponse.StatusCode >= 200 && countlyResponse.StatusCode < 300) {
                 try {
-                    JObject json = JObject.Parse(countlyResponse.Data);
-
-                    if (uri == _countlyUtils.ServerOutputUrl || json.ContainsKey("result")) {
-                        return true;
-                    }
+                    // The server URL can change while the request is on its way
+                    bool isFetch = uri.EndsWith(OutputEndpoint + "?", StringComparison.Ordinal);
+                    return isFetch ? JToken.Parse(countlyResponse.Data) is JContainer : HasResult(countlyResponse.Data);
                 } catch (JsonException ex) {
-                    Log.Debug($"[RequestCountlyHelper] IsSuccess, Returned request is not a JSON object. Exception: [{ex}]");
+                    Log.Debug($"[RequestCountlyHelper] IsSuccess, Returned request is not JSON. Exception: [{ex}]");
                     return false;
                 }
             } else {
                 Log.Debug($"[RequestCountlyHelper] IsSuccess, Status Code: [{countlyResponse.StatusCode}] is not in between 200-299. Returning false.");
             }
             return false;
+        }
+
+        /// <summary>
+        /// Whether an answer is a JSON object with a "result", with which the server confirms a request.
+        /// </summary>
+        private static bool HasResult(string answer)
+        {
+            return JToken.Parse(answer) is JObject json && json.ContainsKey("result");
         }
     }
 }
