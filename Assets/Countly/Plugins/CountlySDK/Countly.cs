@@ -475,7 +475,7 @@ namespace Plugins.CountlySDK
                 }
 
                 bool sessionWasRunning = Session.IsSessionInitiated;
-                Views.StopAllViews(null);
+                ((ViewCountlyService)Views).StopAllViewsInternal(null);
                 Events.AddEventsToRequestQueue(all: true);
                 UserProfile.Save();
                 if (sessionWasRunning) {
@@ -489,6 +489,7 @@ namespace Plugins.CountlySDK
                     // begin_session reads device metrics, which Unity allows only on the main thread
                     countlyMainThreadHandler.RunOnMainThread(() => { _ = Session.BeginSessionAsync(); });
                 }
+                ((ViewCountlyService)Views).StartViewOfScene();
 
                 SendCatchUpRequests();
                 BehaviorSettings.Fetch();
@@ -679,6 +680,7 @@ namespace Plugins.CountlySDK
         {
             Session?.StopSessionTimer();
             BehaviorSettings?.CancelFetch();
+            ((ViewCountlyService)Views)?.StopWatchingScenes();
         }
 
         private void LogCallback(string condition, string stackTrace, LogType type)

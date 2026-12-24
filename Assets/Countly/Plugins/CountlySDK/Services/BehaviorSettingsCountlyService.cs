@@ -185,6 +185,7 @@ namespace Plugins.CountlySDK.Services
         {
             BehaviorSettingsModel previous = _configuration.BehaviorSettings;
             bool wasConsentRequired = _configuration.IsConsentRequired();
+            bool wereScenesTracked = _configuration.IsAutomaticViewTrackingEnabled;
             List<Consents> before = WorkingFeatures();
             _configuration.BehaviorSettings = settings;
             List<Consents> after = WorkingFeatures();
@@ -216,6 +217,9 @@ namespace Plugins.CountlySDK.Services
 
             NotifyListeners(turnedOff, false);
             NotifyListeners(turnedOn, true);
+            if (wereScenesTracked != _configuration.IsAutomaticViewTrackingEnabled && !turnedOn.Contains(Consents.Views)) {
+                ((ViewCountlyService)_cly.Views).AutomaticViewTrackingChanged();
+            }
 
             if (tracksAgain && !_cly.Session.IsSessionInitiated) {
                 _ = _cly.Session.SendLocationWithoutSession();
