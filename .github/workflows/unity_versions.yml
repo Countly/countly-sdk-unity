@@ -62,7 +62,8 @@ jobs:
 
       # Unity 2022 and newer blocks http unless the project allows it, and the tests use a local http server.
       - name: Allow http
-        run: echo "  insecureHttpOption: 2" >> ProjectSettings/ProjectSettings.asset
+        run: |
+          echo "  insecureHttpOption: 2" >> ProjectSettings/ProjectSettings.asset
 
       # Phones and consoles run games as IL2CPP code, which the editor cannot do.
       - name: Build the test app with IL2CPP
