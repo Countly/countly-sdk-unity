@@ -27,7 +27,7 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info("[StarRatingCountlyService] ReportStarRatingAsync");
 
-                if (!_consentService.CheckConsentInternal(Consents.StarRating)) {
+                if (IgnoreWhileTrackingIsOff("ReportStarRatingAsync", Consents.StarRating) || !_consentService.CheckConsentInternal(Consents.StarRating)) {
                     return;
                 }
 

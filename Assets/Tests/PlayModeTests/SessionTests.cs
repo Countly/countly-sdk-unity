@@ -293,7 +293,7 @@ namespace Assets.Tests.PlayModeTests
         public IEnumerator SessionEnd_SessionsConsentRemoved_SentAtOnce()
         {
             using (MockServer server = new MockServer()) {
-                CountlyConfiguration configuration = new CountlyConfiguration("app_key", server.Url).SetDeviceId("device_id").DisableHealthCheck();
+                CountlyConfiguration configuration = new CountlyConfiguration("app_key", server.Url).SetDeviceId("device_id").DisableHealthCheck().DisableSDKBehaviorSettingsUpdates();
                 configuration.SetRequiresConsent(true);
                 configuration.GiveConsent(new Consents[] { Consents.Sessions });
                 Countly.Instance.Init(configuration);
@@ -320,7 +320,7 @@ namespace Assets.Tests.PlayModeTests
         public IEnumerator SessionBegin_SessionsConsentGiven_ServerIsSlow()
         {
             using (MockServer server = new MockServer()) {
-                CountlyConfiguration configuration = new CountlyConfiguration("app_key", server.Url).SetDeviceId("device_id").DisableHealthCheck();
+                CountlyConfiguration configuration = new CountlyConfiguration("app_key", server.Url).SetDeviceId("device_id").DisableHealthCheck().DisableSDKBehaviorSettingsUpdates();
                 configuration.SetRequiresConsent(true);
                 Countly.Instance.Init(configuration);
                 Countly cly = Countly.Instance;
@@ -525,7 +525,7 @@ namespace Assets.Tests.PlayModeTests
         {
             using (MockServer server = new MockServer()) {
                 Countly cly = Countly.Instance;
-                cly.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").DisableHealthCheck());
+                cly.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").DisableHealthCheck().DisableSDKBehaviorSettingsUpdates());
                 yield return UntilReceived(server, 1);
                 _ = cly.Events.RecordEventAsync("last_event");
 
@@ -534,10 +534,27 @@ namespace Assets.Tests.PlayModeTests
                 Assert.AreEqual(1, server.Count);
 
                 UnityEngine.Object.DestroyImmediate(cly);
-                Countly.Instance.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").DisableHealthCheck());
+                Countly.Instance.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").DisableHealthCheck().DisableSDKBehaviorSettingsUpdates());
                 yield return UntilReceived(server, 4);
                 string[] kinds = { "begin_session", "events", "end_session" };
                 Assert.AreEqual(new[] { "begin_session", "events", "end_session", "begin_session" }, server.Requests().Select(r => kinds.First(k => r[k] != null)).ToArray());
+            }
+        }
+
+        /// <summary>
+        /// The first answer can take long, or never come. The session goes on meanwhile.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SessionTimer_DoesNotWaitForTheFirstAnswer()
+        {
+            using (MockServer server = new MockServer()) {
+                server.Hold();
+                Countly cly = Countly.Instance;
+                cly.Init(new CountlyConfiguration("app_key", server.Url).SetDeviceId("alice").SetUpdateSessionTimerDelay(1).DisableHealthCheck().DisableSDKBehaviorSettingsUpdates());
+
+                yield return new UnityEngine.WaitForSecondsRealtime(2.5f);
+
+                Assert.IsTrue(cly.RequestHelper._requestRepo.Models.Any(r => r.RequestData.Contains("&session_duration=")));
             }
         }
 

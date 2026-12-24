@@ -149,6 +149,8 @@ namespace Plugins.CountlySDK.Services
 
                 if (_consentService.RequiresConsent) {
                     _consentService.SetConsentInternal(_consentService.CountlyConsents.Keys.ToArray(), false, sendRequest: false, ConsentChangedAction.DeviceIDChangedNotMerged);
+                } else {
+                    _consentService.ForgetConsents();
                 }
 
                 //Begin new session with new device id

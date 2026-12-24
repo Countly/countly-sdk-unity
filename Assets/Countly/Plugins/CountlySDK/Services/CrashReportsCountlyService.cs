@@ -120,7 +120,7 @@ namespace Plugins.CountlySDK.Services
         /// <param name="stackTrace">the stack trace</param>
         internal void SendAutomaticCrashReport(string message, string stackTrace)
         {
-            if (!_configuration.IsAutomaticCrashReportingEnabled()) {
+            if (!_configuration.IsAutomaticCrashReportingEnabled() || !_consentService.CheckConsentInternal(Consents.Crashes)) {
                 return;
             }
 
@@ -163,7 +163,7 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info($"[CrashReportsCountlyService] SendCrashReportAsync, message: [{message}], stackTrace: [{stackTrace}]");
 
-                if (!_consentService.CheckConsentInternal(Consents.Crashes)) {
+                if (IgnoreWhileTrackingIsOff("SendCrashReportAsync", Consents.Crashes) || !_consentService.CheckConsentInternal(Consents.Crashes)) {
                     return false;
                 }
 
@@ -220,7 +220,7 @@ namespace Plugins.CountlySDK.Services
             Log.Info($"[CrashReportsCountlyService] AddBreadcrumbs, value: [{value}]");
             Log.RecordUsage(HealthCheckCountlyService.AreaCrashes, "log");
 
-            if (!_consentService.CheckConsentInternal(Consents.Crashes)) {
+            if (IgnoreWhileTrackingIsOff("AddBreadcrumbs", Consents.Crashes) || !_consentService.CheckConsentInternal(Consents.Crashes)) {
                 return;
             }
 
@@ -236,7 +236,7 @@ namespace Plugins.CountlySDK.Services
             string validBreadcrumb = value.Length > _configuration.GetMaxValueSize() ? value.Substring(0, _configuration.GetMaxValueSize()) : value;
 
             lock (LockObj) {
-                if (_crashBreadcrumbs.Count >= _configuration.GetMaxBreadcrumbCount()) {
+                while (_crashBreadcrumbs.Count >= _configuration.GetMaxBreadcrumbCount()) {
                     _crashBreadcrumbs.Dequeue();
                 }
 

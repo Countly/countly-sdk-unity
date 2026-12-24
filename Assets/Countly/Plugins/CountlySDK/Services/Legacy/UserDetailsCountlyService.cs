@@ -42,7 +42,7 @@ namespace Plugins.CountlySDK.Services
         public void SetCustomUserDetails(Dictionary<string, object> customDetail)
         {
             Log.Info("[UserDetailsCountlyService] SetCustomUserDetails," + (customDetail != null));
-            AddCustomDetailToRequestQueue(customDetail);
+            AddCustomDetailToRequestQueue(_configuration.BehaviorSettings.FilterUserProperties(customDetail));
         }
 
         /// <summary>
@@ -191,7 +191,7 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info("[UserDetailsCountlyService] SetUserDetailsInternal, " + (userDetailsModel != null));
 
-                if (!_consentService.CheckConsentInternal(Consents.Users)) {
+                if (IgnoreWhileTrackingIsOff("SetUserDetailsInternal", Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
                     Log.Debug("[UserDetailsCountlyService] SetUserDetailsInternal, consent is not given, ignoring the request.");
                     return;
                 }
@@ -218,7 +218,7 @@ namespace Plugins.CountlySDK.Services
                     userDetailsModel.PictureUrl = userDetailsModel.PictureUrl.Substring(0, 4096);
                 }
 
-                userDetailsModel.Custom = FixSegmentKeysAndValues(userDetailsModel.Custom);
+                userDetailsModel.Custom = FixSegmentKeysAndValues(_configuration.BehaviorSettings.FilterUserProperties(userDetailsModel.Custom));
                 AddToRequestQueue(userDetailsModel, Formatting.Indented);
             }
 
@@ -231,7 +231,7 @@ namespace Plugins.CountlySDK.Services
         /// <returns></returns>
         private void AddCustomDetailToRequestQueue(IDictionary<string, object> segments)
         {
-            if (!_consentService.CheckConsentInternal(Consents.Users)) {
+            if (IgnoreWhileTrackingIsOff("AddCustomDetailToRequestQueue", Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
                 Log.Debug("[UserDetailsCountlyService] AddCustomDetailToRequestQueue, consent is not given, ignoring the request.");
                 return;
             }
@@ -466,6 +466,11 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            if (!_configuration.BehaviorSettings.AllowsUserProperty(key)) {
+                Log.Debug("[UserDetailsCountlyService] AddToCustomData, the server's settings filter out the property: [" + key + "]");
+                return;
+            }
+
             key = TrimKey(key);
 
             if (CustomDataProperties.ContainsKey(key)) {
@@ -484,7 +489,7 @@ namespace Plugins.CountlySDK.Services
         /// <param name="key">property name</param>
         private bool ValidateConsentAndKey(string key, string caller = null)
         {
-            if (!_consentService.CheckConsentInternal(Consents.Users)) {
+            if (IgnoreWhileTrackingIsOff(caller, Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
                 Log.Debug($"[UserDetailsCountlyService][{caller}] Consent is not given, ignoring the request.");
                 return false;
             }

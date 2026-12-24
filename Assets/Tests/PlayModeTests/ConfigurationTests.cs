@@ -5,7 +5,9 @@ using UnityEngine;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
+#if UNITY_EDITOR
 using UnityEditor;
+#endif
 
 namespace Assets.Tests.PlayModeTests
 {
@@ -136,6 +138,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.IsFalse(Countly.Instance.Configuration.IsLocationDisabled);
         }
 
+#if UNITY_EDITOR
         /// <summary>
         /// It initialize SDK with countly prefab and validates the new configuration against old configuration.
         /// </summary>
@@ -173,6 +176,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.IsNull(Countly.Instance.Configuration.CountryCode);
             Assert.IsFalse(Countly.Instance.Configuration.IsLocationDisabled);
         }
+#endif
 
         [Test]
         public void NewConfigConstructor_ConstructorValidation()

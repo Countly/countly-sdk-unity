@@ -12,6 +12,9 @@ namespace Plugins.CountlySDK.Persistance.Repositories
         private readonly Dao<TEntity> _dao;
         private readonly CountlyLogHelper Log;
 
+        // The requests are sent, and removed, on another thread than the one that adds new ones
+        private readonly object _lock = new object();
+
         protected Repository(Dao<TEntity> dao, CountlyLogHelper log)
         {
             _dao = dao;
@@ -35,20 +38,76 @@ namespace Plugins.CountlySDK.Persistance.Repositories
                 return false;
             }
 
-            Models.Enqueue(model);
-            TEntity entity = ConvertModelToEntity(model);
-            bool res = _dao.Save(entity);
-
-            return res;
+            lock (_lock) {
+                Models.Enqueue(model);
+                TEntity entity = ConvertModelToEntity(model);
+                return _dao.Save(entity);
+            }
         }
 
         public virtual TModel Dequeue()
         {
-            TModel model = Models.Dequeue();
-            _dao.Remove(model.Id);
+            TModel model;
+            lock (_lock) {
+                model = Models.Dequeue();
+                _dao.Remove(model.Id);
+            }
 
             Log.Verbose("[Repository] Dequeue, TModel: " + model.ToString());
             return model;
+        }
+
+        /// <summary>
+        /// Returns the models that are in the queue now, the oldest one first.
+        /// </summary>
+        internal TModel[] Snapshot()
+        {
+            lock (_lock) {
+                return Models.ToArray();
+            }
+        }
+
+        /// <summary>
+        /// Whether a model is the oldest one in the queue.
+        /// </summary>
+        internal bool IsFirst(TModel model)
+        {
+            lock (_lock) {
+                return Models.Count > 0 && ReferenceEquals(Models.Peek(), model);
+            }
+        }
+
+        /// <summary>
+        /// Removes a model, unless it is not the oldest one in the queue any more.
+        /// </summary>
+        /// <returns>whether the model was removed</returns>
+        internal bool RemoveFirst(TModel model)
+        {
+            lock (_lock) {
+                if (!IsFirst(model)) {
+                    return false;
+                }
+
+                Dequeue();
+                return true;
+            }
+        }
+
+        /// <summary>
+        /// Removes the oldest models. Another thread can have removed some of them already, so there can be fewer.
+        /// </summary>
+        /// <returns>number of removed models</returns>
+        internal int RemoveOldest(int count)
+        {
+            lock (_lock) {
+                int removed = 0;
+                while (removed < count && Models.Count > 0) {
+                    Dequeue();
+                    removed++;
+                }
+
+                return removed;
+            }
         }
 
         /// <summary>
@@ -57,14 +116,16 @@ namespace Plugins.CountlySDK.Persistance.Repositories
         /// <param name="count">number of models to remove</param>
         internal void DequeueMany(int count)
         {
-            List<long> ids = new List<long>(count);
-            for (int i = 0; i < count; i++) {
-                ids.Add(Models.Dequeue().Id);
-            }
+            lock (_lock) {
+                List<long> ids = new List<long>(count);
+                for (int i = 0; i < count; i++) {
+                    ids.Add(Models.Dequeue().Id);
+                }
 
-            if (!_dao.RemoveMany(ids)) {
-                foreach (long id in ids) {
-                    _dao.Remove(id);
+                if (!_dao.RemoveMany(ids)) {
+                    foreach (long id in ids) {
+                        _dao.Remove(id);
+                    }
                 }
             }
         }
@@ -127,8 +188,10 @@ namespace Plugins.CountlySDK.Persistance.Repositories
 
         public virtual void Clear()
         {
-            Models.Clear();
-            _dao.RemoveAll();
+            lock (_lock) {
+                Models.Clear();
+                _dao.RemoveAll();
+            }
         }
 
         /// <summary>
@@ -137,20 +200,22 @@ namespace Plugins.CountlySDK.Persistance.Repositories
         /// <returns>number of removed models</returns>
         internal int RemoveWhere(Func<TModel, bool> match)
         {
-            TModel[] models = Models.ToArray();
-            Models.Clear();
+            lock (_lock) {
+                TModel[] models = Models.ToArray();
+                Models.Clear();
 
-            int removed = 0;
-            foreach (TModel model in models) {
-                if (match(model)) {
-                    _dao.Remove(model.Id);
-                    removed++;
-                } else {
-                    Models.Enqueue(model);
+                int removed = 0;
+                foreach (TModel model in models) {
+                    if (match(model)) {
+                        _dao.Remove(model.Id);
+                        removed++;
+                    } else {
+                        Models.Enqueue(model);
+                    }
                 }
-            }
 
-            return removed;
+                return removed;
+            }
         }
 
         protected abstract TModel ConvertEntityToModel(TEntity entity);

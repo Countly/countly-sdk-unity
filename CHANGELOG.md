@@ -3,11 +3,14 @@
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib". Put the "google-services.xml" of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder.
 * ! Minor breaking change ! Repeated calls of the same "UserProfile" method for the same property are now combined until they are saved, for example two calls of "IncrementBy" add up. Until now only the last call was sent.
 * ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view.
+* ! Minor breaking change ! SDK Behavior Settings are now supported and enabled by default. Changes made on SDK Manager > SDK Behavior Settings on your server will affect SDK behavior directly, and take precedence over the configuration of the app.
 * ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated.
 * ! Minor breaking change ! The SDK no longer follows every redirect. Set the final server URL if yours redirects.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving the SDK's log messages, also while logging is disabled.
 * Added the health check feature. The SDK now sends a health check request once after each initialization.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
+* Added "SetSDKBehaviorSettings" configuration option to provide SDK Behavior Settings that apply until the SDK has the first answer of the server.
+* Added "DisableSDKBehaviorSettingsUpdates()" configuration option to turn off the requests for the SDK Behavior Settings.
 * Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
@@ -22,7 +25,9 @@
 * Fixed a bug where calls before "Init" threw an exception into the app. They are now ignored with a warning. Use "Countly.Instance.IsSDKInitialized" to check if the SDK has started.
 * Fixed a bug where "Init" threw an exception when the local database was damaged or in use by a second copy of the app.
 * Fixed a bug where no call worked any more after the scene with the Countly prefab was loaded a second time.
+* Fixed a bug where the SDK did not compile for PlayStation 4 and Xbox One.
 * Fixed a bug where some invalid values, such as a null breadcrumb, threw an exception into the app.
+* Fixed a bug where a call could throw an exception into the app while a full request queue was being sent.
 * Fixed a bug where an invalid server URL was not reported at init, and where no data arrived when the URL ended with several "/" characters.
 * Fixed a bug where an exception thrown on every frame was reported on every frame. It is now reported once per minute.
 * Fixed a bug where errors reported with "SendCrashReportAsync" could be lost, for example when they came from a background thread or had no stack trace.
@@ -31,9 +36,12 @@
 * Fixed a bug where the breadcrumbs of a crash report were sent again with every later one.
 * Fixed a bug where closing a desktop app did not end its session, so that a short session counted as 0 seconds.
 * Fixed a bug where giving or removing the "Sessions" consent did not begin or end the session right away.
+* Fixed a bug where the session was not extended, and data was not sent regularly, until the server had answered the first request.
 * Fixed a bug where only the first view after the initialization was marked as the first view of a session.
 * Fixed a bug where the duration of a view could be a second too long or too short.
 * Fixed a bug where an open view went on for the next user after a device ID change without merge, and after the "Views" consent was removed.
+* Fixed a bug where "AddSegmentationToViewWithName" did not find a view whose name is longer than the key length limit.
+* Fixed a bug where a small key or value length limit also cut the data of the SDK itself, so that views and user properties such as "organization" were lost.
 * Fixed a bug where changing the device ID to a null or empty value stopped all sending. Such an ID is now ignored.
 * Fixed a bug where a device ID change from a background thread was not stored and not sent to the server.
 * Fixed a bug where, on WebGL, the SDK stopped sending data after a pause.
@@ -46,6 +54,8 @@
 * Fixed a bug where a failed "RemoteConfigs.Update" had no error message when something other than a Countly server answered.
 * Fixed a bug where pending "UserProfile" changes could be saved for the next user, sent twice or lost.
 * Fixed a bug where one "UserProfile" value without a JSON form, such as a "Vector3", kept all other custom values from being saved.
+* Fixed a bug where custom user properties were dropped when an app set more than 100 of them before saving.
+* Fixed a bug where the user picture was dropped when its URL was longer than 256 characters. The limit is now 4096 characters.
 * Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing.
 * Fixed a bug where a text cut in the middle of an emoji lost the user property or crash report it was in, or stopped the events of a user.
 * Fixed a bug where the "_locale" metric held the name of the device language, such as "German", instead of its code, such as "de".

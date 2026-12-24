@@ -29,6 +29,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyConfiguration config = new CountlyConfiguration(AppKey, _server.Url)
                 .SetDeviceId(DeviceId)
                 .DisableHealthCheck()
+                .DisableSDKBehaviorSettingsUpdates()
                 .SetRequiresConsent(consentRequired);
             config.DisableAutomaticSessionTracking();
 

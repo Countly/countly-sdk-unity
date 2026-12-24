@@ -454,6 +454,21 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
+        /// Sends the health check once the server knows the new device ID of the user.
+        /// </summary>
+        private void SendAfterMerge(CountlyConfiguration configuration, RequestCountlyHelper requestHelper, ConsentCountlyService consents)
+        {
+            CountlyMainThreadHandler mainThread = CountlyMainThreadHandler.Instance;
+            Action send = null;
+            send = () => {
+                requestHelper.MergeRequestSent -= send;
+                // The app version can only be read on the main thread
+                mainThread.RunOnMainThread(() => _ = SendHealthCheckAsync(configuration, requestHelper, consents));
+            };
+            requestHelper.MergeRequestSent += send;
+        }
+
+        /// <summary>
         /// Sends the health check once per initialization as an immediate request to /i, unless it is disabled. It
         /// carries the base request parameters, the app version as metrics while the sessions consent allows metrics,
         /// and the counters. Only what it reported is taken away from the counters, and only once the server accepted
@@ -463,6 +478,18 @@ namespace Plugins.CountlySDK.Services
         {
             if (!configuration.IsHealthCheckEnabled()) {
                 _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, the health check is disabled, nothing is sent");
+                return;
+            }
+
+            if (requestHelper.IsNetworkingOff) {
+                _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, the server's settings turn networking off, the counters are kept for the next start");
+                return;
+            }
+
+            // The server creates a user for a device ID it does not know, and could not move the data of the old ID to it then
+            if (requestHelper.HasMergeRequest()) {
+                _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, waiting until the merge request was sent");
+                SendAfterMerge(configuration, requestHelper, consents);
                 return;
             }
 
@@ -480,7 +507,7 @@ namespace Plugins.CountlySDK.Services
             };
 
             string appVersion = configuration.metricHelper?.AppVersion;
-            if (!string.IsNullOrEmpty(appVersion) && consents.CheckConsentInternal(Consents.Sessions)) {
+            if (!string.IsNullOrEmpty(appVersion) && consents.HasConsent(Consents.Sessions)) {
                 requestParams.Add("metrics", new JObject { ["_app_version"] = appVersion }.ToString(Formatting.None));
             }
 

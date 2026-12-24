@@ -17,6 +17,7 @@ namespace Plugins.CountlySDK.Services
             public string ViewID;
             public long ViewStartTimeMs; // If this is 0, the view is not started yet or was paused
             public string ViewName;
+            public string FullViewName; // The name as the app gave it, before it was cut to the key length limit
             public bool IsAutoStoppedView; // Views started with "startAutoStoppedView" would have this as "true".
             public bool WaitsForApp; // The view was stopped, or not started yet, because the app is in the background. It starts when the app comes back
             public int StartOrder; // The place of the view among the ones the app started
@@ -290,7 +291,7 @@ namespace Plugins.CountlySDK.Services
                 return null;
             }
 
-            if (!_consentService.CheckConsentInternal(Consents.Views)) {
+            if (IgnoreWhileTrackingIsOff("StartView", Consents.Views) || !_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] StartView, consent is not given, ignoring the request.");
                 return null;
             }
@@ -301,6 +302,7 @@ namespace Plugins.CountlySDK.Services
                 return null;
             }
 
+            string fullViewName = viewName;
             if (viewName.Length > _configuration.GetMaxKeyLength()) {
                 Log.Verbose($"[ViewCountlyService] StartViewInternal, max allowed key length is [{_configuration.GetMaxKeyLength()}]");
                 viewName = viewName.Substring(0, _configuration.GetMaxKeyLength());
@@ -315,6 +317,7 @@ namespace Plugins.CountlySDK.Services
 
             ViewData currentViewData = new ViewData();
             currentViewData.ViewName = viewName;
+            currentViewData.FullViewName = fullViewName;
             currentViewData.IsAutoStoppedView = viewShouldBeAutomaticallyStopped;
             currentViewData.StartSegmentation = customViewSegmentation == null ? null : new Dictionary<string, object>(customViewSegmentation);
             currentViewData.StartOrder = ++_startedViews;
@@ -409,6 +412,16 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
+        /// Finds a view by the name that the app gave it. The key length limit can change while a view is open, so it does not
+        /// matter here.
+        /// </summary>
+        /// <returns>the key of the view in the map, of the one that started last when there are several, or null when there is none</returns>
+        private string FindKeyByName(string viewName)
+        {
+            return viewDataMap.Where(v => v.Value.FullViewName == viewName).OrderBy(v => v.Value.StartOrder).LastOrDefault().Key;
+        }
+
+        /// <summary>
         /// The next view is the first one of its session.
         /// </summary>
         internal void SessionEnded()
@@ -434,24 +447,9 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            if (viewName.Length > _configuration.GetMaxKeyLength()) {
-                Log.Verbose($"[ViewCountlyService] StopViewWithNameInternal, max allowed key length is [{_configuration.GetMaxKeyLength()}]");
-                viewName = viewName.Substring(0, _configuration.GetMaxKeyLength());
-            }
-
             customViewSegmentation = (Dictionary<string, object>)RemoveSegmentInvalidDataTypes(customViewSegmentation);
 
-            string viewID = null;
-
-            foreach (KeyValuePair<string, ViewData> entry in viewDataMap) {
-                string key = entry.Key;
-                ViewData vd = entry.Value;
-
-                if (vd != null && viewName.Equals(vd.ViewName)) {
-                    viewID = key;
-                }
-            }
-
+            string viewID = FindKeyByName(viewName);
             if (viewID == null) {
                 Log.Warning($"[ViewCountlyService] StopViewWithNameInternal, no view entry found with the provided name: [{viewName}]");
                 Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
@@ -729,7 +727,7 @@ namespace Plugins.CountlySDK.Services
         /// <param name="viewSegmentation"></param>
         private void SetGlobalViewSegmentationInternal(Dictionary<string, object> viewSegmentation)
         {
-            if (!_consentService.CheckConsentInternal(Consents.Views)) {
+            if (!_consentService.HasConsent(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] SetGlobalViewSegmentation, consent is not given, ignoring the request.");
                 return;
             }
@@ -797,17 +795,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            string viewID = null;
-
-            foreach (var entry in viewDataMap) {
-                string key = entry.Key;
-                ViewData vd = entry.Value;
-
-                if (vd != null && viewName != null && viewName.Equals(vd.ViewName)) {
-                    viewID = key;
-                }
-            }
-
+            string viewID = FindKeyByName(viewName);
             if (viewID == null) {
                 Log.Warning($"[ViewsCountlyService] AddSegmentationToViewWithNameInternal, no view entry found with the provided name: [{viewName}]");
                 Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
@@ -825,7 +813,7 @@ namespace Plugins.CountlySDK.Services
         /// <param name="viewSegmentation"></param>
         private void UpdateGlobalViewSegmentationInternal(Dictionary<string, object> viewSegmentation)
         {
-            if (!_consentService.CheckConsentInternal(Consents.Views)) {
+            if (!_consentService.HasConsent(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] UpdateGlobalViewSegmentationInternal, consent is not given, ignoring the request.");
                 return;
             }

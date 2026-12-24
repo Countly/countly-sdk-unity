@@ -13,6 +13,8 @@ using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Models;
 using UnityEngine;
 using UnityEngine.TestTools;
+// Newer Unity versions have a TestMode in UnityEngine.TestTools too.
+using TestMode = Plugins.CountlySDK.Enums.TestMode;
 
 namespace Assets.Tests.PlayModeTests
 {
@@ -29,7 +31,7 @@ namespace Assets.Tests.PlayModeTests
         /// </summary>
         private Countly InitSDK(string serverUrl, bool sessions = true, Consents[] consents = null)
         {
-            CountlyConfiguration config = new CountlyConfiguration(AppKey, serverUrl).SetDeviceId(DeviceId).DisableHealthCheck();
+            CountlyConfiguration config = new CountlyConfiguration(AppKey, serverUrl).SetDeviceId(DeviceId).DisableHealthCheck().DisableSDKBehaviorSettingsUpdates();
             if (!sessions) {
                 config.DisableAutomaticSessionTracking();
             }

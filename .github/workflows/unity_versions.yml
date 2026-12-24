@@ -1,0 +1,147 @@
+# Runs the tests with the newer Unity versions that games use and in a built app, and builds the players with a newer
+# Unity. "Build and Test" covers the version of the project, which is the oldest supported one. All this takes long, so a
+# pull request runs it only when it changes what these jobs depend on. Everything else is tested right after its merge.
+name: Unity versions
+
+on:
+  push:
+    branches: [staging]
+  pull_request:
+    paths:
+      - .github/workflows/unity_versions.yml
+      - Packages/**
+      - ProjectSettings/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unity-license:
+    name: Check Unity license secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      # Pull requests from forks and from Dependabot get no secrets, so the Unity jobs are skipped instead of failing.
+      - name: Check secrets
+        id: check
+        env:
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: echo "available=${UNITY_PASSWORD:+true}" >> "$GITHUB_OUTPUT"
+
+  test:
+    name: Tests in ${{ matrix.where }} (Unity ${{ matrix.unityVersion }})
+    needs: unity-license
+    if: needs.unity-license.outputs.available == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      # The test runner reports the results as a check run.
+      checks: write
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        where: [the editor]
+        unityVersion: [2021.3.45f2, 2022.3.62f3, 6000.0.77f1, 6000.3.17f1, 6000.5.0f1]
+        include:
+          # An app of Unity 2020.3 cannot run the tests: on Linux it ends when a server closes a connection early.
+          - where: an IL2CPP app
+            unityVersion: 2021.3.45f2
+          - where: an IL2CPP app
+            unityVersion: 6000.3.17f1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Unity 2022 and newer blocks http unless the project allows it, and the tests use a local http server.
+      - name: Allow http
+        run: |
+          echo "  insecureHttpOption: 2" >> ProjectSettings/ProjectSettings.asset
+
+      # Phones and consoles run games as IL2CPP code, which the editor cannot do.
+      - name: Build the test app with IL2CPP
+        if: matrix.where == 'an IL2CPP app'
+        run: |
+          sed -i 's/^  scriptingBackend: {}$/  scriptingBackend:\n    Standalone: 1/' ProjectSettings/ProjectSettings.asset
+          grep -A 1 '^  scriptingBackend:$' ProjectSettings/ProjectSettings.asset
+
+      - name: Run tests
+        id: tests
+        uses: game-ci/unity-test-runner@fa6ced25861c16ef56187828c43f76d00df43a23 # v4.3.2
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: ${{ matrix.unityVersion }}
+          testMode: ${{ matrix.where == 'an IL2CPP app' && 'standalone' || 'playmode' }}
+          githubToken: ${{ github.token }}
+          checkName: Unity test results (${{ matrix.where }}, ${{ matrix.unityVersion }})
+          # A merge plays new random games, as in "Build and Test".
+          customParameters: ${{ github.event_name == 'push' && format('-firstRandomGame {0}00', github.run_number) || '' }}
+
+      - name: Check that the test app is an IL2CPP app
+        if: matrix.where == 'an IL2CPP app'
+        run: test -f Build/GameAssembly.so
+
+      - name: Report the tests
+        if: ${{ !cancelled() }}
+        env:
+          RESULTS: ${{ steps.tests.outputs.artifactsPath || 'artifacts' }}
+          TITLE: Tests in ${{ matrix.where }} (Unity ${{ matrix.unityVersion }})
+        run: python3 .github/scripts/test_report.py --results "$RESULTS" --title "$TITLE" --out "$RUNNER_TEMP"
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ strategy.job-index }}
+          path: ${{ steps.tests.outputs.artifactsPath || 'artifacts' }}
+
+  build:
+    name: Player build (${{ matrix.targetPlatform }}, Unity 6000.3.17f1)
+    needs: unity-license
+    if: needs.unity-license.outputs.available == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix:
+        targetPlatform: [Android, iOS, WebGL]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Maven refuses to answer when there are too many requests ("429"), so Gradle keeps what it has.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: matrix.targetPlatform == 'Android'
+        with:
+          path: ${{ runner.temp }}/_github_home/.gradle/caches
+          key: Gradle-6000.3.17f1-${{ hashFiles('Assets/Countly/Plugins/Android/**/build.gradle') }}
+
+      - name: Build player
+        uses: game-ci/unity-builder@adaf7cd8f42fd48fbbf2d4f5f67ca30d87f819f1 # v5.0.1
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.3.17f1
+          targetPlatform: ${{ matrix.targetPlatform }}
+
+      - name: Check that the Android build has the push library
+        if: matrix.targetPlatform == 'Android'
+        run: bash .github/scripts/check_push_library.sh build
