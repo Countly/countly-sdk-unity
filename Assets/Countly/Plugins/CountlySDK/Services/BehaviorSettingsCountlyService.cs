@@ -223,6 +223,7 @@ namespace Plugins.CountlySDK.Services
 
             _cly.Session.UpdateTimerInterval();
             _ = _cly.RequestHelper.ProcessQueue();
+            _cly.RemoteConfigs.DownloadIfDue();
         }
 
         /// <summary>

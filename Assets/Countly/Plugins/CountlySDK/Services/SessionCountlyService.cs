@@ -121,6 +121,7 @@ namespace Plugins.CountlySDK.Services
             }
 
             Countly.Instance.BehaviorSettings.FetchIfDue();
+            Countly.Instance.RemoteConfigs.DownloadIfDue();
         }
 
         /// <summary>
