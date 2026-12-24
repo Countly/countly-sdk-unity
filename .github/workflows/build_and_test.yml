@@ -147,16 +147,6 @@ jobs:
         with:
           targetPlatform: ${{ matrix.targetPlatform }}
 
-      # Unity leaves a plugin folder it does not recognize out of the build, and the build still succeeds.
       - name: Check that the Android build has the push library
         if: matrix.targetPlatform == 'Android'
-        run: |
-          apk=$(find build -name '*.apk' | head -n 1)
-          tools=("$ANDROID_HOME"/build-tools/*)
-          manifest=$("${tools[-1]}/aapt2" dump xmltree --file AndroidManifest.xml "$apk")
-          for name in ly.count.unity.push.RemoteNotificationsService ly.count.unity.push.NotificationActivity com.google.firebase.provider.FirebaseInitProvider; do
-            if ! grep -qF "\"$name\"" <<< "$manifest"; then
-              echo "::error title=Push library missing::$apk does not declare $name. The project defines COUNTLY_ENABLE_ANDROID_PUSH for Android, so the Notifications.androidlib folder and its Firebase dependency belong into this build."
-              exit 1
-            fi
-          done
+        run: bash .github/scripts/check_push_library.sh build

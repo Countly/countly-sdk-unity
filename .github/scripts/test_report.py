@@ -28,7 +28,7 @@ def write(out, key, title, summary, details):
 
 
 def report_tests(results, key, title, out):
-    """Reports how many tests passed, and each failed one with the start of its message."""
+    """Reports how many tests passed, and each failed one with the start of its message. Returns whether any test ran."""
     counts = {"passed": 0, "failed": 0, "skipped": 0}
     seconds, failed = 0.0, []
     files = sorted(Path(results).glob("*-results.xml"))
@@ -43,11 +43,13 @@ def report_tests(results, key, title, out):
                 failed.append(f"- `{case.get('fullname')}`: {message[:MAX_MESSAGE]}")
     if not files or not sum(counts.values()):
         write(out, key, title, "No test results", "Unity ended before it ran a test. The log of the job tells why.")
-        return
+        print(f"::error title={title}::Unity ran no test.")
+        return False
     details = "\n".join(failed[:MAX_FAILED]) or f"They took {seconds / 60:.1f} minutes."
     if len(failed) > MAX_FAILED:
         details += f"\n- and {len(failed) - MAX_FAILED} more"
     write(out, key, title, ", ".join(f"{count} {name}" for name, count in counts.items()), details)
+    return True
 
 
 def report_coverage(file, minimum, out):
@@ -67,7 +69,7 @@ def report_coverage(file, minimum, out):
 
 
 def main():
-    """Writes the sections, and exits non-zero when the coverage is too low."""
+    """Writes the sections, and exits non-zero when no test ran or the coverage is too low."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--results", required=True, help="folder with the NUnit result files of Unity")
     parser.add_argument("--key", default="tests", help="name of the test section's folder, after ci-report-")
@@ -77,8 +79,10 @@ def main():
     parser.add_argument("--out", required=True, help="folder to write the sections to")
     args = parser.parse_args()
 
-    report_tests(args.results, args.key, args.title, args.out)
-    if args.coverage and Path(args.coverage).is_file() and not report_coverage(args.coverage, args.minimum_coverage, args.out):
+    good = report_tests(args.results, args.key, args.title, args.out)
+    if args.coverage and Path(args.coverage).is_file():
+        good = report_coverage(args.coverage, args.minimum_coverage, args.out) and good
+    if not good:
         sys.exit(1)
 
 
