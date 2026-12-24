@@ -185,7 +185,7 @@ namespace Assets.Tests.PlayModeTests
         {
             Countly.Instance.Events.AddEventsToRequestQueue();
             string current = Report(Countly.Instance.RequestHelper._requestRepo.Models.ToArray());
-            string projectRoot = Path.GetDirectoryName(Application.dataPath);
+            string projectRoot = ProjectRoot();
             string file = Path.Combine(projectRoot, "api", "requests", name + ".json");
             if (Environment.GetEnvironmentVariable("COUNTLY_UPDATE_REQUESTS") != null) {
                 Directory.CreateDirectory(Path.GetDirectoryName(file));
@@ -199,6 +199,21 @@ namespace Assets.Tests.PlayModeTests
                 File.WriteAllText(Path.Combine(kept, name + ".json"), current, new UTF8Encoding(false));
             }
             Assert.AreEqual(committed, current, "the requests of the " + name + " scenario differ from api/requests/" + name + ".json. If that is deliberate, take the file from the test results artifact or run these tests with COUNTLY_UPDATE_REQUESTS=1, check the difference and add a line to CHANGELOG.md.");
+        }
+
+        /// <summary>
+        /// The folder of the project, which has the records. It is above the data folder: right above it in the editor,
+        /// and further up for a test app in a build folder of the project.
+        /// </summary>
+        private static string ProjectRoot()
+        {
+            string parent = Path.GetDirectoryName(Application.dataPath);
+            for (string folder = parent; folder != null; folder = Path.GetDirectoryName(folder)) {
+                if (Directory.Exists(Path.Combine(folder, "api", "requests"))) {
+                    return folder;
+                }
+            }
+            return parent;
         }
 
         /// <summary>
