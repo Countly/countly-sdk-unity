@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -295,18 +296,15 @@ namespace Assets.Tests.PlayModeTests
         [Test]
         public void DestroyedSDK_RecordsNoScenes()
         {
-            int messages = 0;
+            // The last request of a closed SDK can still log something meanwhile, on another thread
+            ConcurrentQueue<string> messages = new ConcurrentQueue<string>();
             for (int start = 0; start < 3; start++) {
-                InitSDK(config => config.SetLogListener((message, level) => {
-                    if (message.Contains("[ViewCountlyService]")) {
-                        messages++;
-                    }
-                }));
+                InitSDK(config => config.SetLogListener((message, level) => messages.Enqueue($"{level} {message}")));
                 TestUtility.TestCleanup();
             }
-            messages = 0;
+            int earlier = messages.Count;
             Show("Menu");
-            Assert.AreEqual(0, messages);
+            Assert.IsEmpty(messages.Skip(earlier).Where(message => message.Contains("[ViewCountlyService]")));
 
             InitSDK();
             Show("Level");
