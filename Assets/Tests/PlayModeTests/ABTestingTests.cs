@@ -143,6 +143,7 @@ namespace Assets.Tests.PlayModeTests
             cly.RemoteConfigs.ExitABTestsForKeys(null);
             cly.Configuration.BehaviorSettings = BehaviorSettingsModel.Empty;
             Assert.IsEmpty(Queued());
+            Assert.AreEqual(2, (int?)cly.HealthCheck.Snapshot()["lc"]["w505"] ?? 0);
 
             cly.Consents.RemoveConsent(new[] { Consents.RemoteConfig });
             TestUtility.ClearSDKQueues(cly);
@@ -321,6 +322,7 @@ namespace Assets.Tests.PlayModeTests
             cly.Configuration.BehaviorSettings = new BehaviorSettingsModel(JObject.Parse("{\"tracking\":false}"), null);
             cly.RemoteConfigs.TestingEnrollIntoVariant("color", "Variant A", Note);
             cly.Configuration.BehaviorSettings = BehaviorSettingsModel.Empty;
+            Assert.AreEqual(1, (int?)cly.HealthCheck.Snapshot()["lc"]["w505"] ?? 0);
             cly.Consents.RemoveConsent(new[] { Consents.RemoteConfig });
             cly.RemoteConfigs.TestingEnrollIntoVariant("color", "Variant A", Note);
             cly.RemoteConfigs.TestingDownloadVariantInformation(Note);

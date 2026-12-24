@@ -11,6 +11,7 @@ using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK.Persistance.Entities;
+using Plugins.CountlySDK.Services;
 using UnityEngine;
 using UnityEngine.TestTools;
 using Object = UnityEngine.Object;
@@ -233,6 +234,21 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The device metrics go with a download only when the sessions consent allows them, as in the other requests.
+        /// </summary>
+        [TestCase(false, ExpectedResult = null)]
+        [TestCase(true, ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator Metrics_NeedTheSessionsConsent(bool isGiven)
+        {
+            _server.RemoteConfig = "{\"a\":1}";
+            Countly cly = InitSDK(consentRequired: true, change: config => config.GiveConsent(isGiven ? new[] { Consents.RemoteConfig, Consents.Sessions } : new[] { Consents.RemoteConfig }));
+            yield return cly.RemoteConfigs.Update().AsCoroutine();
+            AssertValues("a=1");
+            Assert.AreEqual(isGiven, ConfigRequests().Single()["metrics"] != null);
+        }
+
+        /// <summary>
         /// A download of all values replaces them. Its callback runs after the call has returned, when the values can be read.
         /// </summary>
         [UnityTest]
@@ -355,16 +371,25 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// The app gets copies: what it does with them does not change the stored values.
+        /// The app and every callback get copies: what is done with them does not change the stored values, nor what the next
+        /// callback gets.
         /// </summary>
         [UnityTest]
-        public IEnumerator GetValues_ReturnsACopy()
+        public IEnumerator TheApp_GetsCopiesOfTheValues()
         {
-            _server.RemoteConfig = "{\"a\":1}";
-            yield return InitSDK().RemoteConfigs.Update().AsCoroutine();
+            _server.RemoteConfig = "{\"a\":1,\"shop\":{\"price\":1}}";
+            Countly cly = InitSDK(change: config => config.RemoteConfigRegisterGlobalCallback((result, error, isFull, values) => {
+                ((JObject)values["shop"].Value)["price"] = 5;
+                values.Clear();
+            }));
+            cly.RemoteConfigs.DownloadAllKeys(Note);
+            yield return UntilDownloads(1);
 
-            Countly.Instance.RemoteConfigs.GetValues().Clear();
-            AssertValues("a=1");
+            Assert.AreEqual(1, (int)((JObject)_downloads[0].Values["shop"].Value)["price"]);
+            ((JObject)cly.RemoteConfigs.GetValue("shop").Value)["price"] = 5;
+            cly.RemoteConfigs.GetValues().Clear();
+            Assert.AreEqual(1, (int)((JObject)cly.RemoteConfigs.GetValues()["shop"].Value)["price"]);
+            Assert.AreEqual(1L, cly.RemoteConfigs.GetValue("a").Value);
         }
 
         /// <summary>
@@ -414,6 +439,21 @@ namespace Assets.Tests.PlayModeTests
             yield return cly.RemoteConfigs.Update().AsCoroutine();
             yield return TestUtility.Until(() => order.Count == 3, "the registered callback");
             Assert.AreEqual("registered", order[2]);
+        }
+
+        /// <summary>
+        /// A callback that is removed after the download ended, but before its turn, is not called: its scene can be gone.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RemovedCallback_IsNotCalledAnyMore()
+        {
+            int calls = 0;
+            RCDownloadCallback callback = delegate { calls++; };
+            Countly cly = InitSDK(consentRequired: true, change: config => config.RemoteConfigRegisterGlobalCallback(callback));
+            cly.RemoteConfigs.DownloadAllKeys(Note);
+            cly.RemoteConfigs.RemoveDownloadCallback(callback);
+            yield return UntilDownloads(1);
+            Assert.AreEqual(0, calls);
         }
 
         /// <summary>
@@ -607,6 +647,57 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The merge request can also leave the queue without being sent. The download comes with the next tick of the timer then.
+        /// </summary>
+        [TestCase(false, ExpectedResult = null)]
+        [TestCase(true, ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator AutomaticDownload_ComesWhenTheMergeRequestIsDeleted(bool isAnotherApp)
+        {
+            _server.RemoteConfig = "{\"a\":1}";
+            _server.Down = true;
+            Countly cly = InitSDK(change: config => config.EnableRemoteConfigAutomaticTriggers().RemoteConfigRegisterGlobalCallback(Note).SetUpdateSessionTimerDelay(1));
+            yield return UntilDownloads(1);
+            _ = cly.Device.ChangeDeviceIdWithMerge("merged");
+            if (isAnotherApp) {
+                cly.ChangeAppKey("another_app");
+                cly.RemoveDifferentAppKeysFromQueue();
+            } else {
+                cly.FlushQueues();
+            }
+
+            _server.Down = false;
+            yield return UntilDownloads(2);
+            AssertValues("a=1");
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.AreEqual(2, _downloads.Count);
+        }
+
+        /// <summary>
+        /// While the server's settings turn networking off, a download fails. The automatic one is made up for once networking is
+        /// on again.
+        /// </summary>
+        [TestCase(1, ExpectedResult = null)]
+        [TestCase(60, ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator AutomaticDownload_ComesWhenNetworkingIsOnAgain(int timerSeconds)
+        {
+            _server.RemoteConfig = "{\"a\":1}";
+            PlayerPrefs.SetString(BehaviorSettingsCountlyService.StorageKey, "{\"v\":2,\"t\":1,\"c\":{\"networking\":false}}");
+            Countly.Instance.Init(new CountlyConfiguration(AppKey, _server.Url).SetDeviceId(DeviceId).DisableHealthCheck().SetUpdateSessionTimerDelay(timerSeconds)
+                .EnableRemoteConfigAutomaticTriggers().RemoteConfigRegisterGlobalCallback(Note));
+            yield return new WaitForSecondsRealtime(1.5f);
+            Assert.AreEqual(1, _downloads.Count);
+            Assert.AreEqual(RequestResult.Error, _downloads[0].Result);
+            Assert.IsEmpty(ConfigRequests());
+
+            _server.BehaviorSettings = "{\"v\":2,\"t\":1,\"c\":{}}";
+            Countly.Instance.BehaviorSettings.Fetch();
+            yield return UntilDownloads(2);
+            AssertValues("a=1");
+        }
+
+        /// <summary>
         /// With consent required, the values come once the remote config consent is given. Without it, the stored values stay and
         /// nothing new is downloaded.
         /// </summary>
@@ -661,6 +752,36 @@ namespace Assets.Tests.PlayModeTests
             _server.RemoteConfig = "{\"a\":10}";
             yield return cly.RemoteConfigs.Update().AsCoroutine();
             AssertValues("a=10");
+        }
+
+        /// <summary>
+        /// The next start can have another user or app than the stored values: the app key of the configuration after
+        /// "ChangeAppKey", or a new device ID after the app deleted its "PlayerPrefs". The values do not become this user's then.
+        /// </summary>
+        [TestCase(true, false, "", ExpectedResult = null)]
+        [TestCase(true, true, "a=1?", ExpectedResult = null)]
+        [TestCase(false, false, "", ExpectedResult = null)]
+        [TestCase(false, true, "a=1?", ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator StoredValues_OfAnotherUserOrApp(bool isAnotherApp, bool areCached, string expected)
+        {
+            Action<CountlyConfiguration> change = config => { if (areCached) { config.EnableRemoteConfigValueCaching(); } };
+            _server.RemoteConfig = "{\"a\":1}";
+            Countly cly = InitSDK(change: change);
+            if (isAnotherApp) {
+                cly.ChangeAppKey("another_app");
+            } else {
+                _ = cly.Device.ChangeDeviceIdWithoutMerge("another");
+            }
+            yield return cly.RemoteConfigs.Update().AsCoroutine();
+            AssertValues("a=1");
+
+            CloseApp();
+            if (!isAnotherApp) {
+                PlayerPrefs.DeleteAll();
+            }
+            InitSDK(change: change);
+            AssertValues(expected);
         }
 
         /// <summary>
@@ -721,6 +842,7 @@ namespace Assets.Tests.PlayModeTests
         /// damaged text is deleted.
         /// </summary>
         [TestCase("{\"result\":\"Success\"}", 0)]
+        [TestCase("{\"owner\":\"" + AppKey + " " + DeviceId + "\",\"values\":{\"a\":1,\"b\":{}}}", 0)]
         [TestCase("{\"a\":", 1)]
         [TestCase("[]", 1)]
         public void StoredTextWithoutValues_IsIgnored(string stored, int damaged)

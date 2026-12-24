@@ -15,6 +15,8 @@ namespace Plugins.CountlySDK.Services
 {
     public class RemoteConfigCountlyService : AbstractBaseService
     {
+        private const string OwnerKey = "owner";
+        private const string ValuesKey = "values";
         private const string ValueKey = "v";
         private const string IsCurrentKey = "c";
 
@@ -39,10 +41,20 @@ namespace Plugins.CountlySDK.Services
         /// Goes up with every change of the user, the app or the server. An answer that was asked for before is not used.
         /// </summary>
         private int _changes;
-        private bool _waitsForMerge;
 
         /// <summary>
-        /// The stored remote config values by their keys, or null while there are none.
+        /// Whether an automatic download waits for a merge request to be sent, or for networking.
+        /// </summary>
+        private bool _isDownloadDue;
+
+        /// <summary>
+        /// The app and the user that the values were stored for, or null when none were stored at init.
+        /// </summary>
+        private string _storedFor;
+
+        /// <summary>
+        /// The stored remote config values by their keys, or null while there are none. With value caching these can be values of an
+        /// earlier user, which only "GetValues" tells.
         /// </summary>
         public Dictionary<string, object> Configs { private set; get; }
 
@@ -54,7 +66,7 @@ namespace Plugins.CountlySDK.Services
             _countlyUtils = countlyUtils;
             _requestBuilder = requestBuilder;
             _requestCountlyHelper = requestCountlyHelper;
-            _requestCountlyHelper.MergeRequestSent += DownloadAfterMerge;
+            _requestCountlyHelper.MergeRequestSent += DownloadIfDue;
 
             _isDownloadedAutomatically = configuration.IsRemoteConfigDownloadedAutomatically;
             _areValuesCached = configuration.AreRemoteConfigValuesCached;
@@ -232,7 +244,7 @@ namespace Plugins.CountlySDK.Services
                 string[] validKeys = ValidKeys(nameof(EnrollIntoABTestsForKeys), keys);
                 if (validKeys.Length > 0) {
                     // The server knows this method only at its output endpoint
-                    QueueRequest(new Dictionary<string, object> {
+                    QueueRequest(nameof(EnrollIntoABTestsForKeys), new Dictionary<string, object> {
                         { "method", "ab" },
                         { "keys", JsonConvert.SerializeObject(validKeys) },
                         { RequestCountlyHelper.EndpointParam, RequestCountlyHelper.OutputEndpoint }
@@ -258,7 +270,7 @@ namespace Plugins.CountlySDK.Services
                     }
                     parameters.Add("keys", JsonConvert.SerializeObject(validKeys));
                 }
-                QueueRequest(parameters);
+                QueueRequest(nameof(ExitABTestsForKeys), parameters);
             }
         }
 
@@ -320,7 +332,7 @@ namespace Plugins.CountlySDK.Services
             if (string.IsNullOrEmpty(keyName) || string.IsNullOrEmpty(variantName)) {
                 problem = "The key or the variant is null or empty.";
                 WarnAboutValue(nameof(TestingEnrollIntoVariant), "the key or the variant is null or empty, ignoring the call");
-            } else if (_configuration.BehaviorSettings.Tracking == false) {
+            } else if (IgnoreWhileTrackingIsOff(nameof(TestingEnrollIntoVariant), Consents.RemoteConfig)) {
                 problem = "The SDK behavior settings of the server turn tracking off.";
             }
 
@@ -391,6 +403,18 @@ namespace Plugins.CountlySDK.Services
             _changes++;
             DownloadAutomatically();
         }
+
+        /// <summary>
+        /// Makes up for an automatic download that had to wait, once nothing is in its way any more.
+        /// </summary>
+        internal void DownloadIfDue()
+        {
+            lock (LockObj) {
+                if (_isDownloadDue && !_requestCountlyHelper.IsNetworkingOff) {
+                    DownloadAutomatically();
+                }
+            }
+        }
         #endregion
 
         /// <summary>
@@ -403,19 +427,11 @@ namespace Plugins.CountlySDK.Services
             }
 
             // The server creates a user for a device ID it does not know, and could not move the data of the old ID to it then
-            _waitsForMerge = _requestCountlyHelper.HasMergeRequest();
-            Log.Debug($"[RemoteConfigCountlyService] DownloadAutomatically, waits until the merge request was sent: [{_waitsForMerge}]");
-            if (!_waitsForMerge) {
+            bool waitsForMerge = _requestCountlyHelper.HasMergeRequest();
+            _isDownloadDue = waitsForMerge || _requestCountlyHelper.IsNetworkingOff;
+            Log.Debug($"[RemoteConfigCountlyService] DownloadAutomatically, waits until the merge request was sent: [{waitsForMerge}]");
+            if (!waitsForMerge) {
                 _ = Download(null, null, null);
-            }
-        }
-
-        private void DownloadAfterMerge()
-        {
-            lock (LockObj) {
-                if (_waitsForMerge) {
-                    DownloadAutomatically();
-                }
             }
         }
 
@@ -434,8 +450,11 @@ namespace Plugins.CountlySDK.Services
             CountlyMainThreadHandler mainThread = CountlyMainThreadHandler.Instance;
 
             Ask(null, () => {
-                // Unity lets the SDK read the device metrics on the main thread only
-                Dictionary<string, object> parameters = new Dictionary<string, object> { { "metrics", _configuration.metricHelper.buildMetricJSON() } };
+                Dictionary<string, object> parameters = new Dictionary<string, object>();
+                if (_consentService.HasConsent(Consents.Sessions)) {
+                    // Unity lets the SDK read the device metrics on the main thread only
+                    parameters.Add("metrics", _configuration.metricHelper.buildMetricJSON());
+                }
                 if (!isFull) {
                     parameters.Add(keysParam, JsonConvert.SerializeObject(keys));
                 }
@@ -451,20 +470,33 @@ namespace Plugins.CountlySDK.Services
                 }
                 StoreValues(values);
             }, (result, response) => {
-                List<RCDownloadCallback> callbacks;
+                void Tell(RCDownloadCallback current) => current(result, response.ErrorMessage, isFull, new Dictionary<string, RCData>(downloaded));
+
+                List<RCDownloadCallback> registeredCallbacks;
                 lock (LockObj) {
-                    callbacks = _downloadCallbacks.ToList();
+                    registeredCallbacks = _downloadCallbacks.ToList();
+                }
+                foreach (RCDownloadCallback registered in registeredCallbacks) {
+                    mainThread.RunInNextFrame(() => {
+                        if (IsRegistered(registered)) {
+                            Tell(registered);
+                        }
+                    });
                 }
                 if (callback != null) {
-                    callbacks.Add(callback);
-                }
-                foreach (RCDownloadCallback current in callbacks) {
-                    mainThread.RunInNextFrame(() => current(result, response.ErrorMessage, isFull, downloaded));
+                    mainThread.RunInNextFrame(() => Tell(callback));
                 }
                 download.SetResult(response);
             });
 
             return download.Task;
+        }
+
+        private bool IsRegistered(RCDownloadCallback callback)
+        {
+            lock (LockObj) {
+                return _downloadCallbacks.Contains(callback);
+            }
         }
 
         /// <summary>
@@ -583,9 +615,9 @@ namespace Plugins.CountlySDK.Services
         /// <summary>
         /// Queues a request if the remote config consent allows it, and starts sending the queue.
         /// </summary>
-        private void QueueRequest(Dictionary<string, object> parameters)
+        private void QueueRequest(string call, Dictionary<string, object> parameters)
         {
-            if (_consentService.CheckConsentInternal(Consents.RemoteConfig)) {
+            if (!IgnoreWhileTrackingIsOff(call, Consents.RemoteConfig) && _consentService.CheckConsentInternal(Consents.RemoteConfig)) {
                 _requestCountlyHelper.AddToRequestQueue(parameters);
                 _ = _requestCountlyHelper.ProcessQueue();
             }
@@ -598,6 +630,14 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
+        /// The app and the user that values are for.
+        /// </summary>
+        private string Owner()
+        {
+            return $"{_countlyUtils.AppKey} {Countly.Instance.Device.DeviceId}";
+        }
+
+        /// <summary>
         /// Replaces the values in memory and in the database.
         /// </summary>
         /// <param name="values">the new values, or null to delete all</param>
@@ -606,20 +646,21 @@ namespace Plugins.CountlySDK.Services
             UseValues(values);
             _configDao.RemoveAll();
             if (values != null) {
-                JObject json = new JObject();
+                JObject entries = new JObject();
                 foreach (KeyValuePair<string, RCData> value in values) {
-                    json[value.Key] = new JObject {
+                    entries[value.Key] = new JObject {
                         [ValueKey] = value.Value.Value as JToken ?? new JValue(value.Value.Value),
                         [IsCurrentKey] = value.Value.IsCurrentUsersData ? 1 : 0
                     };
                 }
+                JObject json = new JObject { [OwnerKey] = Owner(), [ValuesKey] = entries };
                 _configDao.Save(new ConfigEntity { Id = _configDao.GenerateNewId(), Json = json.ToString(Formatting.None) });
             }
         }
 
         /// <summary>
-        /// Reads the values from the database. An entry without the parts of a value is ignored: the versions 21.11.0 to 24.8.2
-        /// stored only the confirmation of the server.
+        /// Reads the values from the database. A text without values is ignored: the versions 21.11.0 to 24.8.2 stored only the
+        /// confirmation of the server.
         /// </summary>
         /// <returns>the values, or null when none are stored</returns>
         private Dictionary<string, RCData> LoadValues()
@@ -642,7 +683,12 @@ namespace Plugins.CountlySDK.Services
                 return null;
             }
 
-            return json.Properties().Where(entry => entry.Value is JObject value && value.ContainsKey(ValueKey) && value.ContainsKey(IsCurrentKey))
+            if (!(json[ValuesKey] is JObject entries)) {
+                return null;
+            }
+
+            _storedFor = json[OwnerKey]?.ToString();
+            return entries.Properties().Where(entry => entry.Value is JObject value && value.ContainsKey(ValueKey) && value.ContainsKey(IsCurrentKey))
                 .ToDictionary(entry => entry.Name, entry => new RCData(entry.Value[ValueKey], entry.Value[IsCurrentKey].ToString() != "0"));
         }
 
@@ -696,6 +742,10 @@ namespace Plugins.CountlySDK.Services
         #region override Methods
         internal override void OnInitializationCompleted()
         {
+            if (_storedFor != Owner()) {
+                // The app changed its app key in the last run, or deleted the device ID with its "PlayerPrefs"
+                ForgetValues();
+            }
             DownloadAutomatically();
         }
 
