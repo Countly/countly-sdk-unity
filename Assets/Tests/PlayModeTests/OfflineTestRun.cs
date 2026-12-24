@@ -1,6 +1,5 @@
+using System;
 using System.Net;
-using System.Net.Sockets;
-using System.Threading;
 using Assets.Tests.PlayModeTests;
 using NUnit.Framework.Interfaces;
 using UnityEngine.TestRunner;
@@ -10,28 +9,26 @@ using UnityEngine.TestRunner;
 namespace Assets.Tests.PlayModeTests
 {
     /// <summary>
-    /// Keeps a test run off the network: a request to another computer goes to a local proxy that closes every connection,
-    /// so it fails at once. There are only two connections to a server at a time, so the requests of hundreds of tests would
-    /// wait for each other, and the tests with a local server behind them.
+    /// Keeps a test run off the network: as the proxy of all requests it refuses the ones to another computer, before .NET
+    /// opens a connection. .NET blocks a background thread for each request that starts while others to the same server
+    /// start. The requests of hundreds of tests would take all threads, and a test with a local server would wait for more
+    /// than a minute.
     /// </summary>
-    public class OfflineTestRun : ITestRunCallback
+    public class OfflineTestRun : ITestRunCallback, IWebProxy
     {
-        private TcpListener _proxy;
         private IWebProxy _usualProxy;
+
+        public ICredentials Credentials { get; set; }
 
         public void RunStarted(ITest testsToRun)
         {
-            _proxy = new TcpListener(IPAddress.Loopback, 0);
-            _proxy.Start();
-            new Thread(CloseConnections) { IsBackground = true }.Start();
             _usualProxy = WebRequest.DefaultWebProxy;
-            WebRequest.DefaultWebProxy = new WebProxy("127.0.0.1", ((IPEndPoint)_proxy.LocalEndpoint).Port);
+            WebRequest.DefaultWebProxy = this;
         }
 
         public void RunFinished(ITestResult testResults)
         {
             WebRequest.DefaultWebProxy = _usualProxy;
-            _proxy.Stop();
         }
 
         public void TestStarted(ITest test)
@@ -44,18 +41,14 @@ namespace Assets.Tests.PlayModeTests
             // Only the whole run matters.
         }
 
-        /// <summary>
-        /// Closes each connection as soon as it is there, until the run is finished.
-        /// </summary>
-        private void CloseConnections()
+        public bool IsBypassed(Uri host)
         {
-            try {
-                while (true) {
-                    _proxy.AcceptTcpClient().Close();
-                }
-            } catch (SocketException) {
-                // The run is finished.
-            }
+            return host.IsLoopback;
+        }
+
+        public Uri GetProxy(Uri destination)
+        {
+            throw new WebException("The tests run without a network.");
         }
     }
 }

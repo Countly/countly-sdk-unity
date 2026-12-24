@@ -306,14 +306,15 @@ namespace Assets.Tests.PlayModeTests
             yield return Until(() => Fetches().Length == 1);
             _ = Countly.Instance.Device.ChangeDeviceIdWithMerge("bob");
             Restart();
-            int before = _server.Count;
 
             _server.Down = false;
             _server.BehaviorSettings = Answer("{}");
             Countly.Instance.Init(config);
-            yield return Until(() => Stored() != "" && _server.Requests().Skip(before).Any(request => request["hc"] != null));
+            // The health check of the first start, for "alice", can still be on its way.
+            Func<NameValueCollection[]> requests = () => _server.Requests().Where(request => request["device_id"] == "bob").ToArray();
+            yield return Until(() => Stored() != "" && requests().Any(request => request["hc"] != null));
 
-            string[] order = _server.Requests().Skip(before).Select(request => request["method"] ?? (request["old_device_id"] != null ? "merge" : request["hc"] != null ? "hc" : "other")).ToArray();
+            string[] order = requests().Select(request => request["method"] ?? (request["old_device_id"] != null ? "merge" : request["hc"] != null ? "hc" : "other")).ToArray();
             Assert.Less(Array.IndexOf(order, "merge"), Array.IndexOf(order, "sc"));
             Assert.Less(Array.IndexOf(order, "merge"), Array.IndexOf(order, "hc"));
             Assert.AreEqual(1, order.Count(kind => kind == "hc"));
