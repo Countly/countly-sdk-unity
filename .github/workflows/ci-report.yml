@@ -12,6 +12,8 @@ on:  # zizmor: ignore[dangerous-triggers] the job reads the pull request's artif
       - "CodeQL"
       - "Public API changelog"
       - "Public API changes"
+      - "Repository checks"
+      - "Unity versions"
     types: [completed]
 
 permissions: {}

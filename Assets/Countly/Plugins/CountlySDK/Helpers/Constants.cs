@@ -26,9 +26,9 @@ namespace Plugins.CountlySDK.Helpers
 #elif UNITY_WSA_10_0
          public const string SdkName = "csharp-unity-uwp";
 #elif UNITY_PS4
-         public const string SdkName = "csharp-unity-ps4"
+         public const string SdkName = "csharp-unity-ps4";
 #elif UNITY_XBOXONE
-         public const string SdkName = "csharp-unity-xboxone"
+         public const string SdkName = "csharp-unity-xboxone";
 #else
          public const string SdkName = "generic";
 #endif
