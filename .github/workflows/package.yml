@@ -95,7 +95,7 @@ jobs:
       - name: Add the tests
         run: |
           mkdir project/Assets/PackageTests
-          cp .github/package-test/PackageTests.* project/Assets/PackageTests/
+          cp .github/package-test/PackageTests.* .github/package-test/TestServer.cs project/Assets/PackageTests/
 
       - name: Run the tests
         id: tests

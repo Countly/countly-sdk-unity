@@ -1,11 +1,6 @@
-using System;
 using System.Collections;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Net;
-using System.Net.Sockets;
-using System.Text;
 using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Models;
@@ -28,23 +23,17 @@ public class PackageTests
     [UnityTest, Order(1)]
     public IEnumerator Init_SendsTheSessionAndAnEvent()
     {
-        using (HttpListener server = new HttpListener()) {
-            string url = "http://127.0.0.1:" + FreePort() + "/";
-            string received = "";
-            server.Prefixes.Add(url);
-            server.Start();
-            Answer(server, body => received += body + "\n");
-
-            Countly.Instance.Init(new CountlyConfiguration("package_test", url).SetDeviceId("package_test").SetEventQueueSizeToSend(1));
+        using (TestServer server = new TestServer()) {
+            Countly.Instance.Init(new CountlyConfiguration("package_test", server.Url).SetDeviceId("package_test").SetEventQueueSizeToSend(1));
             Assert.IsTrue(Countly.Instance.IsSDKInitialized);
             _ = Countly.Instance.Events.RecordEventAsync("package_event");
 
             float end = Time.realtimeSinceStartup + 30;
-            while (Time.realtimeSinceStartup < end && !(received.Contains("begin_session=1") && received.Contains("package_event"))) {
+            while (Time.realtimeSinceStartup < end && !server.Values("events").Any(events => events.Contains("package_event"))) {
                 yield return null;
             }
-            StringAssert.Contains("begin_session=1", received);
-            StringAssert.Contains("package_event", received);
+            Assert.AreEqual(1, server.Values("begin_session").Count);
+            Assert.AreEqual(1, server.Values("events").Count(events => events.Contains("package_event")));
         }
     }
 
@@ -89,35 +78,5 @@ public class PackageTests
         return root.GetComponentsInChildren<Transform>(true)
             .Where(part => GameObjectUtility.GetMonoBehavioursWithMissingScriptCount(part.gameObject) > 0)
             .Select(part => path + ": " + part.name);
-    }
-
-    /// <summary>
-    /// Accepts every request the way a Countly server does, until the listener closes.
-    /// </summary>
-    private static async void Answer(HttpListener server, Action<string> received)
-    {
-        try {
-            while (true) {
-                HttpListenerContext context = await server.GetContextAsync();
-                using (StreamReader body = new StreamReader(context.Request.InputStream)) {
-                    received(await body.ReadToEndAsync());
-                }
-                context.Response.Close(Encoding.UTF8.GetBytes("{\"result\":\"Success\"}"), false);
-            }
-        } catch (Exception ex) when (ex is HttpListenerException || ex is ObjectDisposedException) {
-            // The test is over.
-        }
-    }
-
-    /// <summary>
-    /// A local port that no other program uses.
-    /// </summary>
-    private static int FreePort()
-    {
-        TcpListener finder = new TcpListener(IPAddress.Loopback, 0);
-        finder.Start();
-        int port = ((IPEndPoint)finder.LocalEndpoint).Port;
-        finder.Stop();
-        return port;
     }
 }
