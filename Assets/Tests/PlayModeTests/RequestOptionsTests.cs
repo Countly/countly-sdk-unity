@@ -31,7 +31,7 @@ namespace Assets.Tests.PlayModeTests
         private Countly InitSDK(Action<CountlyConfiguration> change)
         {
             CountlyConfiguration config = new CountlyConfiguration("options_app", _server.Url).SetDeviceId("options_device").DisableHealthCheck()
-                .SetLogListener((message, level) => { lock (_log) { _log.Add(message); } });
+                .SetLogListener((message, level) => { lock (_log) { _log.Add(level + ": " + message); } });
             config.DisableAutomaticSessionTracking();
             change(config);
             Countly.Instance.Init(config);
