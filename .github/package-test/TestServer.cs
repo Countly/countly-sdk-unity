@@ -5,6 +5,8 @@ using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading.Tasks;
+using UnityEngine;
 
 /// <summary>
 /// A local server that accepts every request the way a Countly server does, and keeps the parameters of each one.
@@ -26,7 +28,7 @@ internal sealed class TestServer : IDisposable
         finder.Stop();
         _listener.Prefixes.Add(Url);
         _listener.Start();
-        Answer();
+        _ = Answer();
     }
 
     /// <summary>
@@ -48,7 +50,7 @@ internal sealed class TestServer : IDisposable
     /// <summary>
     /// Answers on the main thread, one request after the other, until the server stops.
     /// </summary>
-    private async void Answer()
+    private async Task Answer()
     {
         try {
             while (true) {
@@ -62,8 +64,11 @@ internal sealed class TestServer : IDisposable
                 }
                 context.Response.Close(Encoding.UTF8.GetBytes("{\"result\":\"Success\"}"), false);
             }
-        } catch (Exception ex) when (ex is HttpListenerException || ex is ObjectDisposedException) {
-            // The server was stopped.
+        } catch (Exception ex) {
+            // Stopping the server ends the wait for the next request with an exception too.
+            if (_listener.IsListening) {
+                Debug.LogException(ex);
+            }
         }
     }
 }
