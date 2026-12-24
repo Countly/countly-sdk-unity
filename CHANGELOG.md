@@ -58,6 +58,7 @@
 * Fixed a bug where "AddSegmentationToViewWithName" did not find a view whose name is longer than the key length limit.
 * Fixed a bug where a call could throw an exception into the app when the request queue was full and was sent at the same moment.
 * Fixed a bug where the "_locale" metric held the name of the device language, such as "German", instead of its code, such as "de". The server could not match it with the translations of a push notification.
+* Fixed a bug where a request that was queued while others were being sent waited for the next session update, up to a minute by default.
 
 ## 24.8.2
 * Fixed a bug where adding segmentation to a view more than once ("AddSegmentationToViewWithID"/"AddSegmentationToViewWithName") discarded every call after the first.
