@@ -132,10 +132,15 @@ namespace Plugins.CountlySDK.Services
 
             LastFetchTime = DateTime.UtcNow;
             CountlyMainThreadHandler mainThread = CountlyMainThreadHandler.Instance;
+            string serverUrl = _cly.Utils.ServerUrl;
             CountlyResponse response;
             try {
                 Dictionary<string, object> requestParams = _cly.Utils.GetBaseParams();
                 requestParams.Add("method", "sc");
+                if (_configuration.IsRequestCompressionEnabled) {
+                    // Asks whether the server reads compressed requests
+                    requestParams.Add("gzip", 1);
+                }
                 response = await _cly.RequestHelper.FetchAsync(_requestBuilder.BuildQueryString(requestParams));
             } catch (Exception ex) {
                 Log.Debug($"[BehaviorSettingsCountlyService] FetchAsync, the settings in use stay, the request failed: [{ex.Message}]");
@@ -146,6 +151,9 @@ namespace Plugins.CountlySDK.Services
                 Log.Debug($"[BehaviorSettingsCountlyService] FetchAsync, the settings in use stay, the server did not send new ones: [{response}]");
                 return;
             }
+
+            JToken gzip = (JToken.Parse(response.Data) as JObject)?["gzip"];
+            _cly.RequestHelper.UseCompressionFor(gzip != null && gzip.Type == JTokenType.Boolean && (bool)gzip ? serverUrl : null);
 
             mainThread.RunOnMainThread(() => {
                 lock (LockObj) {
@@ -191,6 +199,7 @@ namespace Plugins.CountlySDK.Services
             bool wasUndecided = _consentService.IsUndecided;
             BehaviorSettingsModel previous = _configuration.BehaviorSettings;
             bool wasConsentRequired = _configuration.IsConsentRequired();
+            bool wereScenesTracked = _configuration.IsAutomaticViewTrackingEnabled;
             List<Consents> before = WorkingFeatures();
             _configuration.BehaviorSettings = settings;
             List<Consents> after = WorkingFeatures();
@@ -198,6 +207,12 @@ namespace Plugins.CountlySDK.Services
             List<Consents> turnedOn = after.Except(before).ToList();
             bool isProfileAllowed = _consentService.HasConsent(Consents.Users);
             bool isUndecidedNow = _consentService.IsUndecided && !wasUndecided;
+
+            bool canSessionEnd = settings.Tracking != false && _consentService.HasConsent(Consents.Sessions);
+            if (_cly.Session.IsSessionInitiated && !canSessionEnd && !turnedOff.Contains(Consents.Sessions)) {
+                // The app began this session itself, and could not end it any more
+                turnedOff.Add(Consents.Sessions);
+            }
 
             if (turnedOff.Count > 0) {
                 // The previous settings still let the features that stop record their end. Nothing leaves without networking
@@ -230,6 +245,9 @@ namespace Plugins.CountlySDK.Services
 
             NotifyListeners(turnedOff, false);
             NotifyListeners(turnedOn, true);
+            if (wereScenesTracked != _configuration.IsAutomaticViewTrackingEnabled && !turnedOn.Contains(Consents.Views)) {
+                ((ViewCountlyService)_cly.Views).AutomaticViewTrackingChanged();
+            }
 
             if (tracksAgain && !_cly.Session.IsSessionInitiated) {
                 _ = _cly.Session.SendLocationWithoutSession();
@@ -237,6 +255,7 @@ namespace Plugins.CountlySDK.Services
 
             _cly.Session.UpdateTimerInterval();
             _ = _cly.RequestHelper.ProcessQueue();
+            _cly.RemoteConfigs.DownloadIfDue();
         }
 
         /// <summary>

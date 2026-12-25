@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Linq;
 using Newtonsoft.Json.Linq;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Models;
@@ -35,7 +36,7 @@ namespace Assets.Tests.PlayModeTests
             cly.Views.StopViewWithID(viewID);
 
             Assert.AreEqual(new[] {
-                "level idv1 starts first world=3",
+                "level idv1 starts world=3",
                 "level idv1 ends after 1 s score=10",
                 "level idv2 starts world=3",
                 "level idv2 ends after 0 s score=10"
@@ -52,14 +53,14 @@ namespace Assets.Tests.PlayModeTests
             cly.Views.StartView("map");
             cly.Views.StopViewWithID(cly.Views.StartView("intro"));
             cly.Views.StartAutoStoppedView("level");
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
 
             Background(cly);
             Foreground(cly);
             Assert.AreEqual(new[] { "map idv1 ends after 0 s", "level idv3 ends after 0 s", "map idv4 starts", "level idv5 starts" }, ViewEvents(cly));
-            Assert.AreEqual(new[] { "idv3", "idv4" }, cly.Events._eventRepo.Models.Skip(2).Select(e => e.PreviousViewID).ToArray());
+            Assert.AreEqual(new[] { "idv3", "idv4" }, cly.Events._eventRepo.Models.Select(e => e.PreviousViewID).ToArray());
 
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
             cly.Views.StartView("shop");
             Assert.AreEqual(new[] { "level idv5 ends after 0 s", "shop idv6 starts" }, ViewEvents(cly));
         }
@@ -73,7 +74,7 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = InitSDK();
             string viewID = cly.Views.StartView("level");
             cly.Views.PauseViewWithID(viewID);
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
 
             Background(cly);
             Foreground(cly);
@@ -96,7 +97,7 @@ namespace Assets.Tests.PlayModeTests
         {
             Countly cly = InitSDK();
             string viewID = cly.Views.StartView("level");
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
 
             if (afterTheSDK) {
                 Background(cly);
@@ -129,7 +130,7 @@ namespace Assets.Tests.PlayModeTests
             cly.Views.StopViewWithID(menu);
             cly.Views.StartView("level");
             Background(cly);
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
 
             Foreground(cly);
 
@@ -146,7 +147,7 @@ namespace Assets.Tests.PlayModeTests
             cly.Views.StartView("level");
             Background(cly);
             Foreground(cly);
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
 
             string current = ((ViewCountlyService)cly.Views).GetCurrentViewId();
             cly.Views.AddSegmentationToViewWithID(current, new Dictionary<string, object> { { "score", 10 } });
@@ -167,7 +168,7 @@ namespace Assets.Tests.PlayModeTests
         {
             Countly cly = InitSDK();
             string viewID = cly.Views.StartView("level");
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
 
             Background(cly);
             cly.Views.StopViewWithID(viewID, new Dictionary<string, object> { { "score", 120 } });
@@ -217,7 +218,7 @@ namespace Assets.Tests.PlayModeTests
             Foreground(cly);
             cly.Views.StopViewWithID(pausedAndStopped);
             cly.Views.ResumeViewWithID(paused);
-            Assert.AreEqual(new[] { "resumed idv5 starts first", "paused idv6 starts" }, ViewEvents(cly));
+            Assert.AreEqual(new[] { "resumed idv5 starts", "paused idv6 starts" }, ViewEvents(cly));
         }
 
         /// <summary>
@@ -229,7 +230,7 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = Countly.Instance;
             cly.Init(Config(false).DisableViewRestartForManualRecording());
             string viewID = cly.Views.StartView("level");
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
 
             Background(cly);
             Foreground(cly);
@@ -248,7 +249,7 @@ namespace Assets.Tests.PlayModeTests
             Dictionary<string, object> segmentation = new Dictionary<string, object> { { "world", 3 } };
             cly.Views.StartView("level", segmentation);
             segmentation["world"] = 4;
-            cly.Events._eventRepo.Clear();
+            TestUtility.ClearSDKQueues(cly);
 
             Background(cly);
             Foreground(cly);
@@ -269,7 +270,7 @@ namespace Assets.Tests.PlayModeTests
             Background(cly);
             Foreground(cly);
 
-            Assert.AreEqual(new[] { "map idv3 starts first", "level idv4 starts" }, ViewEvents(cly));
+            Assert.AreEqual(new[] { "map idv3 starts first", "level idv4 starts" }, ViewEvents(cly).Skip(4).ToArray());
             string[] requests = cly.RequestHelper._requestRepo.Models.Select(r => {
                 NameValueCollection query = CountlyUtils.ParseQueryString(r.RequestData);
                 return query["begin_session"] != null ? "begin" : query["end_session"] != null ? "end" : JArray.Parse(query["events"]).Count + " events";
@@ -323,11 +324,13 @@ namespace Assets.Tests.PlayModeTests
         private void Foreground(Countly cly) { cly.SendMessage("OnApplicationPause", false); }
 
         /// <summary>
-        /// The view events in the event queue as text: name, ID, start or end, and the segmentation of the app.
+        /// The recorded view events as text: name, ID, start or end, and the segmentation of the app.
         /// </summary>
         private string[] ViewEvents(Countly cly)
         {
-            return cly.Events._eventRepo.Models.Select(e => {
+            IEnumerable<CountlyEventModel> queued = cly.RequestHelper._requestRepo.Models.Select(request => CountlyUtils.ParseQueryString(request.RequestData)["events"])
+                .Where(events => events != null).SelectMany(JsonConvert.DeserializeObject<CountlyEventModel[]>);
+            return queued.Concat(cly.Events._eventRepo.Models).Select(e => {
                 bool starts = e.Segmentation.ContainsKey("visit");
                 string text = $"{e.Segmentation["name"]} {e.EventID} " + (starts ? "starts" : $"ends after {e.Duration} s");
                 if (e.Segmentation.ContainsKey("start")) {

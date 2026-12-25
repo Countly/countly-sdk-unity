@@ -72,7 +72,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyConfiguration configuration = CreateBaseConfig()
                 .SetRequiresConsent(true);
             configuration.SafeViewIDGenerator = customIdProvider;
-            configuration.GiveConsent(new Consents[] { Consents.Views });
+            configuration.GiveConsent(new Consents[] { Consents.Views, Consents.Sessions });
 
             return configuration;
         }
@@ -214,6 +214,20 @@ namespace Assets.Tests.PlayModeTests
         {
             string base64Pattern = @"^[A-Za-z0-9+/]*={0,2}$";
             return Regex.IsMatch(value, base64Pattern);
+        }
+
+        /// <summary>
+        /// Lets frames pass until the condition is met, and fails when that takes longer than 20 seconds.
+        /// </summary>
+        /// <param name="condition">what to wait for</param>
+        /// <param name="description">the same in words, for a failure</param>
+        internal static IEnumerator Until(Func<bool> condition, string description)
+        {
+            DateTime timeout = DateTime.UtcNow.AddSeconds(20);
+            while (!condition()) {
+                Assert.Less(DateTime.UtcNow, timeout, "timed out: " + description);
+                yield return null;
+            }
         }
 
         /// <summary>

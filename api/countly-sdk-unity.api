@@ -12,6 +12,10 @@ IOSBridge.ListenTokenResult(Action<string>) method void
 IOSBridge.Log property CountlyLogHelper { get; set; }
 IOSBridge.MessageId property string { get; set; }
 IOSBridge.registerForRemoteNotifications() method void static
+ISessionModule interface
+ISessionModule.BeginSession() method void
+ISessionModule.EndSession() method void
+ISessionModule.UpdateSession() method void
 IUserProfileModule interface
 IUserProfileModule.Increment(string) method void
 IUserProfileModule.IncrementBy(string, double) method void
@@ -83,6 +87,7 @@ Notifications.NotificationsCallbackService class
 Notifications.NotificationsCallbackService.AddListener(INotificationListener) method void
 Notifications.NotificationsCallbackService.RemoveListener(INotificationListener) method void
 Plugins.CountlySDK.Countly class : MonoBehaviour
+Plugins.CountlySDK.Countly.AddCustomNetworkRequestHeaders(Dictionary<string, string>) method void
 Plugins.CountlySDK.Countly.AttemptToSendStoredRequests() method void
 Plugins.CountlySDK.Countly.Auth field CountlyAuthModel
 Plugins.CountlySDK.Countly.ChangeAppKey(string) method void
@@ -102,6 +107,7 @@ Plugins.CountlySDK.Countly.Notifications property NotificationsCallbackService {
 Plugins.CountlySDK.Countly.RemoteConfigs property RemoteConfigCountlyService { get; }
 Plugins.CountlySDK.Countly.RemoveDifferentAppKeysFromQueue() method void
 Plugins.CountlySDK.Countly.ReplaceAllAppKeysInQueueWithCurrentAppKey() method void
+Plugins.CountlySDK.Countly.Sessions property ISessionModule { get; }
 Plugins.CountlySDK.Countly.StarRating property StarRatingCountlyService { get; }
 Plugins.CountlySDK.Countly.UserDetails property UserDetailsCountlyService { get; }
 Plugins.CountlySDK.Countly.UserProfile property IUserProfileModule { get; }
@@ -143,6 +149,10 @@ Plugins.CountlySDK.Enums.LogLevel.Error enum value
 Plugins.CountlySDK.Enums.LogLevel.Info enum value
 Plugins.CountlySDK.Enums.LogLevel.Verbose enum value
 Plugins.CountlySDK.Enums.LogLevel.Warning enum value
+Plugins.CountlySDK.Enums.RequestResult enum
+Plugins.CountlySDK.Enums.RequestResult.Error enum value
+Plugins.CountlySDK.Enums.RequestResult.NetworkIssue enum value
+Plugins.CountlySDK.Enums.RequestResult.Success enum value
 Plugins.CountlySDK.Enums.TestMode enum
 Plugins.CountlySDK.Enums.TestMode.AndroidTestToken enum value
 Plugins.CountlySDK.Enums.TestMode.None enum value
@@ -205,6 +215,7 @@ Plugins.CountlySDK.Models.CountlyConfigModel.StoredRequestLimit field int
 Plugins.CountlySDK.Models.CountlyConfigModel.ToString() method string override
 Plugins.CountlySDK.Models.CountlyConfigModel.TotalBreadcrumbsAllowed field int
 Plugins.CountlySDK.Models.CountlyConfiguration class
+Plugins.CountlySDK.Models.CountlyConfiguration.AddCustomNetworkRequestHeaders(Dictionary<string, string>) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.AddNotificationListener(INotificationListener) method void
 Plugins.CountlySDK.Models.CountlyConfiguration.AppKey field string
 Plugins.CountlySDK.Models.CountlyConfiguration.CountlyConfiguration() constructor
@@ -214,18 +225,26 @@ Plugins.CountlySDK.Models.CountlyConfiguration.DeviceId field string
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutoSendUserPropertiesOnSessions() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutomaticCrashReporting() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutomaticSessionTracking() method void
+Plugins.CountlySDK.Models.CountlyConfiguration.DisableBackoffMechanism() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableHealthCheck() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableLocation() method void
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableSDKBehaviorSettingsUpdates() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableViewRestartForManualRecording() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableAutomaticCrashReporting field bool
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableAutomaticViewTracking() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableConsoleLogging field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableForcedHttpPost() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableLogging() method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionControl() method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionControlHybridMode() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionHandling field bool readonly
 Plugins.CountlySDK.Models.CountlyConfiguration.EnablePost field bool
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableRemoteConfigAutomaticTriggers() method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableRemoteConfigValueCaching() method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableRequestCompression() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableTempConsentMode() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableTestMode field bool
+Plugins.CountlySDK.Models.CountlyConfiguration.EnrollABOnRCDownload() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EventQueueThreshold field int
 Plugins.CountlySDK.Models.CountlyConfiguration.GetAppKey() method string
 Plugins.CountlySDK.Models.CountlyConfiguration.GetDeviceId() method string
@@ -256,12 +275,15 @@ Plugins.CountlySDK.Models.CountlyConfiguration.MaxStackTraceLinesPerThread field
 Plugins.CountlySDK.Models.CountlyConfiguration.MaxValueSize field int
 Plugins.CountlySDK.Models.CountlyConfiguration.NotificationMode field TestMode
 Plugins.CountlySDK.Models.CountlyConfiguration.Parent field GameObject
+Plugins.CountlySDK.Models.CountlyConfiguration.RemoteConfigRegisterGlobalCallback(RCDownloadCallback) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.RequiresConsent field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.Salt field string
 Plugins.CountlySDK.Models.CountlyConfiguration.ServerUrl field string
 Plugins.CountlySDK.Models.CountlyConfiguration.SessionDuration field int
+Plugins.CountlySDK.Models.CountlyConfiguration.SetAutomaticViewTrackingExclusions(string[]) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetDeviceId(string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetEventQueueSizeToSend(int) method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.SetGlobalCrashFilterCallback(GlobalCrashFilterCallback) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetLocation(string, string, string, string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetLogListener(Action<string, LogLevel>) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxBreadcrumbCount(int) method CountlyConfiguration
@@ -274,6 +296,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxValueSize(int) method Count
 Plugins.CountlySDK.Models.CountlyConfiguration.SetMetricOverride(Dictionary<string, string>) method void
 Plugins.CountlySDK.Models.CountlyConfiguration.SetNotificationMode(TestMode) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetParameterTamperingProtectionSalt(string) method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.SetRequestTimeoutDuration(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetRequiresConsent(bool) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetSDKBehaviorSettings(string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetUpdateSessionTimerDelay(int) method CountlyConfiguration
@@ -316,6 +339,25 @@ Plugins.CountlySDK.Models.CountlyUserDetailsModel class
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.CountlyUserDetailsModel(IDictionary<string, object>) constructor
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.CountlyUserDetailsModel(string, string, string, string, string, string, string, string, IDictionary<string, object>) constructor
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.ToString() method string override
+Plugins.CountlySDK.Models.CrashData class
+Plugins.CountlySDK.Models.CrashData.Breadcrumbs property List<string> { get; set; }
+Plugins.CountlySDK.Models.CrashData.CrashMetrics property Dictionary<string, object> { get; set; }
+Plugins.CountlySDK.Models.CrashData.CrashSegmentation property Dictionary<string, object> { get; set; }
+Plugins.CountlySDK.Models.CrashData.Description property string { get; set; }
+Plugins.CountlySDK.Models.CrashData.Fatal property bool { get; set; }
+Plugins.CountlySDK.Models.CrashData.StackTrace property string { get; set; }
+Plugins.CountlySDK.Models.ExperimentInformation class
+Plugins.CountlySDK.Models.ExperimentInformation.CurrentVariant property string { get; }
+Plugins.CountlySDK.Models.ExperimentInformation.ExperimentDescription property string { get; }
+Plugins.CountlySDK.Models.ExperimentInformation.ExperimentID property string { get; }
+Plugins.CountlySDK.Models.ExperimentInformation.ExperimentName property string { get; }
+Plugins.CountlySDK.Models.ExperimentInformation.Variants property Dictionary<string, Dictionary<string, object>> { get; }
+Plugins.CountlySDK.Models.GlobalCrashFilterCallback delegate bool(CrashData)
+Plugins.CountlySDK.Models.RCData class
+Plugins.CountlySDK.Models.RCData.IsCurrentUsersData property bool { get; }
+Plugins.CountlySDK.Models.RCData.Value property object { get; }
+Plugins.CountlySDK.Models.RCDownloadCallback delegate void(RequestResult, string, bool, Dictionary<string, RCData>)
+Plugins.CountlySDK.Models.RCVariantCallback delegate void(RequestResult, string)
 Plugins.CountlySDK.Models.SegmentModel class : Dictionary<string, object>, IModel
 Plugins.CountlySDK.Models.SegmentModel.Id property long { get; set; }
 Plugins.CountlySDK.Models.SegmentModel.SegmentModel() constructor
@@ -420,9 +462,30 @@ Plugins.CountlySDK.Services.LocationService.DisableLocation() method void
 Plugins.CountlySDK.Services.LocationService.SetLocation(string, string, string, string) method void
 Plugins.CountlySDK.Services.PushCountlyService class : AbstractBaseService
 Plugins.CountlySDK.Services.RemoteConfigCountlyService class : AbstractBaseService
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.ClearAll() method void
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.Configs property Dictionary<string, object> { get; }
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadAllKeys(RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadOmittingKeys(string[], RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadSpecificKeys(string[], RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.EnrollIntoABTestsForKeys(string[]) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.ExitABTestsForKeys(string[]) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetAllValuesAndEnroll() method Dictionary<string, RCData>
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValue(string) method RCData
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValueAndEnroll(string) method RCData
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValues() method Dictionary<string, RCData>
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.RegisterDownloadCallback(RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.RemoveDownloadCallback(RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingDownloadExperimentInformation(RCVariantCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingDownloadVariantInformation(RCVariantCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingEnrollIntoVariant(string, string, RCVariantCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetAllExperimentInfo() method Dictionary<string, ExperimentInformation>
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetAllVariants() method Dictionary<string, string[]>
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetVariantsForKey(string) method string[]
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.Update() method Task<CountlyResponse>
-Plugins.CountlySDK.Services.SessionCountlyService class : AbstractBaseService
+Plugins.CountlySDK.Services.SessionCountlyService class : AbstractBaseService, ISessionModule
+Plugins.CountlySDK.Services.SessionCountlyService.BeginSession() method void
+Plugins.CountlySDK.Services.SessionCountlyService.EndSession() method void
+Plugins.CountlySDK.Services.SessionCountlyService.UpdateSession() method void
 Plugins.CountlySDK.Services.StarRatingCountlyService class : AbstractBaseService
 Plugins.CountlySDK.Services.StarRatingCountlyService.ReportStarRatingAsync(string, string, int) method Task
 Plugins.CountlySDK.Services.UserDetailsCountlyService class : AbstractBaseService

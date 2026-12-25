@@ -5,13 +5,27 @@
 * ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view.
 * ! Minor breaking change ! SDK Behavior Settings are now supported and enabled by default. Changes made on SDK Manager > SDK Behavior Settings on your server will affect SDK behavior directly, and take precedence over the configuration of the app.
 * ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated.
+* ! Minor breaking change ! A request now waits for the server for up to 30 seconds by default. Use "SetRequestTimeoutDuration" to change this.
 * ! Minor breaking change ! The SDK no longer follows every redirect. Set the final server URL if yours redirects.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving the SDK's log messages, also while logging is disabled.
+* Added "SetGlobalCrashFilterCallback" configuration option to change or drop a crash report before it is sent.
 * Added the health check feature. The SDK now sends a health check request once after each initialization.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
+* Added "EnableManualSessionControl()" configuration option and "BeginSession", "UpdateSession" and "EndSession" functions in "Countly.Instance.Sessions" for an app that controls its sessions itself.
+* Added "EnableManualSessionControlHybridMode()" configuration option to let the SDK update the sessions that the app begins and ends.
 * Added "SetSDKBehaviorSettings" configuration option to provide SDK Behavior Settings that apply until the SDK has the first answer of the server.
 * Added "DisableSDKBehaviorSettingsUpdates()" configuration option to turn off the requests for the SDK Behavior Settings.
+* Added "DownloadAllKeys", "DownloadSpecificKeys" and "DownloadOmittingKeys" functions in "Countly.Instance.RemoteConfigs" to download all or only some remote config values.
+* Added "GetValue", "GetValues" and "ClearAll" functions in "Countly.Instance.RemoteConfigs" to read and delete the stored remote config values.
+* Added "RegisterDownloadCallback" and "RemoveDownloadCallback" functions in "Countly.Instance.RemoteConfigs" and "RemoteConfigRegisterGlobalCallback" configuration option for receiving the result of every remote config download.
+* Added "EnableRemoteConfigAutomaticTriggers()" configuration option to download the remote config values after init and when the user changes.
+* Added "EnableRemoteConfigValueCaching()" configuration option to keep the remote config values of the last user until new ones are downloaded.
+* Added "EnrollIntoABTestsForKeys", "ExitABTestsForKeys", "GetValueAndEnroll" and "GetAllValuesAndEnroll" functions in "Countly.Instance.RemoteConfigs" to let a user take part in A/B tests.
+* Added "EnrollABOnRCDownload()" configuration option to let a user take part in the A/B tests of all downloaded remote config values.
+* Added functions that start with "Testing" in "Countly.Instance.RemoteConfigs" to see the A/B tests and to choose a variant during development.
 * Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background.
+* Added "EnableAutomaticViewTracking()" configuration option to record every scene as a view.
+* Added "SetAutomaticViewTrackingExclusions" configuration option to leave out scenes from the automatic view tracking.
 * Added "EnableTempConsentMode()" configuration option to record in memory until the user gives or removes consent.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
@@ -19,6 +33,11 @@
 * Added "ReplaceAllAppKeysInQueueWithCurrentAppKey" function in "Countly.Instance" to set the current app key on all queued requests.
 * Added "RemoveDifferentAppKeysFromQueue" function in "Countly.Instance" to remove queued requests of other app keys.
 * Added "AttemptToSendStoredRequests" function in "Countly.Instance" to send stored requests right away.
+* Added a backoff mechanism, which is enabled by default. After a slow answer of the server, the SDK waits for a minute before it sends more stored requests.
+* Added "DisableBackoffMechanism()" configuration option to turn off the backoff mechanism.
+* Added "AddCustomNetworkRequestHeaders" configuration option, and function in "Countly.Instance", to send HTTP headers of the app with every request.
+* Added "SetRequestTimeoutDuration" configuration option to set how long a request waits for the server.
+* Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.
 * Fixed a bug where no push notification arrived on Android, because Unity left the push library out of the build. It now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed.
@@ -35,10 +54,12 @@
 * Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.
 * Fixed a bug where the battery level of a crash report was sent as a fraction instead of a percentage.
 * Fixed a bug where the breadcrumbs of a crash report were sent again with every later one.
+* Fixed a bug where the data that an app recorded in its own "OnApplicationQuit" could be lost, and, without automatic sessions, the user properties it set shortly before it went to the background.
 * Fixed a bug where closing a desktop app did not end its session, so that a short session counted as 0 seconds.
 * Fixed a bug where giving or removing the "Sessions" consent did not begin or end the session right away.
 * Fixed a bug where the session was not extended, and data was not sent regularly, until the server had answered the first request.
-* Fixed a bug where only the first view after the initialization was marked as the first view of a session.
+* Fixed a bug where a change of the time of the device, for example to summer time, made a session longer or shorter.
+* Fixed a bug where only the first view after the initialization was marked as the first view of a session, also when no session was running.
 * Fixed a bug where the duration of a view could be a second too long or too short.
 * Fixed a bug where an open view went on for the next user after a device ID change without merge, and after the "Views" consent was removed.
 * Fixed a bug where "AddSegmentationToViewWithName" did not find a view whose name is longer than the key length limit.

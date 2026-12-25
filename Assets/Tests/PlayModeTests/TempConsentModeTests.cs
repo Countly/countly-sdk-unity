@@ -255,7 +255,7 @@ namespace Assets.Tests.PlayModeTests
             CheckStoredRequests("user", "user", "consent given", "user");
             Assert.AreEqual("first, second, third", Join(StoredRequests().Where(r => r["user_details"] != null)
                 .Select(r => ((JObject)JObject.Parse(r["user_details"])["custom"]).Properties().Single().Name)));
-            CheckStoredEvents("+Shop start", "[CLY]_action", "-Shop");
+            CheckStoredEvents("+Shop", "[CLY]_action", "-Shop");
         }
         #endregion
 
@@ -567,7 +567,7 @@ namespace Assets.Tests.PlayModeTests
 
             CheckStoredRequests("consent refused", "location erased", "consent given", "crash of_now");
             Assert.AreEqual("", BreadcrumbsOf(StoredRequests()[3]));
-            CheckStoredEvents("+Home start");
+            CheckStoredEvents("+Home");
         }
 
         /// <summary>
@@ -2737,7 +2737,7 @@ namespace Assets.Tests.PlayModeTests
             if (request["city"] != null || request["location"] == "") {
                 return request["city"] != null ? "location " + request["city"] : "location erased";
             }
-            return request["method"] == "sc" ? "settings" : request["method"] == "fetch_remote_config" ? "remote config" : Details(new[] { request });
+            return request["method"] == "sc" ? "settings" : request["method"] == "rc" ? "remote config" : Details(new[] { request });
         }
 
         private static IEnumerable<JObject> EventsOf(NameValueCollection request)

@@ -146,17 +146,33 @@ namespace Plugins.CountlySDK.Models
         internal string IPAddress = null;
         internal string CountryCode = null;
         internal bool IsLocationDisabled = false;
+        internal readonly Dictionary<string, string> CustomNetworkRequestHeaders = new Dictionary<string, string>();
+        internal int RequestTimeoutDuration = 30;
+        internal bool IsRequestCompressionEnabled;
+        internal bool IsBackoffMechanismDisabled;
         private bool _isAutomaticSessionTrackingDisabled = false;
         internal Action<string, LogLevel> LogListener = null;
+        internal GlobalCrashFilterCallback CrashFilter;
         internal bool HealthCheckEnabled = true;
         internal bool RestartViews = true;
+        internal string[] AutomaticViewTrackingExclusions = new string[0];
+        private bool _isAutomaticViewTrackingEnabled;
         internal string ProvidedBehaviorSettings;
         internal bool AreBehaviorSettingsUpdatesDisabled;
+        internal bool IsRemoteConfigDownloadedAutomatically;
+        internal bool AreRemoteConfigValuesCached;
+        internal bool IsABEnrolledOnRCDownload;
+        internal readonly List<RCDownloadCallback> RemoteConfigCallbacks = new List<RCDownloadCallback>();
 
         /// <summary>
         /// The SDK behavior settings in use. A value they have takes precedence over the one the developer set.
         /// </summary>
         internal volatile BehaviorSettingsModel BehaviorSettings = BehaviorSettingsModel.Empty;
+
+        /// <summary>
+        /// Whether the SDK records the scenes as views. The developer sets it, and the SDK behavior settings can override it.
+        /// </summary>
+        internal bool IsAutomaticViewTrackingEnabled => BehaviorSettings.AutomaticViewTracking ?? _isAutomaticViewTrackingEnabled;
 
         /// <summary>
         /// Whether the SDK begins and ends no sessions by itself. The developer sets it, and the SDK behavior settings can
@@ -167,6 +183,11 @@ namespace Plugins.CountlySDK.Models
             get { return !(BehaviorSettings.AutomaticSessionTracking ?? !_isAutomaticSessionTrackingDisabled); }
             set { _isAutomaticSessionTrackingDisabled = value; }
         }
+
+        /// <summary>
+        /// Whether the SDK updates the sessions that the app begins and ends itself.
+        /// </summary>
+        internal bool IsManualSessionUpdatedBySDK;
 
         /// <summary>
         /// Set in the configuration of the services that exist until init. They ignore every call with a warning.
@@ -231,11 +252,35 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
-        /// Disabled the automatic session tracking.
+        /// Disabled the automatic session tracking. It does the same as "EnableManualSessionControl".
         /// </summary>
         public void DisableAutomaticSessionTracking()
         {
             IsAutomaticSessionTrackingDisabled = true;
+        }
+
+        /// <summary>
+        /// Lets the app begin, update and end the sessions itself with "Countly.Instance.Sessions". By default the SDK does this:
+        /// a session runs while the app is in the foreground.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableManualSessionControl()
+        {
+            IsAutomaticSessionTrackingDisabled = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK update the sessions regularly that the app begins and ends itself. Works only together with
+        /// "EnableManualSessionControl".
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableManualSessionControlHybridMode()
+        {
+            IsManualSessionUpdatedBySDK = true;
+
+            return this;
         }
 
         /// <summary>
@@ -470,6 +515,59 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
+        /// Adds HTTP headers to every request to the server, for example for a proxy that asks for a token. Use
+        /// "AddCustomNetworkRequestHeaders" of "Countly.Instance" to change them later. A WebGL build can only send them to a server
+        /// that allows them (CORS).
+        /// </summary>
+        /// <param name="headers">the headers by their names</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration AddCustomNetworkRequestHeaders(Dictionary<string, string> headers)
+        {
+            foreach (KeyValuePair<string, string> header in headers ?? new Dictionary<string, string>()) {
+                CustomNetworkRequestHeaders[header.Key] = header.Value;
+            }
+
+            return this;
+        }
+
+        /// <summary>
+        /// Sets how long a request may wait for the server before it counts as failed. The upload of a large request gets more
+        /// time. By default it is 30 seconds.
+        /// </summary>
+        /// <param name="seconds">at least 1</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetRequestTimeoutDuration(int seconds)
+        {
+            RequestTimeoutDuration = seconds;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Compresses the requests with gzip, which saves mobile data. The SDK does this only for a server that says in its answer
+        /// with the SDK Behavior Settings that it reads compressed requests, and only when it makes the request smaller.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableRequestCompression()
+        {
+            IsRequestCompressionEnabled = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK go on with the queued requests when the server answers slowly. By default it pauses for a minute then, so
+        /// that the server can recover. The server can turn this pause on again.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration DisableBackoffMechanism()
+        {
+            IsBackoffMechanismDisabled = true;
+
+            return this;
+        }
+
+        /// <summary>
         /// Set the maximum amount of breadcrumbs.
         /// </summary>
         /// <returns>Modified instance of the CountlyConfiguration</returns>
@@ -492,6 +590,20 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
+        /// Sets a callback that sees every crash before its report is sent, for example to remove personal data. It can change
+        /// the data of the crash, and returns true to drop the crash. It runs on the main thread. When it throws an exception,
+        /// the crash is dropped.
+        /// </summary>
+        /// <param name="callback">returns true for a crash that must not be sent</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetGlobalCrashFilterCallback(GlobalCrashFilterCallback callback)
+        {
+            CrashFilter = callback;
+
+            return this;
+        }
+
+        /// <summary>
         /// Leaves the views stopped when the app comes back from the background. By default the SDK stops the running views when
         /// the app goes to the background, and starts them again as new visits when it comes back. This option is for an app
         /// that starts its views itself then.
@@ -500,6 +612,31 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration DisableViewRestartForManualRecording()
         {
             RestartViews = false;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK record every scene as a view with the name of the scene, from the time it becomes the active scene until
+        /// another one does. Calls that start, stop, pause or resume a view are ignored then.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableAutomaticViewTracking()
+        {
+            _isAutomaticViewTrackingEnabled = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Sets the scenes that automatic view tracking does not record, for example a loading screen. The view before such a
+        /// scene goes on until the next scene that is recorded.
+        /// </summary>
+        /// <param name="sceneNames">names of the scenes</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetAutomaticViewTrackingExclusions(string[] sceneNames)
+        {
+            AutomaticViewTrackingExclusions = sceneNames == null ? new string[0] : (string[])sceneNames.Clone();
 
             return this;
         }
@@ -541,6 +678,56 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration DisableSDKBehaviorSettingsUpdates()
         {
             AreBehaviorSettingsUpdatesDisabled = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK download all remote config values by itself: at the end of init, when the remote config consent is
+        /// given, and after a change of the device ID, the app key or the server URL.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableRemoteConfigAutomaticTriggers()
+        {
+            IsRemoteConfigDownloadedAutomatically = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Keeps the remote config values after a change of the device ID, until the next download of all values. Such a value
+        /// can belong to the earlier user, which its "IsCurrentUsersData" tells. By default the values are deleted.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableRemoteConfigValueCaching()
+        {
+            AreRemoteConfigValuesCached = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Registers a callback for every remote config download, also for the ones the SDK starts by itself. It runs on the
+        /// main thread.
+        /// </summary>
+        /// <param name="callback">gets the result and the values of the download</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration RemoteConfigRegisterGlobalCallback(RCDownloadCallback callback)
+        {
+            RemoteConfigCallbacks.Add(callback);
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the user take part in the A/B tests of all remote config values that are downloaded. By default a user takes
+        /// part once the app uses a value, see "GetValueAndEnroll" and "EnrollIntoABTestsForKeys" of
+        /// "Countly.Instance.RemoteConfigs". Use this only when everyone who downloads the values also sees what is tested.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnrollABOnRCDownload()
+        {
+            IsABEnrolledOnRCDownload = true;
 
             return this;
         }

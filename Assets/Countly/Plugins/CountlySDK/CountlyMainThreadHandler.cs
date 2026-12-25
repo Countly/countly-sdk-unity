@@ -57,10 +57,21 @@ public class CountlyMainThreadHandler : MonoBehaviour
         }
     }
 
+    /// <summary>
+    /// Runs an action on the main thread in the next frame, also when called there. Callbacks of the app run this way, so that
+    /// none runs inside a call to the SDK.
+    /// </summary>
+    /// <param name="action">action to run</param>
+    internal void RunInNextFrame(Action action)
+    {
+        _queuedActions.Enqueue(action);
+    }
+
     private void Update()
     {
-        // Execute the queued actions on the main thread during the Unity Update phase
-        while (_queuedActions.TryDequeue(out Action action)) {
+        // An action that is queued by one of these runs in the next frame, so that a callback which repeats its failed call
+        // does not stop the app
+        for (int count = _queuedActions.Count; count > 0 && _queuedActions.TryDequeue(out Action action); count--) {
             action.Invoke();
         }
     }

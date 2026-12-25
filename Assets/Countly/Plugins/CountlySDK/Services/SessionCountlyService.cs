@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Threading.Tasks;
 using System.Timers;
 using Newtonsoft.Json;
@@ -11,21 +12,41 @@ using UnityEngine;
 
 namespace Plugins.CountlySDK.Services
 {
-    public class SessionCountlyService : AbstractBaseService
+    public class SessionCountlyService : AbstractBaseService, ISessionModule
     {
         internal Timer _sessionTimer;
-        internal DateTime _lastSessionRequestTime;
+
+        /// <summary>
+        /// Measures the sessions, as the time of the device can change.
+        /// </summary>
+        private readonly Stopwatch _clock = Stopwatch.StartNew();
+
+        /// <summary>
+        /// Up to when the time of the session is reported.
+        /// </summary>
+        internal TimeSpan _reportedUntil;
 
         /// <summary>
         /// Check if session has been initiated.
         /// </summary>
         /// <returns>bool</returns>
         internal bool IsSessionInitiated { get; private set; }
+
+        /// <summary>
+        /// Whether a session runs or is about to begin. An automatic session begins by itself as soon as the consent allows it.
+        /// </summary>
+        internal bool HasSession => IsSessionInitiated
+            || ((_waitingBegins > 0 || !_configuration.IsAutomaticSessionTrackingDisabled) && _consentService.CheckConsentInternal(Consents.Sessions));
         private readonly LocationService _locationService;
         private readonly EventCountlyService _eventService;
         internal readonly RequestCountlyHelper _requestCountlyHelper;
         private readonly MonoBehaviour _monoBehaviour;
         bool isInternalTimerStopped;
+
+        /// <summary>
+        /// How many begins wait for the main thread.
+        /// </summary>
+        private int _waitingBegins;
 
         internal SessionCountlyService(CountlyConfiguration configuration, CountlyLogHelper logHelper, EventCountlyService eventService,
             RequestCountlyHelper requestCountlyHelper, LocationService locationService, ConsentCountlyService consentService, MonoBehaviour monoBehaviour) : base(configuration, logHelper, consentService)
@@ -116,11 +137,12 @@ namespace Plugins.CountlySDK.Services
             _ = _requestCountlyHelper.ProcessQueue();
             Log.HealthCheck?.SaveState();
 
-            if (!_configuration.IsAutomaticSessionTrackingDisabled) {
+            if (!_configuration.IsAutomaticSessionTrackingDisabled || _configuration.IsManualSessionUpdatedBySDK) {
                 _ = ExtendSessionAsync();
             }
 
             Countly.Instance.BehaviorSettings.FetchIfDue();
+            Countly.Instance.RemoteConfigs.DownloadIfDue();
         }
 
         /// <summary>
@@ -180,10 +202,117 @@ namespace Plugins.CountlySDK.Services
             await Task.CompletedTask;
         }
 
+        #region Manual Sessions
+        /// <summary>
+        /// Begins a session. Works only with "EnableManualSessionControl", and is ignored while a session runs.
+        /// </summary>
+        public void BeginSession()
+        {
+            CallManually("begin", false, false, () => _ = BeginSessionAsync(false));
+        }
+
+        /// <summary>
+        /// Reports the time that passed in the running session. Call it regularly, for example once per minute, as the server only
+        /// knows the time that was reported. Works only with "EnableManualSessionControl". With
+        /// "EnableManualSessionControlHybridMode" the SDK does this by itself, and the call is ignored.
+        /// </summary>
+        public void UpdateSession()
+        {
+            CallManually("update", true, _configuration.IsManualSessionUpdatedBySDK, () => {
+                Countly.Instance.UserProfile.Save();
+                _ = ExtendSessionAsync(false);
+            });
+        }
+
+        /// <summary>
+        /// Ends the running session. Works only with "EnableManualSessionControl". For a game that closes, call it in
+        /// "OnApplicationQuit": in "OnDestroy" the SDK can already be gone.
+        /// </summary>
+        public void EndSession()
+        {
+            CallManually("end", true, false, () => _ = EndSessionAsync(false));
+        }
+
+        /// <summary>
+        /// Does a session call of the app, unless the SDK does the same by itself or the call is out of order.
+        /// </summary>
+        /// <param name="call">what the call does, "begin", "update" or "end"</param>
+        /// <param name="needsSession">whether the call is for a running session</param>
+        /// <param name="isDoneBySDK">whether the SDK does this by itself although the app controls the sessions</param>
+        /// <param name="action">does the call</param>
+        private void CallManually(string call, bool needsSession, bool isDoneBySDK, Action action)
+        {
+            bool isBeginWaiting;
+            lock (LockObj) {
+                isBeginWaiting = _waitingBegins > 0;
+            }
+
+            if (!needsSession) {
+                BeginOnMainThread(() => CheckAndCall(call, needsSession, isDoneBySDK, action));
+            } else if (isBeginWaiting) {
+                CountlyMainThreadHandler.Instance.RunOnMainThread(() => CheckAndCall(call, needsSession, isDoneBySDK, action));
+            } else {
+                // Not in the next frame, as the next call of the app can already be for another user
+                CheckAndCall(call, needsSession, isDoneBySDK, action);
+            }
+        }
+
+        private void CheckAndCall(string call, bool needsSession, bool isDoneBySDK, Action action)
+        {
+            lock (LockObj) {
+                Log.Info($"[SessionCountlyService] CheckAndCall, call: [{call}]");
+                Log.RecordUsage(HealthCheckCountlyService.AreaSessions, call);
+
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning($"[SessionCountlyService] CheckAndCall, Countly.Instance.Init() has to be called first, ignoring the call: [{call}]");
+                } else if (isDoneBySDK || !_configuration.IsAutomaticSessionTrackingDisabled) {
+                    Log.Warning($"[SessionCountlyService] CheckAndCall, the SDK does this by itself, ignoring the call: [{call}]");
+                    Log.RecordLogCode("w740", HealthCheckCountlyService.AreaSessions);
+                } else if (!IgnoreWhileTrackingIsOff(call, Consents.Sessions)) {
+                    if (IsSessionInitiated == needsSession) {
+                        action();
+                    } else {
+                        Log.Warning($"[SessionCountlyService] CheckAndCall, a session is running: [{IsSessionInitiated}], ignoring the call: [{call}]");
+                        Log.RecordLogCode("w760", HealthCheckCountlyService.AreaSessions);
+                    }
+                }
+            }
+        }
+        #endregion
+
+        /// <summary>
+        /// Begins a session on the main thread: begin_session reads device metrics, which Unity allows only there.
+        /// </summary>
+        /// <param name="begin">begins the session, inside the SDK lock</param>
+        internal void BeginOnMainThread(Action begin)
+        {
+            lock (LockObj) {
+                _waitingBegins++;
+            }
+
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                lock (LockObj) {
+                    _waitingBegins--;
+                    begin();
+                }
+            });
+        }
+
+        /// <summary>
+        /// Returns the whole seconds of the session that are not reported yet. The rest of a second is reported with the next ones.
+        /// </summary>
+        private int TakeUnreportedSeconds()
+        {
+            int seconds = (int)(_clock.Elapsed - _reportedUntil).TotalSeconds;
+            _reportedUntil += TimeSpan.FromSeconds(seconds);
+            return seconds;
+        }
+
         /// <summary>
         /// Initiates a session
         /// </summary>
-        internal async Task BeginSessionAsync()
+        /// <param name="isBySDK">whether the SDK does it by itself, for the health check</param>
+        internal async Task BeginSessionAsync(bool isBySDK = true)
         {
             Log.Debug("[SessionCountlyService] BeginSessionAsync");
 
@@ -196,13 +325,15 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            _lastSessionRequestTime = DateTime.Now;
+            _reportedUntil = _clock.Elapsed;
             if(_configuration.AutoSendUserPropertiesOnSessions) {
                 Countly.Instance.UserProfile.Save();
             }
             //Session initiated
             IsSessionInitiated = true;
-            Log.RecordUsage(HealthCheckCountlyService.AreaSessions, "begin:a");
+            if (isBySDK) {
+                Log.RecordUsage(HealthCheckCountlyService.AreaSessions, "begin:a");
+            }
 
             Dictionary<string, object> requestParams = new Dictionary<string, object>();
             requestParams.Add("begin_session", 1);
@@ -237,13 +368,14 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Ends a session
+        /// Ends a session, also one that runs when the server's settings turn session tracking off
         /// </summary>
-        internal async Task EndSessionAsync()
+        /// <param name="isBySDK">whether the SDK does it by itself, for the health check</param>
+        internal async Task EndSessionAsync(bool isBySDK = true)
         {
             Log.Debug("[SessionCountlyService] EndSessionAsync");
 
-            if (!_consentService.CheckConsentInternal(Consents.Sessions)) {
+            if (!_consentService.HasConsent(Consents.Sessions)) {
                 return;
             }
 
@@ -254,13 +386,15 @@ namespace Plugins.CountlySDK.Services
 
             IsSessionInitiated = false;
             ((ViewCountlyService)Countly.Instance.Views).SessionEnded();
-            Log.RecordUsage(HealthCheckCountlyService.AreaSessions, "end:a");
+            if (isBySDK) {
+                Log.RecordUsage(HealthCheckCountlyService.AreaSessions, "end:a");
+            }
             _eventService.AddEventsToRequestQueue();
             Countly.Instance.UserProfile.Save();
             Dictionary<string, object> requestParams = new Dictionary<string, object>
                 {
                     {"end_session", 1},
-                    {"session_duration",  Convert.ToInt32((DateTime.Now - _lastSessionRequestTime).TotalSeconds)}
+                    {"session_duration", TakeUnreportedSeconds()}
                 };
 
             _requestCountlyHelper.AddToRequestQueue(requestParams);
@@ -271,7 +405,8 @@ namespace Plugins.CountlySDK.Services
         /// <summary>
         /// Extends a session by another session duration provided in configuration. By default session duration is 60 seconds.
         /// </summary>
-        internal async Task ExtendSessionAsync()
+        /// <param name="isBySDK">whether the SDK does it by itself, for the health check</param>
+        internal async Task ExtendSessionAsync(bool isBySDK = true)
         {
             Log.Debug("[SessionCountlyService] ExtendSessionAsync");
 
@@ -284,17 +419,17 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            Dictionary<string, object> requestParams = new Dictionary<string, object>
-                {
-                    {
-                        "session_duration",  Convert.ToInt32((DateTime.Now - _lastSessionRequestTime).TotalSeconds)
-                    }
-                };
+            if (isBySDK) {
+                Log.RecordUsage(HealthCheckCountlyService.AreaSessions, "update:a");
+            }
 
-            _lastSessionRequestTime = DateTime.Now;
-            Log.RecordUsage(HealthCheckCountlyService.AreaSessions, "update:a");
+            int seconds = TakeUnreportedSeconds();
+            if (seconds == 0) {
+                Log.Debug("[SessionCountlyService] ExtendSessionAsync, less than a second passed, it is reported later");
+                return;
+            }
 
-            _requestCountlyHelper.AddToRequestQueue(requestParams);
+            _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "session_duration", seconds } });
             await _requestCountlyHelper.ProcessQueue();
         }
 
@@ -310,12 +445,7 @@ namespace Plugins.CountlySDK.Services
         {
             if (updatedConsents.Contains(Consents.Sessions) && newConsentValue) {
                 if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    // begin_session reads device metrics, which Unity allows only on the main thread
-                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
-                        lock (LockObj) {
-                            _ = BeginSessionAsync();
-                        }
-                    });
+                    BeginOnMainThread(() => _ = BeginSessionAsync());
                 }
             }
         }
