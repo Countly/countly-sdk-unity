@@ -12,6 +12,7 @@
 * Added "SetSDKBehaviorSettings" configuration option to provide SDK Behavior Settings that apply until the SDK has the first answer of the server.
 * Added "DisableSDKBehaviorSettingsUpdates()" configuration option to turn off the requests for the SDK Behavior Settings.
 * Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background.
+* Added "EnableTempConsentMode()" configuration option to record in memory until the user gives or removes consent.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
 * Added "FlushQueues" function in "Countly.Instance" to clear the request and event queues.

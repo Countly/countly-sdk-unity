@@ -152,6 +152,7 @@ namespace Plugins.CountlySDK.Services
                 } else {
                     _consentService.ForgetConsents();
                 }
+                _consentService.ForgetDecision();
 
                 //Begin new session with new device id
                 //Do not initiate timer again, it is already initiated

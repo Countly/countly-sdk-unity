@@ -844,12 +844,17 @@ namespace Plugins.CountlySDK.Services
         [Obsolete("RecordOpenViewAsync(string name, IDictionary<string, object> segmentation = null) is deprecated and will be removed in the future. Please use StartView instead.")]
         public async Task RecordOpenViewAsync(string name, IDictionary<string, object> segmentation = null)
         {
+            int visit = _consentService.Visit;
             if (!_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] RecordOpenViewAsync, consent is not given, ignoring the request.");
                 return;
             }
 
             lock (LockObj) {
+                if (visit != _consentService.Visit) {
+                    return;
+                }
+
                 Log.Info($"[ViewCountlyService] RecordOpenViewAsync, name: [{name}]");
                 Log.Warning("[ViewCountlyService] RecordOpenViewAsync, this function is deprecated, use 'StartView' instead");
                 Log.RecordLogCode("w120");
@@ -944,6 +949,12 @@ namespace Plugins.CountlySDK.Services
             if (!merged) {
                 _isFirstView = true;
             }
+        }
+
+        internal override void ForgetUser()
+        {
+            currentViewID = null;
+            _isFirstView = true;
         }
         #endregion
         #endregion

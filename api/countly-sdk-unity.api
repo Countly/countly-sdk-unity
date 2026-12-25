@@ -224,6 +224,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.EnableForcedHttpPost() method Cou
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableLogging() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionHandling field bool readonly
 Plugins.CountlySDK.Models.CountlyConfiguration.EnablePost field bool
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableTempConsentMode() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableTestMode field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EventQueueThreshold field int
 Plugins.CountlySDK.Models.CountlyConfiguration.GetAppKey() method string
