@@ -115,10 +115,15 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         private void RecordCrashOnMainThread(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal)
         {
-            // The app can change its segmentation and the user before the next frame
+            if (!_consentService.HasConsent(Consents.Crashes)) {
+                Log.Debug("[CrashReportsCountlyService] RecordCrashOnMainThread, consent is not given, ignoring the request.");
+                return;
+            }
+
+            CrashMoment moment = RememberMoment(message);
+            // The app can change it before the next frame
             segments = segments == null ? null : new Dictionary<string, object>(segments);
-            Func<Dictionary<string, object>> getBaseParams = RememberUser(Timeout.Infinite);
-            CountlyMainThreadHandler.Instance.RunOnMainThread(() => RecordCrash(message, stackTrace, segments, nonfatal, getBaseParams));
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => RecordCrash(message, stackTrace, segments, nonfatal, moment));
         }
 
         /// <summary>
@@ -129,7 +134,7 @@ namespace Plugins.CountlySDK.Services
         /// <param name="stackTrace">the stack trace</param>
         internal void SendAutomaticCrashReport(string message, string stackTrace)
         {
-            if (!_configuration.IsAutomaticCrashReportingEnabled()) {
+            if (!_configuration.IsAutomaticCrashReportingEnabled() || !_consentService.HasConsent(Consents.Crashes)) {
                 return;
             }
 
@@ -138,10 +143,9 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            // The thread that logs can hold a lock of the app that the main thread needs next, so it must not wait for the SDK
-            Func<Dictionary<string, object>> getBaseParams = RememberUser(0);
+            CrashMoment moment = RememberMoment(message);
             CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
-                if (!RecordAutomaticCrash(message, stackTrace, getBaseParams)) {
+                if (!RecordAutomaticCrash(message, stackTrace, moment)) {
                     lock (_reportTimes) {
                         _reportTimes.Remove(crash);
                     }
@@ -154,7 +158,7 @@ namespace Plugins.CountlySDK.Services
         /// itself is counted as a stored number that the health check of the next start reports.
         /// </summary>
         /// <returns>whether the crash was reported or dropped by the filter</returns>
-        private bool RecordAutomaticCrash(string message, string stackTrace, Func<Dictionary<string, object>> getBaseParams)
+        private bool RecordAutomaticCrash(string message, string stackTrace, CrashMoment moment)
         {
             if (!_consentService.CheckConsentInternal(Consents.Crashes)) {
                 return false;
@@ -163,7 +167,7 @@ namespace Plugins.CountlySDK.Services
             HealthCheckCountlyService healthCheck = Log.HealthCheck;
             healthCheck?.StopRecordingForCrash();
             try {
-                bool isRecorded = RecordCrash(message, stackTrace, null, true, getBaseParams);
+                bool isRecorded = RecordCrash(message, stackTrace, null, true, moment);
                 if (isRecorded) {
                     HealthCheckCountlyService.IncrementAutomaticCrashCount();
                 }
@@ -195,35 +199,48 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Remembers the user and the app that a crash belongs to, as another thread can change them until its report is ready.
+        /// What a crash report has to know of the moment of the crash, as it is made on the main thread later.
         /// </summary>
-        /// <param name="timeout">how long to wait in milliseconds while another thread uses the SDK. After that, the crash belongs
-        /// to the user at the time of the report</param>
-        /// <returns>gives the base parameters for the report, or null for the present ones</returns>
-        private Func<Dictionary<string, object>> RememberUser(int timeout)
+        private sealed class CrashMoment
         {
-            if (!Monitor.TryEnter(LockObj, timeout)) {
-                return () => null;
+            internal List<string> Breadcrumbs = new List<string>();
+            internal Dictionary<string, object> BaseParams;
+            internal bool IsInBackground;
+
+            /// <summary>
+            /// How many times the user had been merged into another one.
+            /// </summary>
+            internal int Merges;
+        }
+
+        /// <summary>
+        /// Remembers the breadcrumbs, the user and the app of a crash. The thread of the crash can hold a lock of the app that the
+        /// main thread needs next, so it does not wait for the SDK lock.
+        /// </summary>
+        /// <param name="message">the message of the crash. Without one the crash is ignored, and the breadcrumbs stay</param>
+        private CrashMoment RememberMoment(string message)
+        {
+            CrashMoment moment = new CrashMoment { IsInBackground = IsApplicationInBackground };
+            if (!string.IsNullOrWhiteSpace(message)) {
+                lock (_crashBreadcrumbs) {
+                    moment.Breadcrumbs = _crashBreadcrumbs.ToList();
+                    ClearBreadcrumbs();
+                }
             }
 
-            try {
-                int merges = _merges;
-                Dictionary<string, object> baseParams = Countly.Instance.Utils.GetBaseParams();
-                // The server moves the data of a merged user, and would create that user again for a later report
-                return () => merges == _merges ? baseParams : null;
-            } finally {
-                Monitor.Exit(LockObj);
-            }
+            // A merge changes the user first and this number afterwards
+            moment.Merges = Volatile.Read(ref _merges);
+            moment.BaseParams = Countly.Instance.Utils.GetBaseParams();
+            return moment;
         }
 
         /// <summary>
         /// Queues a crash report, while crashes have consent and unless the filter of the app drops it. Call on the main thread.
         /// </summary>
         /// <returns>whether the crash was reported or dropped by the filter</returns>
-        private bool RecordCrash(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal, Func<Dictionary<string, object>> getBaseParams)
+        private bool RecordCrash(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal, CrashMoment moment)
         {
             CountlyExceptionDetailModel model;
-            List<string> breadcrumbs;
 
             lock (LockObj) {
                 Log.Info($"[CrashReportsCountlyService] SendCrashReportAsync, message: [{message}], stackTrace: [{stackTrace}]");
@@ -250,18 +267,20 @@ namespace Plugins.CountlySDK.Services
                 // The server refuses a report without an error, for example of a build without stack traces
                 string error = string.IsNullOrEmpty(stackTrace) ? message : stackTrace;
                 model = ExceptionDetailModel(message, ManipulateStackTrace(error), nonfatal, segmentation);
-                breadcrumbs = _crashBreadcrumbs.ToList();
-                ClearBreadcrumbs();
+                model.Background = moment.IsInBackground.ToString();
+                model.Logs = string.Join("\n", moment.Breadcrumbs);
             }
 
             JObject report = JObject.FromObject(model, JsonSerializer.Create(new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
             if (_crashFilter != null) {
-                report = FilterCrash(model, string.IsNullOrEmpty(stackTrace) ? "" : model.Error, report, breadcrumbs);
+                report = FilterCrash(model, string.IsNullOrEmpty(stackTrace) ? "" : model.Error, report, moment.Breadcrumbs);
             }
 
             lock (LockObj) {
                 if (report != null && _consentService.CheckConsentInternal(Consents.Crashes)) {
-                    _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "crash", report.ToString(Formatting.Indented) } }, baseParams: getBaseParams());
+                    // The server moves the data of a merged user, and would create that user again for a later report
+                    Dictionary<string, object> baseParams = moment.Merges == _merges ? moment.BaseParams : null;
+                    _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "crash", report.ToString(Formatting.Indented) } }, baseParams: baseParams);
                     _ = _requestCountlyHelper.ProcessQueue();
                 }
             }
@@ -325,7 +344,7 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         private void ClearBreadcrumbs()
         {
-            lock (LockObj) {
+            lock (_crashBreadcrumbs) {
                 _crashBreadcrumbs.Clear();
             }
         }
@@ -354,7 +373,7 @@ namespace Plugins.CountlySDK.Services
 
             string validBreadcrumb = value.Length > _configuration.GetMaxValueSize() ? value.Substring(0, _configuration.GetMaxValueSize()) : value;
 
-            lock (LockObj) {
+            lock (_crashBreadcrumbs) {
                 while (_crashBreadcrumbs.Count >= _configuration.GetMaxBreadcrumbCount()) {
                     _crashBreadcrumbs.Dequeue();
                 }
@@ -393,9 +412,7 @@ namespace Plugins.CountlySDK.Services
                 DiskCurrent = null,
                 DiskTotal = null,
                 Muted = null,
-                Background = IsApplicationInBackground.ToString(),
                 Root = null,
-                Logs = string.Join("\n", _crashBreadcrumbs),
                 Custom = segments as Dictionary<string, object>,
                 Run = Time.realtimeSinceStartup.ToString(),
 #if UNITY_IOS
@@ -421,7 +438,7 @@ namespace Plugins.CountlySDK.Services
         internal override void DeviceIdChanged(string deviceId, bool merged)
         {
             if (merged) {
-                _merges++;
+                Interlocked.Increment(ref _merges);
             }
         }
 

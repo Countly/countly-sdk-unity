@@ -34,6 +34,8 @@ namespace Plugins.CountlySDK
         {
             _countly = countly;
             SetServerUrl(_countly.Configuration.GetServerUrl());
+            // Unity tells the version on the main thread only, and the first request can come from another one
+            GetAppVersion();
         }
 
         /// <summary>

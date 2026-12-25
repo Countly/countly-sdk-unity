@@ -557,6 +557,10 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(2, QueuedCrashes().Count);
             StringAssert.Contains("download failed", QueuedCrashes()[0]);
             StringAssert.Contains("file is damaged", QueuedCrashes()[1]);
+            // These are the first requests of the run, and Unity tells the version of the app on the main thread only
+            foreach (CountlyRequestModel request in Countly.Instance.RequestHelper._requestRepo.Models) {
+                Assert.AreEqual(Application.version, CountlyUtils.ParseQueryString(request.RequestData)["av"]);
+            }
         }
 
         // Automatic crash reporting without the focus and in the background
@@ -569,35 +573,58 @@ namespace Assets.Tests.PlayModeTests
             cly.SendMessage("OnApplicationFocus", false);
             yield return OnAnotherThread(() => Debug.LogException(new InvalidOperationException("no focus")));
             cly.SendMessage("OnApplicationPause", true);
-            yield return OnAnotherThread(() => Debug.LogException(new InvalidOperationException("in the background")));
+            // A phone runs no frame in the background, so the report is made when the app is back
+            LogAssert.ignoreFailingMessages = true;
+            Assert.IsTrue(Task.Factory.StartNew(() => {
+                Debug.LogException(new InvalidOperationException("in the background"));
+                _ = cly.CrashReports.SendCrashReportAsync("reported by the app", "stack trace");
+            }, TaskCreationOptions.LongRunning).Wait(5000));
             cly.SendMessage("OnApplicationPause", false);
             cly.SendMessage("OnApplicationFocus", true);
             yield return OnAnotherThread(() => Debug.LogException(new InvalidOperationException("back again")));
 
             JObject[] reports = Countly.Instance.RequestHelper._requestRepo.Models.Select(r => JObject.Parse(CountlyUtils.ParseQueryString(r.RequestData)["crash"])).ToArray();
-            Assert.AreEqual(3, reports.Length);
-            Assert.AreEqual(new[] { "False", "True", "False" }, reports.Select(r => (string)r["_background"]).ToArray());
+            Assert.AreEqual(4, reports.Length);
+            Assert.AreEqual(new[] { "False", "True", "True", "False" }, reports.Select(r => (string)r["_background"]).ToArray());
         }
 
         // Automatic crash reporting and a change of the user
         // A thread throws an exception, and changes the user before the next frame
-        // The report should belong to the user of the exception
+        // The report should belong to the user of the exception, and have only the breadcrumbs from before it
         [UnityTest]
         public IEnumerator AutomaticCrash_OnAnotherThreadStaysWithItsUser()
         {
             Countly cly = InitWithoutSession();
+            cly.CrashReports.AddBreadcrumbs("login");
             yield return OnAnotherThread(() => {
                 Debug.LogException(new InvalidOperationException("login failed"));
                 _ = cly.Device.ChangeDeviceIdWithoutMerge("guest");
+                cly.CrashReports.AddBreadcrumbs("a guest came");
             });
 
             NameValueCollection report = cly.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData)).Single(r => r["crash"] != null);
             Assert.AreEqual("test_user", report["device_id"]);
+            Assert.AreEqual("login", (string)JObject.Parse(report["crash"])["_logs"]);
+            CollectionAssert.AreEqual(new[] { "a guest came" }, cly.CrashReports._crashBreadcrumbs);
+        }
+
+        // 'SendCrashReportAsync' method in CrashReportsCountlyService
+        // We report an error without a message, which is ignored
+        // The breadcrumbs should stay for the next report
+        [Test]
+        public void SendCrashReport_WithoutAMessageKeepsTheBreadcrumbs()
+        {
+            Countly cly = InitWithoutSession();
+            cly.CrashReports.AddBreadcrumbs("shop");
+            _ = cly.CrashReports.SendCrashReportAsync(" ", "stack trace");
+
+            Assert.AreEqual(0, cly.RequestHelper._requestRepo.Count);
+            CollectionAssert.AreEqual(new[] { "shop" }, cly.CrashReports._crashBreadcrumbs);
         }
 
         // Automatic crash reporting while the SDK is busy
         // A thread of the app can hold a lock that the main thread needs next, so a log message must not wait for the SDK
-        // The exception should be reported once the main thread is free
+        // The exception should be reported once the main thread is free, for the user at the time of the exception
         [UnityTest]
         public IEnumerator AutomaticCrash_OnAnotherThreadDoesNotWaitForTheSDK()
         {
@@ -607,13 +634,46 @@ namespace Assets.Tests.PlayModeTests
             lock (cly.CrashReports.LockObj) {
                 hasLogged = Task.Factory.StartNew(() => Debug.LogException(new InvalidOperationException("log is full")), TaskCreationOptions.LongRunning).Wait(5000);
             }
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("guest");
             yield return null;
             yield return null;
             LogAssert.ignoreFailingMessages = false;
 
             Assert.IsTrue(hasLogged);
-            Assert.AreEqual(1, QueuedCrashes().Count);
+            NameValueCollection report = cly.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData)).Single(r => r["crash"] != null);
+            Assert.AreEqual("test_user", report["device_id"]);
         }
+
+        // Crash reports of other threads and the consent
+        // A thread reports an error or logs an exception, and the user gives the consent before the next frame
+        // Only what comes after the consent should be reported
+        [TestCase(true, ExpectedResult = null)]
+        [TestCase(false, ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator Crash_OnAnotherThreadBeforeTheConsentIsNotReported(bool isAutomatic)
+        {
+            CountlyConfiguration config = TestUtility.CreateNoConsentConfig();
+            config.DisableAutomaticSessionTracking();
+            Countly cly = Countly.Instance;
+            cly.Init(config);
+            Action<string> crash = message => {
+                if (isAutomatic) {
+                    Debug.LogException(new InvalidOperationException(message));
+                } else {
+                    _ = cly.CrashReports.SendCrashReportAsync(message, "stack trace");
+                }
+            };
+
+            yield return OnAnotherThread(() => {
+                crash("without the consent");
+                cly.Consents.GiveConsent(new[] { Consents.Crashes });
+            });
+            yield return OnAnotherThread(() => crash("with the consent"));
+
+            string report = cly.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData)["crash"]).Single(json => json != null);
+            StringAssert.Contains("with the consent", report);
+        }
+
 
         // Runs an action on a thread of its own, and waits until the main thread handled what it logged
         private static IEnumerator OnAnotherThread(Action action)
