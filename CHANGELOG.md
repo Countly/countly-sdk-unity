@@ -7,6 +7,7 @@
 * ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated.
 * ! Minor breaking change ! The SDK no longer follows every redirect. Set the final server URL if yours redirects.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving the SDK's log messages, also while logging is disabled.
+* Added "SetGlobalCrashFilterCallback" configuration option to change or drop a crash report before it is sent.
 * Added the health check feature. The SDK now sends a health check request once after each initialization.
 * Added "DisableHealthCheck()" configuration option to turn off the health check request.
 * Added "EnableManualSessionControl()" configuration option and "BeginSession", "UpdateSession" and "EndSession" functions in "Countly.Instance.Sessions" for an app that controls its sessions itself.

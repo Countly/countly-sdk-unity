@@ -330,14 +330,15 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         /// <param name="queryParams">the parameters of the request</param>
         /// <param name="isRecordedBefore">true when the data was recorded while tracking was on, so that it is still sent</param>
-        internal void AddToRequestQueue(Dictionary<string, object> queryParams, bool isRecordedBefore = false)
+        /// <param name="baseParams">the base parameters of the time the data is from, or null for the present ones</param>
+        internal void AddToRequestQueue(Dictionary<string, object> queryParams, bool isRecordedBefore = false, Dictionary<string, object> baseParams = null)
         {
             if (_config.BehaviorSettings.Tracking == false && !isRecordedBefore) {
                 Log.Debug("[RequestCountlyHelper] AddToRequestQueue, the server's settings turn tracking off, ignoring the request.");
                 return;
             }
 
-            CountlyRequestModel requestModel = _requestBuilder.BuildRequest(_countlyUtils.GetBaseParams(), queryParams);
+            CountlyRequestModel requestModel = _requestBuilder.BuildRequest(baseParams ?? _countlyUtils.GetBaseParams(), queryParams);
             AddRequestToQueue(requestModel);
         }
 

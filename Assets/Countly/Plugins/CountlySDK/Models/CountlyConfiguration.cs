@@ -147,6 +147,7 @@ namespace Plugins.CountlySDK.Models
         internal bool IsLocationDisabled = false;
         private bool _isAutomaticSessionTrackingDisabled = false;
         internal Action<string, LogLevel> LogListener = null;
+        internal GlobalCrashFilterCallback CrashFilter;
         internal bool HealthCheckEnabled = true;
         internal bool RestartViews = true;
         internal string[] AutomaticViewTrackingExclusions = new string[0];
@@ -526,6 +527,20 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration DisableAutomaticCrashReporting()
         {
             EnableAutomaticCrashReporting = false;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Sets a callback that sees every crash before its report is sent, for example to remove personal data. It can change
+        /// the data of the crash, and returns true to drop the crash. It runs on the main thread. When it throws an exception,
+        /// the crash is dropped.
+        /// </summary>
+        /// <param name="callback">returns true for a crash that must not be sent</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetGlobalCrashFilterCallback(GlobalCrashFilterCallback callback)
+        {
+            CrashFilter = callback;
 
             return this;
         }
