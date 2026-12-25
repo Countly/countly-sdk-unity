@@ -282,6 +282,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.SessionDuration field int
 Plugins.CountlySDK.Models.CountlyConfiguration.SetAutomaticViewTrackingExclusions(string[]) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetDeviceId(string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetEventQueueSizeToSend(int) method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.SetFailedRequestCooldown(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetGlobalCrashFilterCallback(GlobalCrashFilterCallback) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetLocation(string, string, string, string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetLogListener(Action<string, LogLevel>) method CountlyConfiguration

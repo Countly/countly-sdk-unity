@@ -33,6 +33,7 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         private volatile Dictionary<string, string> _customHeaders = new Dictionary<string, string>();
         internal readonly int _timeoutSeconds;
+        internal readonly int _cooldownSeconds;
 
         /// <summary>
         /// The server that reads compressed requests, or null.
@@ -45,6 +46,16 @@ namespace Plugins.CountlySDK.Helpers
         /// Until when the queue waits after a slow answer.
         /// </summary>
         private TimeSpan _pausedUntil;
+
+        /// <summary>
+        /// Until when the queue waits after a failed request.
+        /// </summary>
+        private TimeSpan _coolsDownUntil;
+
+        /// <summary>
+        /// Whether the end of a pause is awaited. Used on the main thread only.
+        /// </summary>
+        private bool _isPauseAwaited;
 
         /// <summary>
         /// Goes up when the app goes to the background, where a request can stand still.
@@ -82,13 +93,20 @@ namespace Plugins.CountlySDK.Helpers
             _monoBehaviour = monoBehaviour;
             _mainThread = CountlyMainThreadHandler.Instance;
 
-            _timeoutSeconds = config.RequestTimeoutDuration;
-            if (_timeoutSeconds < 1) {
-                _timeoutSeconds = 30;
-                Log.Warning($"[RequestCountlyHelper] The request timeout has to be at least 1 second, using [{_timeoutSeconds}] in place of [{config.RequestTimeoutDuration}]");
-                Log.RecordLogCode("w121");
-            }
+            _timeoutSeconds = AtLeastOneSecond("request timeout", config.RequestTimeoutDuration, 30);
+            _cooldownSeconds = AtLeastOneSecond("cooldown of a failed request", config.FailedRequestCooldown, 60);
             AddCustomHeaders(config.CustomNetworkRequestHeaders, "w121");
+        }
+
+        private int AtLeastOneSecond(string option, int seconds, int fallback)
+        {
+            if (seconds >= 1) {
+                return seconds;
+            }
+
+            Log.Warning($"[RequestCountlyHelper] The {option} has to be at least 1 second, using [{fallback}] in place of [{seconds}]");
+            Log.RecordLogCode("w121");
+            return fallback;
         }
 
         /// <summary>
@@ -149,7 +167,7 @@ namespace Plugins.CountlySDK.Helpers
             }
 
             if (IsPaused) {
-                Log.Verbose("[RequestCountlyHelper] ProcessQueue, the server answered slowly, the queue waits.");
+                Log.Verbose("[RequestCountlyHelper] ProcessQueue, the last request failed or took long, the queue waits.");
                 return;
             }
 
@@ -204,6 +222,7 @@ namespace Plugins.CountlySDK.Helpers
                     if (response.StatusCode > 0) {
                         Log.HealthCheck?.LogFailedNetworkRequest(response.StatusCode, response.Data);
                     }
+                    CoolDown();
                     return false;
                 }
 
@@ -632,25 +651,47 @@ namespace Plugins.CountlySDK.Helpers
         }
         #endregion
 
-        #region Backoff
+        #region Pauses
         private bool IsPaused
         {
             get {
                 lock (_sendLock) {
-                    return _clock.Elapsed < _pausedUntil;
+                    return _clock.Elapsed < _pausedUntil || _clock.Elapsed < _coolsDownUntil;
                 }
             }
         }
 
         /// <summary>
         /// The app went to the background or came back. The answer to a request that was on its way in the background can be late
-        /// because of that.
+        /// because of that. An app in the background may not come back, so a failed request can be tried again there.
         /// </summary>
         internal void BackgroundChanged(bool isInBackground)
         {
             _isInBackground = isInBackground;
             if (isInBackground) {
                 Interlocked.Increment(ref _backgroundTimes);
+                EndCooldown();
+            }
+        }
+
+        /// <summary>
+        /// Lets the queue wait after a failed request, as the next try would most likely fail too.
+        /// </summary>
+        private void CoolDown()
+        {
+            lock (_sendLock) {
+                _coolsDownUntil = _clock.Elapsed + TimeSpan.FromSeconds(_cooldownSeconds);
+            }
+            SendAfterPause();
+        }
+
+        /// <summary>
+        /// Lets the queue try a failed request again before its time is over.
+        /// </summary>
+        internal void EndCooldown()
+        {
+            lock (_sendLock) {
+                _coolsDownUntil = TimeSpan.Zero;
             }
         }
 
@@ -683,19 +724,29 @@ namespace Plugins.CountlySDK.Helpers
             lock (_sendLock) {
                 _pausedUntil = _clock.Elapsed + TimeSpan.FromSeconds(settings.BackoffDuration);
             }
-            _mainThread.RunOnMainThread(() => {
-                if (_monoBehaviour != null) {
-                    _monoBehaviour.StartCoroutine(SendAfterPause());
-                }
-            });
+            SendAfterPause();
             return true;
         }
 
-        private IEnumerator SendAfterPause()
+        /// <summary>
+        /// Lets the queue go on by itself at the end of the pause.
+        /// </summary>
+        private void SendAfterPause()
+        {
+            _mainThread.RunOnMainThread(() => {
+                if (_monoBehaviour != null && !_isPauseAwaited) {
+                    _isPauseAwaited = true;
+                    _monoBehaviour.StartCoroutine(AwaitPause());
+                }
+            });
+        }
+
+        private IEnumerator AwaitPause()
         {
             while (IsPaused) {
                 yield return null;
             }
+            _isPauseAwaited = false;
             _ = ProcessQueue();
         }
         #endregion

@@ -147,6 +147,7 @@ namespace Plugins.CountlySDK.Models
         internal bool IsLocationDisabled = false;
         internal readonly Dictionary<string, string> CustomNetworkRequestHeaders = new Dictionary<string, string>();
         internal int RequestTimeoutDuration = 30;
+        internal int FailedRequestCooldown = 60;
         internal bool IsRequestCompressionEnabled;
         internal bool IsBackoffMechanismDisabled;
         private bool _isAutomaticSessionTrackingDisabled = false;
@@ -538,6 +539,19 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration SetRequestTimeoutDuration(int seconds)
         {
             RequestTimeoutDuration = seconds;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Sets how long the queued requests wait after one of them failed, before it is tried again. By default it is 60 seconds.
+        /// "Countly.Instance.AttemptToSendStoredRequests" tries again right away.
+        /// </summary>
+        /// <param name="seconds">at least 1</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetFailedRequestCooldown(int seconds)
+        {
+            FailedRequestCooldown = seconds;
 
             return this;
         }

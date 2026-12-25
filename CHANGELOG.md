@@ -34,6 +34,8 @@
 * Added "AttemptToSendStoredRequests" function in "Countly.Instance" to send stored requests right away.
 * Added a backoff mechanism, which is enabled by default. After a slow answer of the server, the SDK waits for a minute before it sends more stored requests.
 * Added "DisableBackoffMechanism()" configuration option to turn off the backoff mechanism.
+* Added a cool-down after a failed request. The SDK now waits for 60 seconds before it tries the request again.
+* Added "SetFailedRequestCooldown" configuration option to change this time.
 * Added "AddCustomNetworkRequestHeaders" configuration option, and function in "Countly.Instance", to send HTTP headers of the app with every request.
 * Added "SetRequestTimeoutDuration" configuration option to set how long a request waits for the server.
 * Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.
