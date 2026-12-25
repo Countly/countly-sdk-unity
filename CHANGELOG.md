@@ -22,6 +22,8 @@
 * Added "EnrollABOnRCDownload()" configuration option to let a user take part in the A/B tests of all downloaded remote config values.
 * Added functions that start with "Testing" in "Countly.Instance.RemoteConfigs" to see the A/B tests and to choose a variant during development.
 * Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background.
+* Added "EnableAutomaticViewTracking()" configuration option to record every scene as a view.
+* Added "SetAutomaticViewTrackingExclusions" configuration option to leave out scenes from the automatic view tracking.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
 * Added "FlushQueues" function in "Countly.Instance" to clear the request and event queues.

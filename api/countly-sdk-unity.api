@@ -228,6 +228,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.DisableLocation() method void
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableSDKBehaviorSettingsUpdates() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableViewRestartForManualRecording() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableAutomaticCrashReporting field bool
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableAutomaticViewTracking() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableConsoleLogging field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableForcedHttpPost() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableLogging() method CountlyConfiguration
@@ -274,6 +275,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.RequiresConsent field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.Salt field string
 Plugins.CountlySDK.Models.CountlyConfiguration.ServerUrl field string
 Plugins.CountlySDK.Models.CountlyConfiguration.SessionDuration field int
+Plugins.CountlySDK.Models.CountlyConfiguration.SetAutomaticViewTrackingExclusions(string[]) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetDeviceId(string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetEventQueueSizeToSend(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetLocation(string, string, string, string) method CountlyConfiguration

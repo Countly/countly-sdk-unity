@@ -149,6 +149,8 @@ namespace Plugins.CountlySDK.Models
         internal Action<string, LogLevel> LogListener = null;
         internal bool HealthCheckEnabled = true;
         internal bool RestartViews = true;
+        internal string[] AutomaticViewTrackingExclusions = new string[0];
+        private bool _isAutomaticViewTrackingEnabled;
         internal string ProvidedBehaviorSettings;
         internal bool AreBehaviorSettingsUpdatesDisabled;
         internal bool IsRemoteConfigDownloadedAutomatically;
@@ -160,6 +162,11 @@ namespace Plugins.CountlySDK.Models
         /// The SDK behavior settings in use. A value they have takes precedence over the one the developer set.
         /// </summary>
         internal volatile BehaviorSettingsModel BehaviorSettings = BehaviorSettingsModel.Empty;
+
+        /// <summary>
+        /// Whether the SDK records the scenes as views. The developer sets it, and the SDK behavior settings can override it.
+        /// </summary>
+        internal bool IsAutomaticViewTrackingEnabled => BehaviorSettings.AutomaticViewTracking ?? _isAutomaticViewTrackingEnabled;
 
         /// <summary>
         /// Whether the SDK begins and ends no sessions by itself. The developer sets it, and the SDK behavior settings can
@@ -532,6 +539,31 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration DisableViewRestartForManualRecording()
         {
             RestartViews = false;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK record every scene as a view with the name of the scene, from the time it becomes the active scene until
+        /// another one does. Calls that start, stop, pause or resume a view are ignored then.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableAutomaticViewTracking()
+        {
+            _isAutomaticViewTrackingEnabled = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Sets the scenes that automatic view tracking does not record, for example a loading screen. The view before such a
+        /// scene goes on until the next scene that is recorded.
+        /// </summary>
+        /// <param name="sceneNames">names of the scenes</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetAutomaticViewTrackingExclusions(string[] sceneNames)
+        {
+            AutomaticViewTrackingExclusions = sceneNames == null ? new string[0] : (string[])sceneNames.Clone();
 
             return this;
         }

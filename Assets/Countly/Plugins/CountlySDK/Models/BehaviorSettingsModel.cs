@@ -22,6 +22,7 @@ namespace Plugins.CountlySDK.Models
         internal readonly bool? SessionTracking;
         internal readonly bool? AutomaticSessionTracking;
         internal readonly bool? ViewTracking;
+        internal readonly bool? AutomaticViewTracking;
         internal readonly bool? CustomEventTracking;
         internal readonly bool? CrashTracking;
         internal readonly bool? AutomaticCrashReporting;
@@ -71,6 +72,7 @@ namespace Plugins.CountlySDK.Models
             SessionTracking = ReadSwitch(settings, "st", log);
             AutomaticSessionTracking = ReadSwitch(settings, "ast", log);
             ViewTracking = ReadSwitch(settings, "vt", log);
+            AutomaticViewTracking = ReadSwitch(settings, "avt", log);
             CustomEventTracking = ReadSwitch(settings, "cet", log);
             CrashTracking = ReadSwitch(settings, "crt", log);
             AutomaticCrashReporting = ReadSwitch(settings, "acr", log);

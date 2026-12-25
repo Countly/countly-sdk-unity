@@ -7,6 +7,7 @@ using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Plugins.CountlySDK.Services
 {
@@ -19,6 +20,7 @@ namespace Plugins.CountlySDK.Services
             public string ViewName;
             public string FullViewName; // The name as the app gave it, before it was cut to the key length limit
             public bool IsAutoStoppedView; // Views started with "startAutoStoppedView" would have this as "true".
+            public Scene? Scene; // The scene the SDK started the view for, or null for a view of the app
             public bool WaitsForApp; // The view was stopped, or not started yet, because the app is in the background. It starts when the app comes back
             public int StartOrder; // The place of the view among the ones the app started
             public Dictionary<string, object> StartSegmentation; // The segmentation the view was started with
@@ -77,6 +79,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info($"[ViewCountlyService] StartView, viewName: [{viewName}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "start");
+                if (IgnoreWhileScenesAreTracked(nameof(StartView))) {
+                    return null;
+                }
                 return StartViewInternal(viewName, null, false);
             }
         }
@@ -93,6 +98,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 LogSegmentation(viewSegmentation, $"[ViewCountlyService] StartView, viewName: [{viewName}], segmentation: ");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "start");
+                if (IgnoreWhileScenesAreTracked(nameof(StartView))) {
+                    return null;
+                }
                 return StartViewInternal(viewName, viewSegmentation, false);
             }
         }
@@ -125,6 +133,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 LogSegmentation(viewSegmentation, $"[ViewCountlyService] StartAutoStoppedView, viewName: [{viewName}], segmentation: ");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "startAuto");
+                if (IgnoreWhileScenesAreTracked(nameof(StartAutoStoppedView))) {
+                    return null;
+                }
                 return StartViewInternal(viewName, viewSegmentation, true);
             }
         }
@@ -139,6 +150,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info($"[ViewCountlyService] StopViewWithName, viewName: [{viewName}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stop");
+                if (IgnoreWhileScenesAreTracked(nameof(StopViewWithName))) {
+                    return;
+                }
                 StopViewWithNameInternal(viewName, null);
             }
         }
@@ -154,6 +168,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 LogSegmentation(viewSegmentation, $"[ViewCountlyService] StopViewWithName, viewName: [{viewName}], segmentation: ");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stop");
+                if (IgnoreWhileScenesAreTracked(nameof(StopViewWithName))) {
+                    return;
+                }
                 StopViewWithNameInternal(viewName, viewSegmentation);
             }
         }
@@ -167,6 +184,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info($"[ViewCountlyService] StopViewWithID, viewID: [{viewID}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stop");
+                if (IgnoreWhileScenesAreTracked(nameof(StopViewWithID))) {
+                    return;
+                }
                 StopViewWithIDInternal(viewID, null);
             }
         }
@@ -181,6 +201,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 LogSegmentation(viewSegmentation, $"[ViewCountlyService] StopViewWithID, viewID: [{viewID}], segmentation: ");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stop");
+                if (IgnoreWhileScenesAreTracked(nameof(StopViewWithID))) {
+                    return;
+                }
                 StopViewWithIDInternal(viewID, viewSegmentation);
             }
         }
@@ -194,6 +217,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info($"[ViewCountlyService] PauseViewWithID, viewID: [{viewID}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "pause");
+                if (IgnoreWhileScenesAreTracked(nameof(PauseViewWithID))) {
+                    return;
+                }
                 PauseViewWithIDInternal(viewID);
             }
         }
@@ -207,6 +233,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 Log.Info($"[ViewCountlyService] ResumeViewWithID, viewID: [{viewID}]");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "resume");
+                if (IgnoreWhileScenesAreTracked(nameof(ResumeViewWithID))) {
+                    return;
+                }
                 ResumeViewWithIDInternal(viewID);
             }
         }
@@ -220,6 +249,9 @@ namespace Plugins.CountlySDK.Services
             lock (LockObj) {
                 LogSegmentation(viewSegmentation, $"[ViewCountlyService] StopAllViews, segmentation: ");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stopAll");
+                if (IgnoreWhileScenesAreTracked(nameof(StopAllViews))) {
+                    return;
+                }
                 StopAllViewsInternal(viewSegmentation);
             }
         }
@@ -277,13 +309,90 @@ namespace Plugins.CountlySDK.Services
         #endregion
         #region InternalMethods
         /// <summary>
+        /// Ignores a call of the app that starts, stops, pauses or resumes a view while the SDK tracks the scenes, so that the two do
+        /// not record the same screen.
+        /// </summary>
+        /// <param name="call">name of the call, for the log</param>
+        /// <returns>whether the call has to be ignored</returns>
+        private bool IgnoreWhileScenesAreTracked(string call)
+        {
+            if (!_configuration.IsAutomaticViewTrackingEnabled) {
+                return false;
+            }
+
+            Log.Warning($"[ViewCountlyService] {call}, automatic view tracking is active, ignoring the call.");
+            Log.RecordLogCode("w740", HealthCheckCountlyService.AreaViews);
+            return true;
+        }
+
+        /// <summary>
+        /// Starts the view of the active scene, unless it runs already. Does nothing without automatic view tracking.
+        /// </summary>
+        internal void StartViewOfScene()
+        {
+            // Unity lets only the main thread ask for the scene
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                lock (LockObj) {
+                    if (!viewDataMap.Values.Any(view => view.Scene != null)) {
+                        StartViewOfScene(SceneManager.GetActiveScene());
+                    }
+                }
+            });
+        }
+
+        private void StartViewOfScene(Scene scene)
+        {
+            if (!_configuration.IsAutomaticViewTrackingEnabled || !_consentService.CheckConsentInternal(Consents.Views)) {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(scene.name) || _configuration.AutomaticViewTrackingExclusions.Contains(scene.name)) {
+                Log.Debug($"[ViewCountlyService] StartViewOfScene, the scene is excluded or has no name: [{scene.name}]");
+                return;
+            }
+
+            Log.RecordUsage(HealthCheckCountlyService.AreaViews, "start:a");
+            StartViewInternal(scene.name, null, true, scene);
+        }
+
+        private void ActiveSceneChanged(Scene previous, Scene next)
+        {
+            lock (LockObj) {
+                Log.Debug($"[ViewCountlyService] ActiveSceneChanged, from: [{previous.name}], to: [{next.name}]");
+                // The view goes on while an excluded scene is shown, and can still run when its scene is back
+                if (!viewDataMap.Values.Any(view => view.Scene == next)) {
+                    StartViewOfScene(next);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Goes over to automatic view tracking or back to the views of the app, when the server changes this. The views of the
+        /// other way end.
+        /// </summary>
+        internal void AutomaticViewTrackingChanged()
+        {
+            StopAllViewsInternal(null);
+            StartViewOfScene();
+        }
+
+        /// <summary>
+        /// Ends the watch of the scenes, which would go on without the SDK.
+        /// </summary>
+        internal void StopWatchingScenes()
+        {
+            SceneManager.activeSceneChanged -= ActiveSceneChanged;
+        }
+
+        /// <summary>
         /// Starts the view with given viewName, segmentation
         /// </summary>
         /// <param name="viewName">name of the view</param>
         /// <param name="customViewSegmentation">segmentation that will be added to the view, set 'null' if none should be added</param>
         /// <param name="viewShouldBeAutomaticallyStopped"></param>
+        /// <param name="scene">the scene the SDK starts the view for, or null for a view of the app</param>
         /// <returns></returns>
-        private string StartViewInternal(string viewName, Dictionary<string, object> customViewSegmentation, bool viewShouldBeAutomaticallyStopped)
+        private string StartViewInternal(string viewName, Dictionary<string, object> customViewSegmentation, bool viewShouldBeAutomaticallyStopped, Scene? scene = null)
         {
             if (!_cly.IsSDKInitialized) {
                 Log.Warning("[ViewCountlyService] StartViewInternal, Countly.Instance.Init() must be called before 'StartViewInternal'");
@@ -319,10 +428,11 @@ namespace Plugins.CountlySDK.Services
             currentViewData.ViewName = viewName;
             currentViewData.FullViewName = fullViewName;
             currentViewData.IsAutoStoppedView = viewShouldBeAutomaticallyStopped;
+            currentViewData.Scene = scene;
             currentViewData.StartSegmentation = customViewSegmentation == null ? null : new Dictionary<string, object>(customViewSegmentation);
             currentViewData.StartOrder = ++_startedViews;
 
-            if (_isAppInBackground && _configuration.RestartViews) {
+            if (_isAppInBackground && (_configuration.RestartViews || scene != null)) {
                 // The user sees the view when the app comes back, so it starts then
                 currentViewData.WaitsForApp = true;
                 string waitingViewID = safeViewIDGenerator.GenerateValue();
@@ -376,7 +486,7 @@ namespace Plugins.CountlySDK.Services
                     view.Value.ViewStartTimeMs = 0;
                     view.Value.WaitsForApp = true;
 
-                    if (!_configuration.RestartViews) {
+                    if (!_configuration.RestartViews && view.Value.Scene == null) {
                         viewDataMap.Remove(view.Key);
                     }
                 }
@@ -708,7 +818,7 @@ namespace Plugins.CountlySDK.Services
         /// Stops all open views and records a segmentation if set.
         /// </summary>
         /// <param name="viewSegmentation"></param>
-        private void StopAllViewsInternal(Dictionary<string, object> viewSegmentation)
+        internal void StopAllViewsInternal(Dictionary<string, object> viewSegmentation)
         {
             if (!_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] StopAllViewsInternal, consent is not given, ignoring the request.");
@@ -855,6 +965,9 @@ namespace Plugins.CountlySDK.Services
                 Log.Warning("[ViewCountlyService] RecordOpenViewAsync, this function is deprecated, use 'StartView' instead");
                 Log.RecordLogCode("w120");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "RecordOpenViewAsync:d");
+                if (IgnoreWhileScenesAreTracked(nameof(RecordOpenViewAsync))) {
+                    return;
+                }
                 StartViewInternal(name, (Dictionary<string, object>)segmentation, false);
             }
 
@@ -883,6 +996,9 @@ namespace Plugins.CountlySDK.Services
                 Log.Warning("[ViewCountlyService] RecordCloseViewAsync, this function is deprecated, use 'StopViewWithName' instead");
                 Log.RecordLogCode("w120");
                 Log.RecordUsage(HealthCheckCountlyService.AreaViews, "RecordCloseViewAsync:d");
+                if (IgnoreWhileScenesAreTracked(nameof(RecordCloseViewAsync))) {
+                    return;
+                }
                 StopViewWithNameInternal(name, null);
             }
 
@@ -928,6 +1044,12 @@ namespace Plugins.CountlySDK.Services
         }
 
         #region override Methods
+        internal override void OnInitializationCompleted()
+        {
+            SceneManager.activeSceneChanged += ActiveSceneChanged;
+            StartViewOfScene();
+        }
+
         internal override void DeviceIdWillChange()
         {
             StopAllViewsInternal(null);
@@ -940,10 +1062,18 @@ namespace Plugins.CountlySDK.Services
             }
         }
 
+        internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
+        {
+            if (updatedConsents.Contains(Consents.Views) && newConsentValue) {
+                StartViewOfScene();
+            }
+        }
+
         internal override void DeviceIdChanged(string deviceId, bool merged)
         {
             if (!merged) {
                 _isFirstView = true;
+                StartViewOfScene();
             }
         }
         #endregion
