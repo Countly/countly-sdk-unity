@@ -143,6 +143,10 @@ Plugins.CountlySDK.Enums.LogLevel.Error enum value
 Plugins.CountlySDK.Enums.LogLevel.Info enum value
 Plugins.CountlySDK.Enums.LogLevel.Verbose enum value
 Plugins.CountlySDK.Enums.LogLevel.Warning enum value
+Plugins.CountlySDK.Enums.RequestResult enum
+Plugins.CountlySDK.Enums.RequestResult.Error enum value
+Plugins.CountlySDK.Enums.RequestResult.NetworkIssue enum value
+Plugins.CountlySDK.Enums.RequestResult.Success enum value
 Plugins.CountlySDK.Enums.TestMode enum
 Plugins.CountlySDK.Enums.TestMode.AndroidTestToken enum value
 Plugins.CountlySDK.Enums.TestMode.None enum value
@@ -224,7 +228,10 @@ Plugins.CountlySDK.Models.CountlyConfiguration.EnableForcedHttpPost() method Cou
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableLogging() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionHandling field bool readonly
 Plugins.CountlySDK.Models.CountlyConfiguration.EnablePost field bool
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableRemoteConfigAutomaticTriggers() method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableRemoteConfigValueCaching() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableTestMode field bool
+Plugins.CountlySDK.Models.CountlyConfiguration.EnrollABOnRCDownload() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EventQueueThreshold field int
 Plugins.CountlySDK.Models.CountlyConfiguration.GetAppKey() method string
 Plugins.CountlySDK.Models.CountlyConfiguration.GetDeviceId() method string
@@ -255,6 +262,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.MaxStackTraceLinesPerThread field
 Plugins.CountlySDK.Models.CountlyConfiguration.MaxValueSize field int
 Plugins.CountlySDK.Models.CountlyConfiguration.NotificationMode field TestMode
 Plugins.CountlySDK.Models.CountlyConfiguration.Parent field GameObject
+Plugins.CountlySDK.Models.CountlyConfiguration.RemoteConfigRegisterGlobalCallback(RCDownloadCallback) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.RequiresConsent field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.Salt field string
 Plugins.CountlySDK.Models.CountlyConfiguration.ServerUrl field string
@@ -315,6 +323,17 @@ Plugins.CountlySDK.Models.CountlyUserDetailsModel class
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.CountlyUserDetailsModel(IDictionary<string, object>) constructor
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.CountlyUserDetailsModel(string, string, string, string, string, string, string, string, IDictionary<string, object>) constructor
 Plugins.CountlySDK.Models.CountlyUserDetailsModel.ToString() method string override
+Plugins.CountlySDK.Models.ExperimentInformation class
+Plugins.CountlySDK.Models.ExperimentInformation.CurrentVariant property string { get; }
+Plugins.CountlySDK.Models.ExperimentInformation.ExperimentDescription property string { get; }
+Plugins.CountlySDK.Models.ExperimentInformation.ExperimentID property string { get; }
+Plugins.CountlySDK.Models.ExperimentInformation.ExperimentName property string { get; }
+Plugins.CountlySDK.Models.ExperimentInformation.Variants property Dictionary<string, Dictionary<string, object>> { get; }
+Plugins.CountlySDK.Models.RCData class
+Plugins.CountlySDK.Models.RCData.IsCurrentUsersData property bool { get; }
+Plugins.CountlySDK.Models.RCData.Value property object { get; }
+Plugins.CountlySDK.Models.RCDownloadCallback delegate void(RequestResult, string, bool, Dictionary<string, RCData>)
+Plugins.CountlySDK.Models.RCVariantCallback delegate void(RequestResult, string)
 Plugins.CountlySDK.Models.SegmentModel class : Dictionary<string, object>, IModel
 Plugins.CountlySDK.Models.SegmentModel.Id property long { get; set; }
 Plugins.CountlySDK.Models.SegmentModel.SegmentModel() constructor
@@ -419,7 +438,25 @@ Plugins.CountlySDK.Services.LocationService.DisableLocation() method void
 Plugins.CountlySDK.Services.LocationService.SetLocation(string, string, string, string) method void
 Plugins.CountlySDK.Services.PushCountlyService class : AbstractBaseService
 Plugins.CountlySDK.Services.RemoteConfigCountlyService class : AbstractBaseService
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.ClearAll() method void
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.Configs property Dictionary<string, object> { get; }
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadAllKeys(RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadOmittingKeys(string[], RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.DownloadSpecificKeys(string[], RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.EnrollIntoABTestsForKeys(string[]) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.ExitABTestsForKeys(string[]) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetAllValuesAndEnroll() method Dictionary<string, RCData>
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValue(string) method RCData
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValueAndEnroll(string) method RCData
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.GetValues() method Dictionary<string, RCData>
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.RegisterDownloadCallback(RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.RemoveDownloadCallback(RCDownloadCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingDownloadExperimentInformation(RCVariantCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingDownloadVariantInformation(RCVariantCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingEnrollIntoVariant(string, string, RCVariantCallback) method void
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetAllExperimentInfo() method Dictionary<string, ExperimentInformation>
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetAllVariants() method Dictionary<string, string[]>
+Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetVariantsForKey(string) method string[]
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.Update() method Task<CountlyResponse>
 Plugins.CountlySDK.Services.SessionCountlyService class : AbstractBaseService
 Plugins.CountlySDK.Services.StarRatingCountlyService class : AbstractBaseService

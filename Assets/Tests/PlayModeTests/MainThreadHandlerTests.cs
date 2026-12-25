@@ -55,6 +55,29 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// An action for the next frame does not run inside the call, also not on the main thread. One that hands itself over again
+        /// runs once per frame.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AnActionForTheNextFrameRunsOncePerFrame()
+        {
+            CountlyMainThreadHandler handler = CountlyMainThreadHandler.Instance;
+            int ran = 0;
+            Action again = null;
+            again = () => {
+                ran++;
+                handler.RunInNextFrame(again);
+            };
+
+            handler.RunInNextFrame(again);
+            Assert.AreEqual(0, ran);
+            for (int frame = 0; frame < 5; frame++) {
+                yield return null;
+            }
+            Assert.That(ran, Is.InRange(4, 6));
+        }
+
+        /// <summary>
         /// Waits until the background thread is done, and some frames more.
         /// </summary>
         private IEnumerator Frames(Task handOver)

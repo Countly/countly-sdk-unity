@@ -1,12 +1,15 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using Newtonsoft.Json.Linq;
 using Plugins.CountlySDK;
 
 namespace Assets.Tests.PlayModeTests
@@ -14,8 +17,8 @@ namespace Assets.Tests.PlayModeTests
     /// <summary>
     /// Local HTTP server that answers like a Countly server and records the parameters of every request it gets, with
     /// its method, path, query, content type, body and "Expect" header under the "__" keys.
-    /// "/i" accepts every request with a result, whatever its "method" is; only "/o/sdk" answers a request for the remote
-    /// config or the SDK behavior settings.
+    /// "/i" accepts every request with a result, except one for a variant of an A/B test that it does not know; only "/o/sdk"
+    /// answers a request for data.
     /// </summary>
     internal sealed class MockServer : IDisposable
     {
@@ -29,16 +32,20 @@ namespace Assets.Tests.PlayModeTests
         internal volatile bool Down;
 
         /// <summary>
-        /// The remote config of the app as a JSON object. Null answers a remote config request with 400, as a server
-        /// does that cannot read the configuration.
+        /// The answers to the requests for data, by their "method". Without one, or with null, the server refuses the request.
+        /// "{device_id}" stands for the device ID of the request.
         /// </summary>
-        internal volatile string RemoteConfig;
+        internal readonly ConcurrentDictionary<string, string> Answers = new ConcurrentDictionary<string, string>();
 
         /// <summary>
-        /// The answer to a request for the SDK behavior settings. Null answers it with 400, as a server does that does not
-        /// know them.
+        /// The remote config of the app as a JSON object.
         /// </summary>
-        internal volatile string BehaviorSettings;
+        internal string RemoteConfig { get { return Answers["rc"]; } set { Answers["rc"] = value; } }
+
+        /// <summary>
+        /// The SDK behavior settings of the app.
+        /// </summary>
+        internal string BehaviorSettings { get { return Answers["sc"]; } set { Answers["sc"] = value; } }
 
         /// <summary>
         /// URL of the server that every request is redirected to, and the status of the redirect. An empty URL gives a
@@ -136,13 +143,7 @@ namespace Assets.Tests.PlayModeTests
 
                 _gate.Wait(TimeSpan.FromSeconds(30));
                 try {
-                    int status = 200;
-                    string answer = "{\"result\":\"Success\"}";
-                    if (parameters[PathKey] == "/o/sdk") {
-                        string configured = parameters["method"] == "sc" ? BehaviorSettings : parameters["method"] == "fetch_remote_config" ? RemoteConfig : null;
-                        status = configured != null ? 200 : 400;
-                        answer = configured ?? "{\"result\":\"Error while fetching remote config data.\"}";
-                    }
+                    int status = GetAnswer(parameters, out string answer);
                     Tuple<string, int> redirect = Redirect;
                     if (redirect != null) {
                         status = redirect.Item2;
@@ -158,6 +159,38 @@ namespace Assets.Tests.PlayModeTests
                     // the client went away
                 }
             }
+        }
+
+        /// <summary>
+        /// Answers a request like a Countly server.
+        /// </summary>
+        /// <returns>the status of the answer</returns>
+        private int GetAnswer(NameValueCollection request, out string answer)
+        {
+            string method = request["method"] ?? "";
+            Answers.TryGetValue(method, out answer);
+            answer = answer?.Replace("{device_id}", request["device_id"]);
+
+            if (request[PathKey] != "/o/sdk") {
+                int status = method == "ab_enroll_variant" && answer == null ? 404 : 200;
+                answer = answer ?? (status == 200 ? "{\"result\":\"Success\"}" : "{\"result\":\"No experiments found\"}");
+                return status;
+            }
+
+            if (method == "ab" && request["keys"] != null) {
+                answer = answer ?? "{\"result\":\"Successfully enrolled in ab tests\"}";
+            }
+            if (method == "rc" && answer != null && (request["keys"] ?? request["omit_keys"]) != null) {
+                JObject values = JObject.Parse(answer);
+                string[] keys = JArray.Parse(request["keys"] ?? request["omit_keys"]).Select(key => (string)key).ToArray();
+                values.Properties().Where(value => keys.Contains(value.Name) == (request["keys"] == null)).ToList().ForEach(value => value.Remove());
+                answer = values.ToString();
+            }
+            if (answer == null) {
+                answer = "{\"result\":\"Error while fetching remote config data.\"}";
+                return 400;
+            }
+            return 200;
         }
 
         /// <summary>
