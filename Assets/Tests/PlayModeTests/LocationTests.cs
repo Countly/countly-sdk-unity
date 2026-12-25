@@ -112,7 +112,7 @@ namespace Assets.Tests.PlayModeTests
             configuration.GiveConsent(new[] { Consents.Sessions, Consents.Location });
             Countly cly = Countly.Instance;
             cly.Init(configuration);
-            cly.Location.SetLocation("DE", "Berlin", "52.5,13.4", "10.2.33.12");
+            cly.Location.SetLocation("DE", "Berlin", "52.5,13.4", "an IP address");
             _ = cly.Device.ChangeDeviceIdWithoutMerge("next");
             cly.Consents.GiveConsentAll();
 
