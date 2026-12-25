@@ -331,16 +331,17 @@ namespace Assets.Tests.PlayModeTests
             _ = cly.Events.RecordEventAsync("event");
             cly.Views.StartView("view");
             cly.UserProfile.SetProperty("a", 1);
+            cly.UserDetails.Set("b", "2");
 
             Receive(cly, "{\"tracking\":false}");
 
-            Assert.AreEqual(new[] { "begin", "events", "user_details", "events", "end" }, Requests(cly));
+            Assert.AreEqual(new[] { "begin", "events", "user_details", "user_details", "events", "end" }, Requests(cly));
             Assert.AreEqual(new[] { "event", "[CLY]_view", "[CLY]_view" }, EventKeys(cly));
             Assert.IsFalse(cly.Session.IsSessionInitiated);
 
             Receive(cly, "{}");
             _ = cly.Events.RecordEventAsync("later");
-            Assert.AreEqual(new[] { "begin", "events", "user_details", "events", "end", "begin" }, Requests(cly));
+            Assert.AreEqual(new[] { "begin", "events", "user_details", "user_details", "events", "end", "begin" }, Requests(cly));
             Assert.AreEqual(1, cly.Events._eventRepo.Count);
         }
 
