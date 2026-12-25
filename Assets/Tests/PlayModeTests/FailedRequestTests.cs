@@ -74,15 +74,19 @@ namespace Assets.Tests.PlayModeTests
 
         /// <summary>
         /// The queue does not wait for the rest of the time when the app asks for it, when the app goes to the background, from
-        /// where it may not come back, and with another server.
+        /// where it may not come back, when it comes back, and with another server.
         /// </summary>
         [TestCase("the app asks", ExpectedResult = null)]
         [TestCase("the app goes to the background", ExpectedResult = null)]
+        [TestCase("the app comes back", ExpectedResult = null)]
         [TestCase("another server", ExpectedResult = null)]
         [UnityTest]
         public IEnumerator Cooldown_EndsEarlier(string reason)
         {
             Countly cly = InitSDK(600);
+            if (reason == "the app comes back") {
+                cly.SendMessage("OnApplicationPause", true);
+            }
             _server.Down = true;
             Queue("first");
             yield return TestUtility.Until(() => Received().Length == 1, "the first try");
@@ -95,11 +99,84 @@ namespace Assets.Tests.PlayModeTests
                 } else if (reason == "another server") {
                     cly.ChangeServerUrl(other.Url);
                 } else {
-                    cly.SendMessage("OnApplicationPause", true);
+                    cly.SendMessage("OnApplicationPause", reason == "the app goes to the background");
                 }
                 yield return TestUtility.Until(() => cly.RequestHelper._requestRepo.Count == 0, "the second try");
                 Assert.AreEqual(reason == "another server" ? 1 : 2, Received().Length);
             }
+        }
+
+        /// <summary>
+        /// The same reasons count while a request is on its way. When it fails after that, it is tried again at once. A request
+        /// that a phone stops in the background is one of them: the SDK hears of it when the app is back.
+        /// </summary>
+        [TestCase("the app asks", ExpectedResult = null)]
+        [TestCase("the app was in the background", ExpectedResult = null)]
+        [TestCase("another server", ExpectedResult = null)]
+        [UnityTest]
+        public IEnumerator RequestFromBeforeTheReason_StartsNoCooldown(string reason)
+        {
+            Countly cly = InitSDK(600);
+            _server.Down = true;
+            _server.Hold();
+            Queue("first");
+            yield return TestUtility.Until(() => Received().Length == 1, "the first try");
+
+            using (MockServer other = new MockServer()) {
+                if (reason == "the app asks") {
+                    cly.AttemptToSendStoredRequests();
+                } else if (reason == "another server") {
+                    cly.ChangeServerUrl(other.Url);
+                } else {
+                    cly.SendMessage("OnApplicationPause", true);
+                    cly.SendMessage("OnApplicationPause", false);
+                }
+                _server.Down = false;
+                _server.Release();
+                yield return TestUtility.Until(() => cly.RequestHelper._requestRepo.Count == 0, "the second try");
+                Assert.AreEqual(reason == "another server" ? 1 : 2, Received().Length);
+            }
+        }
+
+        /// <summary>
+        /// The reason counts for one more try only. When that one fails too, the queue waits.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ServerThatStaysDown_GetsOneMoreTry()
+        {
+            Countly cly = InitSDK(600);
+            _server.Down = true;
+            _server.Hold();
+            Queue("first");
+            yield return TestUtility.Until(() => Received().Length == 1, "the first try");
+            cly.AttemptToSendStoredRequests();
+            _server.Release();
+            yield return TestUtility.Until(() => Received().Length == 2, "the second try");
+            yield return new WaitForSecondsRealtime(0.5f);
+            Assert.AreEqual(2, Received().Length);
+        }
+
+        /// <summary>
+        /// Without a network there is no answer at all. The queue waits after that too.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RequestWithoutAnAnswer_StartsTheCooldown()
+        {
+            Countly cly = InitSDK(600);
+            int failures = 0;
+            cly.Configuration.SetLogListener((message, level) => failures += message.Contains("Request failed") ? 1 : 0);
+            cly.ChangeServerUrl("http://127.0.0.1:1");
+            Queue("first");
+            yield return TestUtility.Until(() => failures == 1, "the first try");
+            cly.ChangeServerUrl(_server.Url);
+            yield return TestUtility.Until(() => cly.RequestHelper._requestRepo.Count == 0, "the second try");
+            cly.ChangeServerUrl("http://127.0.0.1:1");
+
+            Queue("second");
+            yield return TestUtility.Until(() => failures == 2, "the first try of the second request");
+            Queue("third");
+            yield return new WaitForSecondsRealtime(3f);
+            Assert.AreEqual(2, failures);
         }
 
         /// <summary>

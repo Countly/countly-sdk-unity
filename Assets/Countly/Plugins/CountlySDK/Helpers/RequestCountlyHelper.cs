@@ -53,6 +53,11 @@ namespace Plugins.CountlySDK.Helpers
         private TimeSpan _coolsDownUntil;
 
         /// <summary>
+        /// Goes up with every reason to try a failed request again before that.
+        /// </summary>
+        private int _reasonsToTryAgain;
+
+        /// <summary>
         /// Whether the end of a pause is awaited. Used on the main thread only.
         /// </summary>
         private bool _isPauseAwaited;
@@ -196,7 +201,7 @@ namespace Plugins.CountlySDK.Helpers
         /// <summary>
         /// Sends the requests that are in the queue at the time of the call, the oldest first, and removes each one the server accepted.
         /// </summary>
-        /// <returns>false when a request failed, which stops the sending</returns>
+        /// <returns>false when the queue has to wait, after a request that failed or a slow answer</returns>
         private async Task<bool> SendQueuedRequests()
         {
             CountlyRequestModel[] requests = _requestRepo.Snapshot();
@@ -215,6 +220,7 @@ namespace Plugins.CountlySDK.Helpers
                     continue;
                 }
 
+                int reasonsToTryAgain = Volatile.Read(ref _reasonsToTryAgain);
                 CountlyResponse response = await SendQueuedRequest(reqModel);
 
                 if (!response.IsSuccess) {
@@ -222,8 +228,11 @@ namespace Plugins.CountlySDK.Helpers
                     if (response.StatusCode > 0) {
                         Log.HealthCheck?.LogFailedNetworkRequest(response.StatusCode, response.Data);
                     }
-                    CoolDown();
-                    return false;
+                    if (CoolDown(reasonsToTryAgain)) {
+                        return false;
+                    }
+                    _processAgain = true;
+                    return true;
                 }
 
                 if (!_isSendingStopped && _requestRepo.RemoveFirst(reqModel) && IsMergeRequest(reqModel)) {
@@ -662,35 +671,43 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// The app went to the background or came back. The answer to a request that was on its way in the background can be late
-        /// because of that. An app in the background may not come back, so a failed request can be tried again there.
+        /// The app went to the background or came back. A request that is on its way in the background can fail or get its answer
+        /// late because of that. An app in the background may not come back, so a failed request can be tried again there.
         /// </summary>
         internal void BackgroundChanged(bool isInBackground)
         {
             _isInBackground = isInBackground;
             if (isInBackground) {
                 Interlocked.Increment(ref _backgroundTimes);
-                EndCooldown();
             }
+            EndCooldown();
         }
 
         /// <summary>
         /// Lets the queue wait after a failed request, as the next try would most likely fail too.
         /// </summary>
-        private void CoolDown()
+        /// <param name="reasonsToTryAgain">the number of reasons to try again when the request started. With a new one since then,
+        /// the queue does not wait</param>
+        /// <returns>whether the queue waits now</returns>
+        private bool CoolDown(int reasonsToTryAgain)
         {
             lock (_sendLock) {
+                if (reasonsToTryAgain != _reasonsToTryAgain) {
+                    return false;
+                }
                 _coolsDownUntil = _clock.Elapsed + TimeSpan.FromSeconds(_cooldownSeconds);
             }
             SendAfterPause();
+            return true;
         }
 
         /// <summary>
-        /// Lets the queue try a failed request again before its time is over.
+        /// Lets the queue try a failed request again before its time is over, also one that is on its way now and fails later.
         /// </summary>
         internal void EndCooldown()
         {
             lock (_sendLock) {
+                _reasonsToTryAgain++;
                 _coolsDownUntil = TimeSpan.Zero;
             }
         }
