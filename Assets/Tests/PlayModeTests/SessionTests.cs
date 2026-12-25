@@ -268,7 +268,7 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = Countly.Instance;
             Assert.IsTrue(cly.Session.IsSessionInitiated);
             cly.RequestHelper._requestRepo.Clear();
-            cly.Session._lastSessionRequestTime = DateTime.Now.AddSeconds(-2);
+            cly.Session._reportedUntil -= TimeSpan.FromSeconds(2);
 
             cly.Consents.RemoveConsent(new Consents[] { Consents.Sessions });
 
@@ -490,7 +490,7 @@ namespace Assets.Tests.PlayModeTests
             cly.Init(TestUtility.CreateBaseConfig());
             cly.RequestHelper._requestRepo.Clear();
             _ = cly.Events.RecordEventAsync("last_event");
-            cly.Session._lastSessionRequestTime = DateTime.Now.AddSeconds(-7);
+            cly.Session._reportedUntil -= TimeSpan.FromSeconds(7);
 
             NameValueCollection[] requests = QuitAndRestart(cly);
 
@@ -499,6 +499,27 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual("1", requests[1]["end_session"]);
             Assert.AreEqual("7", requests[1]["session_duration"]);
             Assert.AreEqual("1", requests[2]["begin_session"]);
+        }
+
+        /// <summary>
+        /// The user can change while the app is paused, for example with an answer of the game's server. The next user gets a
+        /// session when the app is back.
+        /// </summary>
+        [Test]
+        public void ChangedUserWhilePaused_BeginsTheSessionLater()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig());
+            cly.SendMessage("OnApplicationPause", true);
+            cly.RequestHelper._requestRepo.Clear();
+
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("next");
+            Assert.AreEqual(0, cly.RequestHelper._requestRepo.Count);
+
+            cly.SendMessage("OnApplicationPause", false);
+            NameValueCollection request = CountlyUtils.ParseQueryString(cly.RequestHelper._requestRepo.Dequeue().RequestData);
+            Assert.AreEqual("1", request["begin_session"]);
+            Assert.AreEqual("next", request["device_id"]);
         }
 
         /// <summary>

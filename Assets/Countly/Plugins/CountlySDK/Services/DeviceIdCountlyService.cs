@@ -138,11 +138,10 @@ namespace Plugins.CountlySDK.Services
                 //Cancel all timed events
                 _eventCountlyService.CancelAllTimedEvents();
 
-                //Ends current session
+                //Ends current session, also one that the app began itself, as it must not go on for the next user
                 //Do not dispose timer object
-                if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    _ = _sessionCountlyService.EndSessionAsync();
-                }
+                bool sessionWasRunning = _sessionCountlyService.IsSessionInitiated;
+                _ = _sessionCountlyService.EndSessionAsync();
 
                 //Update device id
                 UpdateDeviceIdAndDeviceIdType(deviceId, DeviceIdType.DeveloperProvided);
@@ -155,13 +154,8 @@ namespace Plugins.CountlySDK.Services
 
                 //Begin new session with new device id
                 //Do not initiate timer again, it is already initiated
-                if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    // begin_session reads device metrics, which Unity allows only on the main thread
-                    CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
-                        lock (LockObj) {
-                            _ = _sessionCountlyService.BeginSessionAsync();
-                        }
-                    });
+                if (sessionWasRunning) {
+                    _sessionCountlyService.BeginOnMainThread(() => _ = _sessionCountlyService.BeginSessionAsync());
                 }
 
                 NotifyListeners(false);

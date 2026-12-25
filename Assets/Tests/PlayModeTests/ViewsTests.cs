@@ -230,7 +230,7 @@ namespace Assets.Tests.PlayModeTests
             Countly.Instance.Consents.GiveConsentAll();
 
             yield return Countly.Instance.Views.RecordOpenViewAsync(viewNames[1]).AsCoroutine();
-            TestUtility.ValidateRQEQSize(cly, 5, 1);
+            TestUtility.ValidateRQEQSize(cly, 6, 1);
             CountlyEventModel secondModel = cly.Events._eventRepo.Dequeue();
             // BaseViewTestSegmentation(string viewName, bool isVisit, bool isStart) passing true in here means that this is first view
             TestUtility.ViewEventValidator(secondModel, 1, 0, null, TestUtility.BaseViewTestSegmentation(viewNames[1], true, true), "idv2", "idv1", null, null, TestUtility.TestTimeMetrics());
@@ -238,10 +238,10 @@ namespace Assets.Tests.PlayModeTests
             Thread.Sleep(1000);
 
             yield return Countly.Instance.Views.RecordCloseViewAsync(viewNames[0]).AsCoroutine();
-            TestUtility.ValidateRQEQSize(cly, 5, 0);
+            TestUtility.ValidateRQEQSize(cly, 6, 0);
 
             yield return Countly.Instance.Views.RecordCloseViewAsync(viewNames[1]).AsCoroutine();
-            TestUtility.ValidateRQEQSize(cly, 5, 1);
+            TestUtility.ValidateRQEQSize(cly, 6, 1);
             CountlyEventModel resultStop2 = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(resultStop2, 1, 0, 1, TestUtility.BaseViewTestSegmentation(viewNames[1], false, false), "idv2", "idv1", null, null, TestUtility.TestTimeMetrics());
         }

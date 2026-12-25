@@ -12,6 +12,10 @@ IOSBridge.ListenTokenResult(Action<string>) method void
 IOSBridge.Log property CountlyLogHelper { get; set; }
 IOSBridge.MessageId property string { get; set; }
 IOSBridge.registerForRemoteNotifications() method void static
+ISessionModule interface
+ISessionModule.BeginSession() method void
+ISessionModule.EndSession() method void
+ISessionModule.UpdateSession() method void
 IUserProfileModule interface
 IUserProfileModule.Increment(string) method void
 IUserProfileModule.IncrementBy(string, double) method void
@@ -102,6 +106,7 @@ Plugins.CountlySDK.Countly.Notifications property NotificationsCallbackService {
 Plugins.CountlySDK.Countly.RemoteConfigs property RemoteConfigCountlyService { get; }
 Plugins.CountlySDK.Countly.RemoveDifferentAppKeysFromQueue() method void
 Plugins.CountlySDK.Countly.ReplaceAllAppKeysInQueueWithCurrentAppKey() method void
+Plugins.CountlySDK.Countly.Sessions property ISessionModule { get; }
 Plugins.CountlySDK.Countly.StarRating property StarRatingCountlyService { get; }
 Plugins.CountlySDK.Countly.UserDetails property UserDetailsCountlyService { get; }
 Plugins.CountlySDK.Countly.UserProfile property IUserProfileModule { get; }
@@ -226,6 +231,8 @@ Plugins.CountlySDK.Models.CountlyConfiguration.EnableAutomaticCrashReporting fie
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableConsoleLogging field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableForcedHttpPost() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableLogging() method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionControl() method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionControlHybridMode() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionHandling field bool readonly
 Plugins.CountlySDK.Models.CountlyConfiguration.EnablePost field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableRemoteConfigAutomaticTriggers() method CountlyConfiguration
@@ -458,7 +465,10 @@ Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetAllExperimentIn
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetAllVariants() method Dictionary<string, string[]>
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.TestingGetVariantsForKey(string) method string[]
 Plugins.CountlySDK.Services.RemoteConfigCountlyService.Update() method Task<CountlyResponse>
-Plugins.CountlySDK.Services.SessionCountlyService class : AbstractBaseService
+Plugins.CountlySDK.Services.SessionCountlyService class : AbstractBaseService, ISessionModule
+Plugins.CountlySDK.Services.SessionCountlyService.BeginSession() method void
+Plugins.CountlySDK.Services.SessionCountlyService.EndSession() method void
+Plugins.CountlySDK.Services.SessionCountlyService.UpdateSession() method void
 Plugins.CountlySDK.Services.StarRatingCountlyService class : AbstractBaseService
 Plugins.CountlySDK.Services.StarRatingCountlyService.ReportStarRatingAsync(string, string, int) method Task
 Plugins.CountlySDK.Services.UserDetailsCountlyService class : AbstractBaseService
