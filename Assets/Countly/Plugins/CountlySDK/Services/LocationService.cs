@@ -115,10 +115,7 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 _isDisabledByApp = true;
-                City = null;
-                Location = null;
-                IPAddress = null;
-                CountryCode = null;
+                ClearValues();
 
                 if (!IsLocationDisabled) {
                     Log.Debug("[LocationService] DisableLocation, the server's settings keep the location on.");
@@ -180,26 +177,25 @@ namespace Plugins.CountlySDK.Services
             await Task.CompletedTask;
         }
 
-        /// <summary>
-        /// If location consent is removed, the SDK sends a request with an empty "location" parameter.
-        /// </summary>
-        private void OnLocationConsentRemoved()
+        private void ClearValues()
         {
             City = null;
             Location = null;
             IPAddress = null;
             CountryCode = null;
-
-            _ = SendRequestWithEmptyLocation();
         }
 
         #region override Methods
         internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
-            if (action != ConsentChangedAction.DeviceIDChangedNotMerged && updatedConsents.Contains(Consents.Location) && !newConsentValue) {
-                OnLocationConsentRemoved();
-            }
+            if (updatedConsents.Contains(Consents.Location) && !newConsentValue) {
+                ClearValues();
 
+                // An empty "location" parameter erases the location on the server. A user who leaves keeps it there
+                if (action != ConsentChangedAction.DeviceIDChangedNotMerged) {
+                    _ = SendRequestWithEmptyLocation();
+                }
+            }
         }
         #endregion
     }

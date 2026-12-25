@@ -513,6 +513,13 @@ namespace Plugins.CountlySDK.Services
             _ = SaveAsyncInternal();
             CustomDataProperties = new Dictionary<string, object>();
         }
+
+        internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+        {
+            if (updatedConsents.Contains(Consents.Users) && !newConsentValue) {
+                CustomDataProperties = new Dictionary<string, object>();
+            }
+        }
         #endregion
     }
 }
