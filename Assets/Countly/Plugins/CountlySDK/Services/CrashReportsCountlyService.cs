@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -116,36 +117,57 @@ namespace Plugins.CountlySDK.Services
         {
             // The app can change its segmentation and the user before the next frame
             segments = segments == null ? null : new Dictionary<string, object>(segments);
-            Func<Dictionary<string, object>> getBaseParams = RememberUser();
+            Func<Dictionary<string, object>> getBaseParams = RememberUser(Timeout.Infinite);
             CountlyMainThreadHandler.Instance.RunOnMainThread(() => RecordCrash(message, stackTrace, segments, nonfatal, getBaseParams));
         }
 
         /// <summary>
-        /// Reports an exception Unity caught. The app keeps running after it, so the same exception can come on every
-        /// frame: it is reported once per RepeatInterval. While it is reported, the health check counts no method usage
-        /// and no log codes; the crash itself is counted as a stored number that the health check of the next start
-        /// reports.
+        /// Reports an exception that Unity logged, on any thread. The app keeps running after it, so the same exception can come
+        /// on every frame: it is reported once per RepeatInterval.
         /// </summary>
         /// <param name="message">the exception message</param>
         /// <param name="stackTrace">the stack trace</param>
         internal void SendAutomaticCrashReport(string message, string stackTrace)
         {
-            if (!_configuration.IsAutomaticCrashReportingEnabled() || !_consentService.CheckConsentInternal(Consents.Crashes)) {
+            if (!_configuration.IsAutomaticCrashReportingEnabled()) {
                 return;
             }
 
             long crash = ((long)(message ?? "").GetHashCode() << 32) | (uint)(stackTrace ?? "").GetHashCode();
-            if (_reportTimes.TryGetValue(crash, out TimeSpan reported) && _clock.Elapsed - reported < RepeatInterval) {
+            if (!RememberCrash(crash)) {
                 return;
+            }
+
+            // The thread that logs can hold a lock of the app that the main thread needs next, so it must not wait for the SDK
+            Func<Dictionary<string, object>> getBaseParams = RememberUser(0);
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                if (!RecordAutomaticCrash(message, stackTrace, getBaseParams)) {
+                    lock (_reportTimes) {
+                        _reportTimes.Remove(crash);
+                    }
+                }
+            });
+        }
+
+        /// <summary>
+        /// Records an exception that Unity logged. Meanwhile the health check counts no method usage and no log codes; the crash
+        /// itself is counted as a stored number that the health check of the next start reports.
+        /// </summary>
+        /// <returns>whether the crash was reported or dropped by the filter</returns>
+        private bool RecordAutomaticCrash(string message, string stackTrace, Func<Dictionary<string, object>> getBaseParams)
+        {
+            if (!_consentService.CheckConsentInternal(Consents.Crashes)) {
+                return false;
             }
 
             HealthCheckCountlyService healthCheck = Log.HealthCheck;
             healthCheck?.StopRecordingForCrash();
             try {
-                if (RecordCrash(message, stackTrace, null, true, RememberUser())) {
-                    RememberCrash(crash);
+                bool isRecorded = RecordCrash(message, stackTrace, null, true, getBaseParams);
+                if (isRecorded) {
                     HealthCheckCountlyService.IncrementAutomaticCrashCount();
                 }
+                return isRecorded;
             } finally {
                 healthCheck?.ResumeRecordingAfterCrash();
             }
@@ -156,25 +178,41 @@ namespace Plugins.CountlySDK.Services
         /// forgotten once there are MaxRememberedCrashes of them.
         /// </summary>
         /// <param name="crash">the hash of the message and the stack trace</param>
-        private void RememberCrash(long crash)
+        /// <returns>false when the same crash was reported a short time ago</returns>
+        private bool RememberCrash(long crash)
         {
-            if (_reportTimes.Count >= MaxRememberedCrashes) {
-                _reportTimes.Clear();
+            lock (_reportTimes) {
+                if (_reportTimes.TryGetValue(crash, out TimeSpan reported) && _clock.Elapsed - reported < RepeatInterval) {
+                    return false;
+                }
+
+                if (_reportTimes.Count >= MaxRememberedCrashes) {
+                    _reportTimes.Clear();
+                }
+                _reportTimes[crash] = _clock.Elapsed;
+                return true;
             }
-            _reportTimes[crash] = _clock.Elapsed;
         }
 
         /// <summary>
         /// Remembers the user and the app that a crash belongs to, as another thread can change them until its report is ready.
         /// </summary>
+        /// <param name="timeout">how long to wait in milliseconds while another thread uses the SDK. After that, the crash belongs
+        /// to the user at the time of the report</param>
         /// <returns>gives the base parameters for the report, or null for the present ones</returns>
-        private Func<Dictionary<string, object>> RememberUser()
+        private Func<Dictionary<string, object>> RememberUser(int timeout)
         {
-            lock (LockObj) {
+            if (!Monitor.TryEnter(LockObj, timeout)) {
+                return () => null;
+            }
+
+            try {
                 int merges = _merges;
                 Dictionary<string, object> baseParams = Countly.Instance.Utils.GetBaseParams();
                 // The server moves the data of a merged user, and would create that user again for a later report
                 return () => merges == _merges ? baseParams : null;
+            } finally {
+                Monitor.Exit(LockObj);
             }
         }
 

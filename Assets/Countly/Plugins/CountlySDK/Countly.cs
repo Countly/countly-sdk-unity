@@ -645,16 +645,8 @@ namespace Plugins.CountlySDK
 
         private void OnApplicationFocus(bool hasFocus)
         {
-            if (!IsSDKInitialized) {
-                return;
-            }
-
-            _logHelper?.Debug($"[Countly] OnApplicationFocus, Application focus state changed: [{hasFocus}]");
-
-            if (hasFocus) {
-                SubscribeAppLog();
-            } else {
-                HandleAppPauseOrFocus();
+            if (IsSDKInitialized) {
+                _logHelper?.Debug($"[Countly] OnApplicationFocus, Application focus state changed: [{hasFocus}]");
             }
         }
 
@@ -673,7 +665,6 @@ namespace Plugins.CountlySDK
 
                 RequestHelper.BackgroundChanged(pauseStatus);
                 if (pauseStatus) {
-                    HandleAppPauseOrFocus();
                     ((ViewCountlyService)Views).StopViewsForBackground();
                     HealthCheck?.SaveState();
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
@@ -681,7 +672,6 @@ namespace Plugins.CountlySDK
                     }
                     QueueRecordedData();
                 } else {
-                    SubscribeAppLog();
                     if (!Configuration.IsAutomaticSessionTrackingDisabled) {
                         _ = Session?.BeginSessionAsync();
                     }
@@ -689,11 +679,6 @@ namespace Plugins.CountlySDK
                     BehaviorSettings.FetchIfDue();
                 }
             }
-        }
-
-        private void HandleAppPauseOrFocus()
-        {
-            UnsubscribeAppLog();
         }
 
         // Whenever app is enabled
@@ -718,6 +703,9 @@ namespace Plugins.CountlySDK
             ((ViewCountlyService)Views)?.StopWatchingScenes();
         }
 
+        /// <summary>
+        /// Gets every message that Unity logs, on the thread that logs it.
+        /// </summary>
         private void LogCallback(string condition, string stackTrace, LogType type)
         {
             if (type == LogType.Exception && IsSDKInitialized) {
@@ -731,7 +719,7 @@ namespace Plugins.CountlySDK
                 return;
             }
 
-            Application.logMessageReceived += LogCallback;
+            Application.logMessageReceivedThreaded += LogCallback;
             _logSubscribed = true;
         }
 
@@ -741,7 +729,7 @@ namespace Plugins.CountlySDK
                 return;
             }
 
-            Application.logMessageReceived -= LogCallback;
+            Application.logMessageReceivedThreaded -= LogCallback;
             _logSubscribed = false;
         }
 

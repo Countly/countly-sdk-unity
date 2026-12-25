@@ -48,6 +48,7 @@
 * Fixed a bug where some invalid values, such as a null breadcrumb, threw an exception into the app.
 * Fixed a bug where a call could throw an exception into the app while a full request queue was being sent.
 * Fixed a bug where an invalid server URL was not reported at init, and where no data arrived when the URL ended with several "/" characters.
+* Fixed a bug where exceptions on another thread, for example during a download, and exceptions while the app had no focus were not reported.
 * Fixed a bug where an exception thrown on every frame was reported on every frame. It is now reported once per minute.
 * Fixed a bug where errors reported with "SendCrashReportAsync" could be lost, for example when they came from a background thread or had no stack trace.
 * Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.

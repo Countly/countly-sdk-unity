@@ -540,6 +540,91 @@ namespace Assets.Tests.PlayModeTests
             StringAssert.Contains("thrown on every frame", QueuedCrashes()[0]);
         }
 
+        // Automatic crash reporting on other threads
+        // A thread of the app throws exceptions that Unity logs, for example while it downloads something
+        // Each one should be reported once, although Unity gives the details of the device on the main thread only
+        [UnityTest]
+        public IEnumerator AutomaticCrash_OnAnotherThreadIsReported()
+        {
+            InitWithoutSession();
+            yield return OnAnotherThread(() => {
+                for (int i = 0; i < 100; i++) {
+                    Debug.LogException(new InvalidOperationException("download failed"));
+                }
+                Debug.LogException(new InvalidOperationException("file is damaged"));
+            });
+
+            Assert.AreEqual(2, QueuedCrashes().Count);
+            StringAssert.Contains("download failed", QueuedCrashes()[0]);
+            StringAssert.Contains("file is damaged", QueuedCrashes()[1]);
+        }
+
+        // Automatic crash reporting without the focus and in the background
+        // A desktop game goes on while another window has the focus, and the threads of an app go on for a while in the background
+        // An exception should be reported there too
+        [UnityTest]
+        public IEnumerator AutomaticCrash_IsReportedWithoutTheFocus()
+        {
+            Countly cly = InitWithoutSession();
+            cly.SendMessage("OnApplicationFocus", false);
+            yield return OnAnotherThread(() => Debug.LogException(new InvalidOperationException("no focus")));
+            cly.SendMessage("OnApplicationPause", true);
+            yield return OnAnotherThread(() => Debug.LogException(new InvalidOperationException("in the background")));
+            cly.SendMessage("OnApplicationPause", false);
+            cly.SendMessage("OnApplicationFocus", true);
+            yield return OnAnotherThread(() => Debug.LogException(new InvalidOperationException("back again")));
+
+            JObject[] reports = Countly.Instance.RequestHelper._requestRepo.Models.Select(r => JObject.Parse(CountlyUtils.ParseQueryString(r.RequestData)["crash"])).ToArray();
+            Assert.AreEqual(3, reports.Length);
+            Assert.AreEqual(new[] { "False", "True", "False" }, reports.Select(r => (string)r["_background"]).ToArray());
+        }
+
+        // Automatic crash reporting and a change of the user
+        // A thread throws an exception, and changes the user before the next frame
+        // The report should belong to the user of the exception
+        [UnityTest]
+        public IEnumerator AutomaticCrash_OnAnotherThreadStaysWithItsUser()
+        {
+            Countly cly = InitWithoutSession();
+            yield return OnAnotherThread(() => {
+                Debug.LogException(new InvalidOperationException("login failed"));
+                _ = cly.Device.ChangeDeviceIdWithoutMerge("guest");
+            });
+
+            NameValueCollection report = cly.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData)).Single(r => r["crash"] != null);
+            Assert.AreEqual("test_user", report["device_id"]);
+        }
+
+        // Automatic crash reporting while the SDK is busy
+        // A thread of the app can hold a lock that the main thread needs next, so a log message must not wait for the SDK
+        // The exception should be reported once the main thread is free
+        [UnityTest]
+        public IEnumerator AutomaticCrash_OnAnotherThreadDoesNotWaitForTheSDK()
+        {
+            Countly cly = InitWithoutSession();
+            LogAssert.ignoreFailingMessages = true;
+            bool hasLogged;
+            lock (cly.CrashReports.LockObj) {
+                hasLogged = Task.Factory.StartNew(() => Debug.LogException(new InvalidOperationException("log is full")), TaskCreationOptions.LongRunning).Wait(5000);
+            }
+            yield return null;
+            yield return null;
+            LogAssert.ignoreFailingMessages = false;
+
+            Assert.IsTrue(hasLogged);
+            Assert.AreEqual(1, QueuedCrashes().Count);
+        }
+
+        // Runs an action on a thread of its own, and waits until the main thread handled what it logged
+        private static IEnumerator OnAnotherThread(Action action)
+        {
+            LogAssert.ignoreFailingMessages = true;
+            yield return Task.Factory.StartNew(action, TaskCreationOptions.LongRunning).AsCoroutine();
+            yield return null;
+            yield return null;
+            LogAssert.ignoreFailingMessages = false;
+        }
+
         // 'SendCrashReportAsync' method in CrashReportsCountlyService
         // We turn the automatic crash reports off and report an error and an uncaught exception
         // Only the report the app makes itself should be recorded

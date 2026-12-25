@@ -9,6 +9,7 @@ using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Models;
+using Plugins.CountlySDK.Services;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -219,7 +220,7 @@ namespace Assets.Tests.PlayModeTests
         {
             Countly cly = InitSDK(crash => {
                 // This query fails only when the SDK reads it
-                crash.CrashSegmentation["value"] = new[] { 0 }.Select(number => 1 / number);
+                crash.CrashSegmentation["value"] = new[] { "" }.Select(text => text.Substring(1));
                 if (!isThrownLater) {
                     throw new InvalidOperationException("thrown on purpose");
                 }
@@ -230,7 +231,7 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// A crash that happens inside the filter does not call it again and is not reported. The next one is.
+        /// A crash that happens inside the filter does not call it again and is neither reported nor counted. The next one is.
         /// </summary>
         [Test]
         public void CrashInsideTheFilter_IsNotReported()
@@ -249,6 +250,11 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(1, calls);
             Crash(cly, "next");
             CollectionAssert.AreEqual(new[] { "Shop is closed", "next" }, Reports().Select(report => (string)report["_name"]));
+            Assert.AreEqual(0, PlayerPrefs.GetInt(HealthCheckCountlyService.AutomaticCrashesStorageKey, 0));
+
+            calls = 100;
+            cly.CrashReports.SendAutomaticCrashReport("counted", "at Shop");
+            Assert.AreEqual(1, PlayerPrefs.GetInt(HealthCheckCountlyService.AutomaticCrashesStorageKey, 0));
         }
 
         /// <summary>
