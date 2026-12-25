@@ -43,13 +43,13 @@ namespace Plugins.CountlySDK.Models
         public string Orientation { get; set; }
 
         [JsonProperty("_root")]
-        public string Root { get; set; }
+        public bool? Root { get; set; }
         [JsonProperty("_online")]
-        public string Online { get; set; }
+        public bool? Online { get; set; }
         [JsonProperty("_muted")]
-        public string Muted { get; set; }
+        public bool? Muted { get; set; }
         [JsonProperty("_background")]
-        public string Background { get; set; }
+        public bool? Background { get; set; }
         [JsonProperty("_name")]
         public string Name { get; set; }
         [JsonProperty("_error")]

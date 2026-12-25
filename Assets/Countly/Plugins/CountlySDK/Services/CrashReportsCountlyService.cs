@@ -267,7 +267,7 @@ namespace Plugins.CountlySDK.Services
                 // The server refuses a report without an error, for example of a build without stack traces
                 string error = string.IsNullOrEmpty(stackTrace) ? message : stackTrace;
                 model = ExceptionDetailModel(message, ManipulateStackTrace(error), nonfatal, segmentation);
-                model.Background = moment.IsInBackground.ToString();
+                model.Background = moment.IsInBackground;
                 model.Logs = string.Join("\n", moment.Breadcrumbs);
             }
 
@@ -403,7 +403,7 @@ namespace Plugins.CountlySDK.Services
                 RamTotal = SystemInfo.systemMemorySize.ToString(),
                 Battery = BatteryPercentage(SystemInfo.batteryLevel),
                 Orientation = Screen.orientation.ToString(),
-                Online = (Application.internetReachability > 0).ToString(),
+                Online = Application.internetReachability > 0,
 
                 Name = message,
                 Error = stackTrace,
@@ -414,7 +414,7 @@ namespace Plugins.CountlySDK.Services
                 Muted = null,
                 Root = null,
                 Custom = segments as Dictionary<string, object>,
-                Run = Time.realtimeSinceStartup.ToString(),
+                Run = Time.realtimeSinceStartup.ToString(CultureInfo.InvariantCulture),
 #if UNITY_IOS
                 Manufacture = UnityEngine.iOS.Device.generation.ToString()
 #endif

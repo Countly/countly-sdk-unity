@@ -585,7 +585,8 @@ namespace Assets.Tests.PlayModeTests
 
             JObject[] reports = Countly.Instance.RequestHelper._requestRepo.Models.Select(r => JObject.Parse(CountlyUtils.ParseQueryString(r.RequestData)["crash"])).ToArray();
             Assert.AreEqual(4, reports.Length);
-            Assert.AreEqual(new[] { "False", "True", "True", "False" }, reports.Select(r => (string)r["_background"]).ToArray());
+            // The server reads only these two words
+            Assert.AreEqual(new[] { "false", "true", "true", "false" }, reports.Select(r => r["_background"].ToString(Formatting.None)).ToArray());
         }
 
         // Automatic crash reporting and a change of the user
@@ -770,6 +771,7 @@ namespace Assets.Tests.PlayModeTests
                 new JsonSerializerSettings { NullValueHandling = NullValueHandling.Ignore }));
 
             Assert.AreEqual("Calculator", (string)report["_device"]);
+            Assert.AreEqual(Application.internetReachability > 0 ? "true" : "false", report["_online"].ToString(Formatting.None));
             Assert.AreEqual(CrashReportsCountlyService.BatteryPercentage(SystemInfo.batteryLevel), (string)report["_bat"]);
             Assert.AreEqual("85", CrashReportsCountlyService.BatteryPercentage(0.85f));
             Assert.AreEqual("0", CrashReportsCountlyService.BatteryPercentage(0));
