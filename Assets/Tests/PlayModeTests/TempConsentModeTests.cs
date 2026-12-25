@@ -205,7 +205,7 @@ namespace Assets.Tests.PlayModeTests
         [Test]
         public void Undecided_ValuesOfTheConfigurationCount()
         {
-            Start(Config(NoServer).SetLocation("DE", "Berlin", "52.5,13.4", "10.0.0.1").SetUserProperties(Values("tier", "gold")));
+            Start(Config(NoServer).SetLocation("DE", "Berlin", "52.5,13.4", "192.0.2.1").SetUserProperties(Values("tier", "gold")));
             Cly.Views.SetGlobalViewSegmentation(Values("theme", "dark"));
             Cly.Views.UpdateGlobalViewSegmentation(Values("size", "big"));
             Cly.Views.StartView("Shop");
@@ -214,7 +214,7 @@ namespace Assets.Tests.PlayModeTests
 
             CheckStoredRequests("begin", "user", "location erased", "consent given");
             NameValueCollection begin = StoredRequests().First();
-            Assert.AreEqual("DE, Berlin, 52.5,13.4, 10.0.0.1", Join(new[] { "country_code", "city", "location", "ip_address" }.Select(key => begin[key])));
+            Assert.AreEqual("DE, Berlin, 52.5,13.4, 192.0.2.1", Join(new[] { "country_code", "city", "location", "ip_address" }.Select(key => begin[key])));
             Assert.AreEqual("gold", (string)JObject.Parse(StoredRequests()[1]["user_details"])["custom"]["tier"]);
             JToken segmentation = StoredEvents().Single()["segmentation"];
             Assert.AreEqual("dark, big", $"{segmentation["theme"]}, {segmentation["size"]}");
