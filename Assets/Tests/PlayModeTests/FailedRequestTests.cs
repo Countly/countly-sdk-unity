@@ -164,7 +164,7 @@ namespace Assets.Tests.PlayModeTests
         {
             Countly cly = InitSDK(600);
             int failures = 0;
-            cly.Configuration.SetLogListener((message, level) => failures += message.Contains("Request failed") ? 1 : 0);
+            cly.Configuration.SetLogListener((message, _) => failures += message.Contains("Request failed") ? 1 : 0);
             cly.ChangeServerUrl("http://127.0.0.1:1");
             Queue("first");
             yield return TestUtility.Until(() => failures == 1, "the first try");
