@@ -127,10 +127,15 @@ namespace Plugins.CountlySDK.Services
 
             LastFetchTime = DateTime.UtcNow;
             CountlyMainThreadHandler mainThread = CountlyMainThreadHandler.Instance;
+            string serverUrl = _cly.Utils.ServerUrl;
             CountlyResponse response;
             try {
                 Dictionary<string, object> requestParams = _cly.Utils.GetBaseParams();
                 requestParams.Add("method", "sc");
+                if (_configuration.IsRequestCompressionEnabled) {
+                    // Asks whether the server reads compressed requests
+                    requestParams.Add("gzip", 1);
+                }
                 response = await _cly.RequestHelper.FetchAsync(_requestBuilder.BuildQueryString(requestParams));
             } catch (Exception ex) {
                 Log.Debug($"[BehaviorSettingsCountlyService] FetchAsync, the settings in use stay, the request failed: [{ex.Message}]");
@@ -141,6 +146,9 @@ namespace Plugins.CountlySDK.Services
                 Log.Debug($"[BehaviorSettingsCountlyService] FetchAsync, the settings in use stay, the server did not send new ones: [{response}]");
                 return;
             }
+
+            JToken gzip = (JToken.Parse(response.Data) as JObject)?["gzip"];
+            _cly.RequestHelper.UseCompressionFor(gzip != null && gzip.Type == JTokenType.Boolean && (bool)gzip ? serverUrl : null);
 
             mainThread.RunOnMainThread(() => {
                 lock (LockObj) {

@@ -5,6 +5,7 @@
 * ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view.
 * ! Minor breaking change ! SDK Behavior Settings are now supported and enabled by default. Changes made on SDK Manager > SDK Behavior Settings on your server will affect SDK behavior directly, and take precedence over the configuration of the app.
 * ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated.
+* ! Minor breaking change ! A request now waits for the server for up to 30 seconds by default. Use "SetRequestTimeoutDuration" to change this.
 * ! Minor breaking change ! The SDK no longer follows every redirect. Set the final server URL if yours redirects.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving the SDK's log messages, also while logging is disabled.
 * Added "SetGlobalCrashFilterCallback" configuration option to change or drop a crash report before it is sent.
@@ -31,6 +32,11 @@
 * Added "ReplaceAllAppKeysInQueueWithCurrentAppKey" function in "Countly.Instance" to set the current app key on all queued requests.
 * Added "RemoveDifferentAppKeysFromQueue" function in "Countly.Instance" to remove queued requests of other app keys.
 * Added "AttemptToSendStoredRequests" function in "Countly.Instance" to send stored requests right away.
+* Added a backoff mechanism, which is enabled by default. After a slow answer of the server, the SDK waits for a minute before it sends more stored requests.
+* Added "DisableBackoffMechanism()" configuration option to turn off the backoff mechanism.
+* Added "AddCustomNetworkRequestHeaders" configuration option, and function in "Countly.Instance", to send HTTP headers of the app with every request.
+* Added "SetRequestTimeoutDuration" configuration option to set how long a request waits for the server.
+* Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.
 * Fixed a bug where no push notification arrived on Android, because Unity left the push library out of the build. It now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed.

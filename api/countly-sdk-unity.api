@@ -87,6 +87,7 @@ Notifications.NotificationsCallbackService class
 Notifications.NotificationsCallbackService.AddListener(INotificationListener) method void
 Notifications.NotificationsCallbackService.RemoveListener(INotificationListener) method void
 Plugins.CountlySDK.Countly class : MonoBehaviour
+Plugins.CountlySDK.Countly.AddCustomNetworkRequestHeaders(Dictionary<string, string>) method void
 Plugins.CountlySDK.Countly.AttemptToSendStoredRequests() method void
 Plugins.CountlySDK.Countly.Auth field CountlyAuthModel
 Plugins.CountlySDK.Countly.ChangeAppKey(string) method void
@@ -214,6 +215,7 @@ Plugins.CountlySDK.Models.CountlyConfigModel.StoredRequestLimit field int
 Plugins.CountlySDK.Models.CountlyConfigModel.ToString() method string override
 Plugins.CountlySDK.Models.CountlyConfigModel.TotalBreadcrumbsAllowed field int
 Plugins.CountlySDK.Models.CountlyConfiguration class
+Plugins.CountlySDK.Models.CountlyConfiguration.AddCustomNetworkRequestHeaders(Dictionary<string, string>) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.AddNotificationListener(INotificationListener) method void
 Plugins.CountlySDK.Models.CountlyConfiguration.AppKey field string
 Plugins.CountlySDK.Models.CountlyConfiguration.CountlyConfiguration() constructor
@@ -223,6 +225,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.DeviceId field string
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutoSendUserPropertiesOnSessions() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutomaticCrashReporting() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableAutomaticSessionTracking() method void
+Plugins.CountlySDK.Models.CountlyConfiguration.DisableBackoffMechanism() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableHealthCheck() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableLocation() method void
 Plugins.CountlySDK.Models.CountlyConfiguration.DisableSDKBehaviorSettingsUpdates() method CountlyConfiguration
@@ -238,6 +241,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.EnableManualSessionHandling field
 Plugins.CountlySDK.Models.CountlyConfiguration.EnablePost field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableRemoteConfigAutomaticTriggers() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableRemoteConfigValueCaching() method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.EnableRequestCompression() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EnableTestMode field bool
 Plugins.CountlySDK.Models.CountlyConfiguration.EnrollABOnRCDownload() method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.EventQueueThreshold field int
@@ -291,6 +295,7 @@ Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxValueSize(int) method Count
 Plugins.CountlySDK.Models.CountlyConfiguration.SetMetricOverride(Dictionary<string, string>) method void
 Plugins.CountlySDK.Models.CountlyConfiguration.SetNotificationMode(TestMode) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetParameterTamperingProtectionSalt(string) method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.SetRequestTimeoutDuration(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetRequiresConsent(bool) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetSDKBehaviorSettings(string) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetUpdateSessionTimerDelay(int) method CountlyConfiguration

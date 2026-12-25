@@ -145,6 +145,10 @@ namespace Plugins.CountlySDK.Models
         internal string IPAddress = null;
         internal string CountryCode = null;
         internal bool IsLocationDisabled = false;
+        internal readonly Dictionary<string, string> CustomNetworkRequestHeaders = new Dictionary<string, string>();
+        internal int RequestTimeoutDuration = 30;
+        internal bool IsRequestCompressionEnabled;
+        internal bool IsBackoffMechanismDisabled;
         private bool _isAutomaticSessionTrackingDisabled = false;
         internal Action<string, LogLevel> LogListener = null;
         internal GlobalCrashFilterCallback CrashFilter;
@@ -505,6 +509,59 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration SetMaxRequestQueueSize(int limit)
         {
             StoredRequestLimit = limit;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Adds HTTP headers to every request to the server, for example for a proxy that asks for a token. Use
+        /// "AddCustomNetworkRequestHeaders" of "Countly.Instance" to change them later. A WebGL build can only send them to a server
+        /// that allows them (CORS).
+        /// </summary>
+        /// <param name="headers">the headers by their names</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration AddCustomNetworkRequestHeaders(Dictionary<string, string> headers)
+        {
+            foreach (KeyValuePair<string, string> header in headers ?? new Dictionary<string, string>()) {
+                CustomNetworkRequestHeaders[header.Key] = header.Value;
+            }
+
+            return this;
+        }
+
+        /// <summary>
+        /// Sets how long a request may wait for the server before it counts as failed. The upload of a large request gets more
+        /// time. By default it is 30 seconds.
+        /// </summary>
+        /// <param name="seconds">at least 1</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetRequestTimeoutDuration(int seconds)
+        {
+            RequestTimeoutDuration = seconds;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Compresses the requests with gzip, which saves mobile data. The SDK does this only for a server that says in its answer
+        /// with the SDK Behavior Settings that it reads compressed requests, and only when it makes the request smaller.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableRequestCompression()
+        {
+            IsRequestCompressionEnabled = true;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK go on with the queued requests when the server answers slowly. By default it pauses for a minute then, so
+        /// that the server can recover. The server can turn this pause on again.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration DisableBackoffMechanism()
+        {
+            IsBackoffMechanismDisabled = true;
 
             return this;
         }

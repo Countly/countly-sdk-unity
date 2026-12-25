@@ -554,6 +554,19 @@ namespace Plugins.CountlySDK
         }
 
         /// <summary>
+        /// Adds HTTP headers to every request to the server from now on, for example a new token for a proxy. A header with the name
+        /// of an earlier one replaces it, and removes it when its value is null.
+        /// </summary>
+        /// <param name="headers">the headers by their names</param>
+        public void AddCustomNetworkRequestHeaders(Dictionary<string, string> headers)
+        {
+            RunIfInitialized(nameof(AddCustomNetworkRequestHeaders), () => {
+                _logHelper.Info($"[Countly] AddCustomNetworkRequestHeaders, headers: [{(headers == null ? "null" : string.Join(", ", headers.Keys))}]");
+                RequestHelper.AddCustomHeaders(headers ?? new Dictionary<string, string>(), "w700");
+            });
+        }
+
+        /// <summary>
         /// Runs the action under the SDK lock, or only logs a warning when the SDK is not initialized yet.
         /// </summary>
         private void RunIfInitialized(string caller, Action action)
@@ -658,6 +671,7 @@ namespace Plugins.CountlySDK
                     CrashReports.IsApplicationInBackground = pauseStatus;
                 }
 
+                RequestHelper.BackgroundChanged(pauseStatus);
                 if (pauseStatus) {
                     HandleAppPauseOrFocus();
                     ((ViewCountlyService)Views).StopViewsForBackground();
