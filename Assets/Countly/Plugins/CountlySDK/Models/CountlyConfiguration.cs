@@ -149,6 +149,8 @@ namespace Plugins.CountlySDK.Models
         internal readonly Dictionary<string, string> CustomNetworkRequestHeaders = new Dictionary<string, string>();
         internal int RequestTimeoutDuration = 30;
         internal int FailedRequestCooldown = 60;
+        internal int RequestDropAgeHours;
+        internal int MaxValueSizePicture = Countly.MaxValueSizePictureDefault;
         internal bool IsRequestCompressionEnabled;
         internal bool IsBackoffMechanismDisabled;
         private bool _isAutomaticSessionTrackingDisabled = false;
@@ -461,6 +463,18 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
+        /// Sets the maximum length of the picture URL of the user. A longer one is cut. By default it is 4096.
+        /// </summary>
+        /// <param name="size">at least 1</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetMaxValueSizePicture(int size)
+        {
+            MaxValueSizePicture = size;
+
+            return this;
+        }
+
+        /// <summary>
         /// Set max amount of custom (dev provided) segmentation in one event
         /// </summary>
         /// <returns>Modified instance of the CountlyConfiguration</returns>
@@ -553,6 +567,19 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration SetFailedRequestCooldown(int seconds)
         {
             FailedRequestCooldown = seconds;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Drops a stored request that could not be sent for this many hours. By default every request is kept until it is sent.
+        /// The SDK Behavior Settings can change this time.
+        /// </summary>
+        /// <param name="hours">at least 0, which keeps every request</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetRequestDropAgeHours(int hours)
+        {
+            RequestDropAgeHours = hours;
 
             return this;
         }
@@ -870,6 +897,11 @@ namespace Plugins.CountlySDK.Models
         /// Returns the limit for the number of requests that can be stored locally.
         /// </summary>
         public int GetMaxRequestQueueSize() { return BehaviorSettings.RequestQueueSize ?? StoredRequestLimit; }
+
+        /// <summary>
+        /// Returns the age in hours at which a stored request is dropped, 0 to keep every request.
+        /// </summary>
+        internal int GetRequestDropAgeHours() { return BehaviorSettings.RequestDropAge ?? RequestDropAgeHours; }
 
         /// <summary>
         /// Returns the maximum amount of breadcrumbs.

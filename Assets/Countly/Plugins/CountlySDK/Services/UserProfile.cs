@@ -361,12 +361,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
 
         if (userData.TryGetValue(PICTURE_KEY, out object pictureValue) && pictureValue is string pictureUrl) {
             if (utils.IsPictureValid(pictureUrl)) {
-                if (pictureUrl.Length > 4096) {
-                    Log.Warning($"[UserDetailsCountlyService] SetDataInternal, Provided PictureURL length is more than 4096. Will be cropped.");
-                    PictureUrl = pictureUrl.Substring(0, 4096);
-                } else {
-                    PictureUrl = pictureUrl.Trim();
-                }
+                PictureUrl = TrimPictureUrl(pictureUrl.Trim());
             } else {
                 Log.Warning($"[UserDetailsCountlyService] SetDataInternal, Picture format for URL [{pictureUrl}] is not as expected. Expected formats are .png, .gif, or .jpeg");
             }

@@ -2,6 +2,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Linq;
 using System.Threading.Tasks;
 using System.Timers;
 using Newtonsoft.Json;
@@ -294,6 +295,32 @@ namespace Plugins.CountlySDK.Services
                 lock (LockObj) {
                     _waitingBegins--;
                     begin();
+                }
+            });
+        }
+
+        /// <summary>
+        /// Queues a request with the device metrics and no session. While consent is required, it needs the one for sessions.
+        /// </summary>
+        /// <param name="metricOverride">the metrics that win over the others in this request, or null</param>
+        internal void RecordMetrics(Dictionary<string, string> metricOverride)
+        {
+            Dictionary<string, string> metrics = (metricOverride ?? new Dictionary<string, string>())
+                .Where(metric => !string.IsNullOrEmpty(metric.Key) && !string.IsNullOrEmpty(metric.Value)).ToDictionary(metric => metric.Key, metric => metric.Value);
+            if (metricOverride != null && metrics.Count < metricOverride.Count) {
+                Log.Warning("[SessionCountlyService] RecordMetrics, ignoring the metrics without a name or a value.");
+                Log.RecordLogCode("w700");
+            }
+
+            // Unity lets the SDK read the device metrics on the main thread only
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                lock (LockObj) {
+                    if (!_consentService.HasConsent(Consents.Sessions)) {
+                        return;
+                    }
+
+                    _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "metrics", _configuration.metricHelper.BuildMetricJSON(metrics) } });
+                    _ = _requestCountlyHelper.ProcessQueue();
                 }
             });
         }

@@ -151,6 +151,21 @@ namespace Plugins.CountlySDK.Services
             return v;
         }
 
+        /// <summary>
+        /// Cuts the picture URL of the user to its length limit, which is another one than that of the other values.
+        /// </summary>
+        /// <param name="url">URL of the picture, or null</param>
+        /// <returns>the URL that fits the limit</returns>
+        internal string TrimPictureUrl(string url)
+        {
+            if (url != null && url.Length > _configuration.MaxValueSizePicture) {
+                Log.Warning($"[{GetType().Name}][TrimPictureUrl]: Max allowed length of the picture URL is {_configuration.MaxValueSizePicture}. It will be truncated.");
+                url = url.Substring(0, _configuration.MaxValueSizePicture);
+            }
+
+            return url;
+        }
+
         protected IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments)
         {
             return FixSegmentKeysAndValues(segments, null, false);

@@ -235,10 +235,7 @@ namespace Plugins.CountlySDK.Services
                 userDetailsModel.BirthYear = TrimValue("BirthYear", userDetailsModel.BirthYear);
                 userDetailsModel.Organization = TrimValue("Organization", userDetailsModel.Organization);
 
-                if (userDetailsModel.PictureUrl != null && userDetailsModel.PictureUrl.Length > 4096) {
-                    Log.Warning("[" + GetType().Name + "] TrimValue : Max allowed length of 'PictureUrl' is " + _configuration.GetMaxValueSize());
-                    userDetailsModel.PictureUrl = userDetailsModel.PictureUrl.Substring(0, 4096);
-                }
+                userDetailsModel.PictureUrl = TrimPictureUrl(userDetailsModel.PictureUrl);
 
                 userDetailsModel.Custom = FixSegmentKeysAndValues(_configuration.BehaviorSettings.FilterUserProperties(userDetailsModel.Custom));
                 AddToRequestQueue(userDetailsModel, Formatting.Indented);

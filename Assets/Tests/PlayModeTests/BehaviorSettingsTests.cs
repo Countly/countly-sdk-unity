@@ -53,16 +53,16 @@ namespace Assets.Tests.PlayModeTests
         [Test]
         public void Settings_TakeThePlaceOfTheConfiguration()
         {
-            CountlyConfiguration config = TestUtility.CreateBaseConfig().DisableAutomaticCrashReporting().SetUpdateSessionTimerDelay(70);
+            CountlyConfiguration config = TestUtility.CreateBaseConfig().DisableAutomaticCrashReporting().SetUpdateSessionTimerDelay(70).SetRequestDropAgeHours(80);
             config.DisableAutomaticSessionTracking();
             Countly cly = InitSDK(config);
             object[] developer = Values(config);
 
-            Receive(cly, "{\"lkl\":1,\"lvs\":2,\"lsv\":3,\"lbc\":4,\"ltlpt\":5,\"ltl\":6,\"eqs\":7,\"rqs\":8,\"sui\":9,\"acr\":true,\"ast\":true,\"cr\":true}");
-            Assert.AreEqual(new object[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, true, false, true }, Values(config));
+            Receive(cly, "{\"lkl\":1,\"lvs\":2,\"lsv\":3,\"lbc\":4,\"ltlpt\":5,\"ltl\":6,\"eqs\":7,\"rqs\":8,\"dort\":9,\"sui\":10,\"acr\":true,\"ast\":true,\"cr\":true}");
+            Assert.AreEqual(new object[] { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, true, false, true }, Values(config));
 
             Receive(cly, "{}");
-            Assert.AreEqual(new object[] { 128, 256, 100, 100, 30, 200, 100, 1000, 70, false, true, false }, Values(config));
+            Assert.AreEqual(new object[] { 128, 256, 100, 100, 30, 200, 100, 1000, 80, 70, false, true, false }, Values(config));
             Assert.AreEqual(developer, Values(config));
         }
 
@@ -149,7 +149,7 @@ namespace Assets.Tests.PlayModeTests
             BehaviorSettingsModel settings = config.BehaviorSettings;
             Assert.AreEqual(developer, Values(config));
             Assert.AreEqual(new object[] { null, null, null, null, null, null }, new object[] { settings.Tracking, settings.Networking, settings.SessionTracking, settings.ViewTracking, settings.CustomEventTracking, settings.CrashTracking });
-            Assert.AreEqual(new[] { 4, 0, 100 }, new[] { settings.FetchInterval, settings.RequestDropAge, settings.UserPropertyCacheLimit });
+            Assert.AreEqual(new int?[] { 4, null, 100 }, new[] { settings.FetchInterval, settings.RequestDropAge, settings.UserPropertyCacheLimit });
             Assert.IsTrue(settings.AllowsEvent("event") && settings.AllowsUserProperty("event"));
             Assert.AreEqual(1, settings.FilterSegmentation("event", new Dictionary<string, object> { { "a", 1 } }).Count);
             Assert.AreEqual(new object[] { null, 10, 0.5, 24, 60 }, new object[] { settings.BackoffMechanism, settings.BackoffAcceptedTimeout, settings.BackoffQueueShare, settings.BackoffRequestAge, settings.BackoffDuration });
@@ -1073,7 +1073,7 @@ namespace Assets.Tests.PlayModeTests
             return new object[] {
                 config.GetMaxKeyLength(), config.GetMaxValueSize(), config.GetMaxSegmentationValues(), config.GetMaxBreadcrumbCount(),
                 config.GetMaxStackTraceLinesPerThread(), config.GetMaxStackTraceLineLength(), config.GetEventQueueSizeToSend(), config.GetMaxRequestQueueSize(),
-                config.GetUpdateSessionTimerDelay(), config.IsAutomaticCrashReportingEnabled(), config.IsAutomaticSessionTrackingDisabled, config.IsConsentRequired()
+                config.GetRequestDropAgeHours(), config.GetUpdateSessionTimerDelay(), config.IsAutomaticCrashReportingEnabled(), config.IsAutomaticSessionTrackingDisabled, config.IsConsentRequired()
             };
         }
 
