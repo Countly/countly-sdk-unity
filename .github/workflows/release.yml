@@ -65,7 +65,7 @@ jobs:
     needs: package
     if: github.event.pull_request.merged
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 165
     concurrency:
       group: release
       cancel-in-progress: false

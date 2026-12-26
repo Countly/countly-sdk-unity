@@ -11,6 +11,7 @@ on:  # zizmor: ignore[dangerous-triggers] the job reads the pull request's artif
       - "Build and Test"
       - "CodeQL"
       - "Package"
+      - "Operating systems"
       - "Public API changelog"
       - "Public API changes"
       - "Repository checks"

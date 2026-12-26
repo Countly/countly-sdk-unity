@@ -11,13 +11,15 @@ EXPECTED = [
     "Build and Test",
     "CodeQL",
     "Package",
+    "Operating systems",
     "Repository checks",
     "Unity versions",
     "Update from the last release",
 ]
 RUNNING = "running"
 PASSED = "success"
-MINUTES = 60
+# The tests on a Mac can wait long until one is free
+MINUTES = 150
 
 
 def read_results(commit):
