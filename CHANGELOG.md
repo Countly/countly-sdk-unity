@@ -53,6 +53,7 @@
 * Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.
 * Fixed a bug where the battery level of a crash report was sent as a fraction instead of a percentage.
 * Fixed a bug where the breadcrumbs of a crash report were sent again with every later one.
+* Fixed a bug where no crash report arrived from games with a high "Managed Stripping Level".
 * Fixed a bug where the data that an app recorded in its own "OnApplicationQuit" could be lost, and, without automatic sessions, the user properties it set shortly before it went to the background.
 * Fixed a bug where closing a desktop app did not end its session, so that a short session counted as 0 seconds.
 * Fixed a bug where giving or removing the "Sessions" consent did not begin or end the session right away.

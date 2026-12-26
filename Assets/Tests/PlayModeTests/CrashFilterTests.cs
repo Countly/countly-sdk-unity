@@ -219,7 +219,7 @@ namespace Assets.Tests.PlayModeTests
         {
             Countly cly = InitSDK(crash => {
                 // This query fails only when the SDK reads it
-                crash.CrashSegmentation["value"] = new[] { 0 }.Select(number => 1 / number);
+                crash.CrashSegmentation["value"] = new[] { "" }.Select(text => text.Substring(1));
                 if (!isThrownLater) {
                     throw new InvalidOperationException("thrown on purpose");
                 }
