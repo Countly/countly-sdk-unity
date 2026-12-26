@@ -78,6 +78,7 @@
 * Fixed a bug where a device ID change from a background thread was not stored and not sent to the server.
 * Fixed a bug where, on WebGL, the SDK stopped sending data after a pause.
 * Fixed a bug where, on WebGL, requests carried their data in the URL as well as in the body.
+* Fixed a bug where requests that started at the same moment could hold up the background tasks of the app for a few seconds, on devices with few processors.
 * Fixed a bug where an unsent request could be dropped, or the request queue could stop sending after an unexpected network error.
 * Fixed a bug where the server ignored the second of two equal requests from the same millisecond.
 * Fixed a bug where a request that was queued while others were being sent waited for up to a minute.
