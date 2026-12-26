@@ -136,6 +136,7 @@ namespace Plugins.CountlySDK.Models
         public bool RequiresConsent = false;
 
         internal bool AutoSendUserPropertiesOnSessions = true;
+        internal bool IsTempConsentModeEnabled;
 
         internal ISafeIDGenerator SafeViewIDGenerator = null;
         internal ISafeIDGenerator SafeEventIDGenerator = null;
@@ -147,6 +148,7 @@ namespace Plugins.CountlySDK.Models
         internal bool IsLocationDisabled = false;
         internal readonly Dictionary<string, string> CustomNetworkRequestHeaders = new Dictionary<string, string>();
         internal int RequestTimeoutDuration = 30;
+        internal int FailedRequestCooldown = 60;
         internal bool IsRequestCompressionEnabled;
         internal bool IsBackoffMechanismDisabled;
         private bool _isAutomaticSessionTrackingDisabled = false;
@@ -543,6 +545,19 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
+        /// Sets how long the queued requests wait after one of them failed, before it is tried again. By default it is 60 seconds.
+        /// "Countly.Instance.AttemptToSendStoredRequests" tries again right away.
+        /// </summary>
+        /// <param name="seconds">at least 1</param>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration SetFailedRequestCooldown(int seconds)
+        {
+            FailedRequestCooldown = seconds;
+
+            return this;
+        }
+
+        /// <summary>
         /// Compresses the requests with gzip, which saves mobile data. The SDK does this only for a server that says in its answer
         /// with the SDK Behavior Settings that it reads compressed requests, and only when it makes the request smaller.
         /// </summary>
@@ -738,6 +753,22 @@ namespace Plugins.CountlySDK.Models
         public CountlyConfiguration SetRequiresConsent(bool enable)
         {
             RequiresConsent = enable;
+
+            return this;
+        }
+
+        /// <summary>
+        /// Lets the SDK record before the user has decided about the consent. Until the consent is given or removed for all
+        /// features, the SDK records as with consent, but keeps everything in memory and sends nothing. "GiveConsentAll" stores
+        /// and sends what was recorded, "RemoveAllConsent" deletes it. It is lost when the app ends before that. Push, star
+        /// rating, feedback and remote config wait for the consent. The decision is not stored, so give or remove the consent
+        /// after every init. After a device ID change without merge, the next user has not decided yet. This option has an
+        /// effect only while consent is required. With it, consent is given and removed for all features at once only.
+        /// </summary>
+        /// <returns>Modified instance of the CountlyConfiguration</returns>
+        public CountlyConfiguration EnableTempConsentMode()
+        {
+            IsTempConsentModeEnabled = true;
 
             return this;
         }

@@ -70,12 +70,17 @@ namespace Plugins.CountlySDK.Services
 
         /// <summary>
         /// Asks the server for the settings, outside the request queue. Neither the settings nor the consent stop this, as the
-        /// server could not turn networking on again otherwise.
+        /// server could not turn networking on again otherwise. It only waits while the user has not decided about the consent.
         /// </summary>
         internal void Fetch()
         {
             if (_configuration.AreBehaviorSettingsUpdatesDisabled || _configuration.EnableTestMode) {
                 Log.Debug("[BehaviorSettingsCountlyService] Fetch, the updates are disabled.");
+                return;
+            }
+
+            if (_consentService.RunAfterDecision("settings", Fetch)) {
+                Log.Debug("[BehaviorSettingsCountlyService] Fetch, waiting until the user has decided about the consent.");
                 return;
             }
 
@@ -191,6 +196,7 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         private void Use(BehaviorSettingsModel settings)
         {
+            bool wasUndecided = _consentService.IsUndecided;
             BehaviorSettingsModel previous = _configuration.BehaviorSettings;
             bool wasConsentRequired = _configuration.IsConsentRequired();
             bool wereScenesTracked = _configuration.IsAutomaticViewTrackingEnabled;
@@ -200,6 +206,7 @@ namespace Plugins.CountlySDK.Services
             List<Consents> turnedOff = before.Except(after).ToList();
             List<Consents> turnedOn = after.Except(before).ToList();
             bool isProfileAllowed = _consentService.HasConsent(Consents.Users);
+            bool isUndecidedNow = _consentService.IsUndecided && !wasUndecided;
 
             bool canSessionEnd = settings.Tracking != false && _consentService.HasConsent(Consents.Sessions);
             if (_cly.Session.IsSessionInitiated && !canSessionEnd && !turnedOff.Contains(Consents.Sessions)) {
@@ -217,9 +224,16 @@ namespace Plugins.CountlySDK.Services
                     foreach (AbstractBaseService listener in Listeners) {
                         listener.ConsentWillChange(turnedOff, false);
                     }
+                    if (isUndecidedNow) {
+                        _cly.StoreRecordedData();
+                    }
                 } finally {
                     _configuration.BehaviorSettings = settings;
                 }
+            }
+
+            if (wasUndecided && !_consentService.IsUndecided) {
+                _consentService.StoreHeldData();
             }
 
             bool tracksAgain = previous.Tracking == false && settings.Tracking != false;

@@ -26,6 +26,7 @@
 * Added "DisableViewRestartForManualRecording()" configuration option to leave the views stopped when the app comes back from the background.
 * Added "EnableAutomaticViewTracking()" configuration option to record every scene as a view.
 * Added "SetAutomaticViewTrackingExclusions" configuration option to leave out scenes from the automatic view tracking.
+* Added "EnableTempConsentMode()" configuration option to record in memory until the user gives or removes consent.
 * Added "ChangeServerUrl" function in "Countly.Instance" to change the server URL after init.
 * Added "ChangeAppKey" function in "Countly.Instance" to change the app key after init.
 * Added "FlushQueues" function in "Countly.Instance" to clear the request and event queues.
@@ -34,6 +35,8 @@
 * Added "AttemptToSendStoredRequests" function in "Countly.Instance" to send stored requests right away.
 * Added a backoff mechanism, which is enabled by default. After a slow answer of the server, the SDK waits for a minute before it sends more stored requests.
 * Added "DisableBackoffMechanism()" configuration option to turn off the backoff mechanism.
+* Added a cool-down after a failed request. The SDK now waits for 60 seconds before it tries the request again.
+* Added "SetFailedRequestCooldown" configuration option to change this time.
 * Added "AddCustomNetworkRequestHeaders" configuration option, and function in "Countly.Instance", to send HTTP headers of the app with every request.
 * Added "SetRequestTimeoutDuration" configuration option to set how long a request waits for the server.
 * Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.

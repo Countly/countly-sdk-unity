@@ -25,6 +25,7 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         internal TimeSpan RepeatInterval = TimeSpan.FromMinutes(1);
         private const int MaxRememberedCrashes = 1000;
+        private int _visitOfReports;
         private readonly Stopwatch _clock = Stopwatch.StartNew();
         private readonly Dictionary<long, TimeSpan> _reportTimes = new Dictionary<long, TimeSpan>();
         private readonly GlobalCrashFilterCallback _crashFilter;
@@ -115,12 +116,13 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         private void RecordCrashOnMainThread(string message, string stackTrace, IDictionary<string, object> segments, bool nonfatal)
         {
+            int visit = _consentService.Visit;
             if (!_consentService.HasConsent(Consents.Crashes)) {
                 Log.Debug("[CrashReportsCountlyService] RecordCrashOnMainThread, consent is not given, ignoring the request.");
                 return;
             }
 
-            CrashMoment moment = RememberMoment(message);
+            CrashMoment moment = RememberMoment(message, visit);
             // The app can change it before the next frame
             segments = segments == null ? null : new Dictionary<string, object>(segments);
             CountlyMainThreadHandler.Instance.RunOnMainThread(() => RecordCrash(message, stackTrace, segments, nonfatal, moment));
@@ -134,18 +136,20 @@ namespace Plugins.CountlySDK.Services
         /// <param name="stackTrace">the stack trace</param>
         internal void SendAutomaticCrashReport(string message, string stackTrace)
         {
+            int visit = _consentService.Visit;
+            bool isCounted = !_consentService.IsUndecided;
             if (!_configuration.IsAutomaticCrashReportingEnabled() || !_consentService.HasConsent(Consents.Crashes)) {
                 return;
             }
 
             long crash = ((long)(message ?? "").GetHashCode() << 32) | (uint)(stackTrace ?? "").GetHashCode();
-            if (!RememberCrash(crash)) {
+            if (!RememberCrash(crash, visit)) {
                 return;
             }
 
-            CrashMoment moment = RememberMoment(message);
+            CrashMoment moment = RememberMoment(message, visit);
             CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
-                if (!RecordAutomaticCrash(message, stackTrace, moment)) {
+                if (!RecordAutomaticCrash(message, stackTrace, moment, isCounted)) {
                     lock (_reportTimes) {
                         _reportTimes.Remove(crash);
                     }
@@ -155,10 +159,11 @@ namespace Plugins.CountlySDK.Services
 
         /// <summary>
         /// Records an exception that Unity logged. Meanwhile the health check counts no method usage and no log codes; the crash
-        /// itself is counted as a stored number that the health check of the next start reports.
+        /// itself is counted as a stored number that the health check of the next start reports, unless the user had not decided
+        /// about the consent yet.
         /// </summary>
         /// <returns>whether the crash was reported or dropped by the filter</returns>
-        private bool RecordAutomaticCrash(string message, string stackTrace, CrashMoment moment)
+        private bool RecordAutomaticCrash(string message, string stackTrace, CrashMoment moment, bool isCounted)
         {
             if (!_consentService.CheckConsentInternal(Consents.Crashes)) {
                 return false;
@@ -168,7 +173,7 @@ namespace Plugins.CountlySDK.Services
             healthCheck?.StopRecordingForCrash();
             try {
                 bool isRecorded = RecordCrash(message, stackTrace, null, true, moment);
-                if (isRecorded) {
+                if (isRecorded && isCounted) {
                     HealthCheckCountlyService.IncrementAutomaticCrashCount();
                 }
                 return isRecorded;
@@ -182,10 +187,17 @@ namespace Plugins.CountlySDK.Services
         /// forgotten once there are MaxRememberedCrashes of them.
         /// </summary>
         /// <param name="crash">the hash of the message and the stack trace</param>
+        /// <param name="visit">the visit in which the crash happened</param>
         /// <returns>false when the same crash was reported a short time ago</returns>
-        private bool RememberCrash(long crash)
+        private bool RememberCrash(long crash, int visit)
         {
             lock (_reportTimes) {
+                if (visit != _visitOfReports) {
+                    // The reports of the visit before were deleted
+                    _reportTimes.Clear();
+                    _visitOfReports = visit;
+                }
+
                 if (_reportTimes.TryGetValue(crash, out TimeSpan reported) && _clock.Elapsed - reported < RepeatInterval) {
                     return false;
                 }
@@ -208,6 +220,11 @@ namespace Plugins.CountlySDK.Services
             internal bool IsInBackground;
 
             /// <summary>
+            /// The visit in which the crash happened. When its data was deleted since then, the crash is too.
+            /// </summary>
+            internal int Visit;
+
+            /// <summary>
             /// How many times the user had been merged into another one.
             /// </summary>
             internal int Merges;
@@ -218,9 +235,10 @@ namespace Plugins.CountlySDK.Services
         /// main thread needs next, so it does not wait for the SDK lock.
         /// </summary>
         /// <param name="message">the message of the crash. Without one the crash is ignored, and the breadcrumbs stay</param>
-        private CrashMoment RememberMoment(string message)
+        /// <param name="visit">the visit in which the crash happened</param>
+        private CrashMoment RememberMoment(string message, int visit)
         {
-            CrashMoment moment = new CrashMoment { IsInBackground = IsApplicationInBackground };
+            CrashMoment moment = new CrashMoment { IsInBackground = IsApplicationInBackground, Visit = visit };
             if (!string.IsNullOrWhiteSpace(message)) {
                 lock (_crashBreadcrumbs) {
                     moment.Breadcrumbs = _crashBreadcrumbs.ToList();
@@ -244,6 +262,11 @@ namespace Plugins.CountlySDK.Services
 
             lock (LockObj) {
                 Log.Info($"[CrashReportsCountlyService] SendCrashReportAsync, message: [{message}], stackTrace: [{stackTrace}]");
+
+                if (moment.Visit != _consentService.Visit) {
+                    Log.Debug("[CrashReportsCountlyService] SendCrashReportAsync, the user has refused the consent or left since the crash, ignoring it.");
+                    return false;
+                }
 
                 if (IgnoreWhileTrackingIsOff("SendCrashReportAsync", Consents.Crashes) || !_consentService.CheckConsentInternal(Consents.Crashes)) {
                     return false;
@@ -277,7 +300,7 @@ namespace Plugins.CountlySDK.Services
             }
 
             lock (LockObj) {
-                if (report != null && _consentService.CheckConsentInternal(Consents.Crashes)) {
+                if (report != null && moment.Visit == _consentService.Visit && _consentService.CheckConsentInternal(Consents.Crashes)) {
                     // The server moves the data of a merged user, and would create that user again for a later report
                     Dictionary<string, object> baseParams = moment.Merges == _merges ? moment.BaseParams : null;
                     _requestCountlyHelper.AddToRequestQueue(new Dictionary<string, object> { { "crash", report.ToString(Formatting.Indented) } }, baseParams: baseParams);
@@ -355,6 +378,7 @@ namespace Plugins.CountlySDK.Services
         /// <param name="value">a bread crumb for the crash report</param>
         public void AddBreadcrumbs(string value)
         {
+            int visit = _consentService.Visit;
             Log.Info($"[CrashReportsCountlyService] AddBreadcrumbs, value: [{value}]");
             Log.RecordUsage(HealthCheckCountlyService.AreaCrashes, "log");
 
@@ -374,6 +398,10 @@ namespace Plugins.CountlySDK.Services
             string validBreadcrumb = value.Length > _configuration.GetMaxValueSize() ? value.Substring(0, _configuration.GetMaxValueSize()) : value;
 
             lock (_crashBreadcrumbs) {
+                if (visit != _consentService.Visit) {
+                    return;
+                }
+
                 while (_crashBreadcrumbs.Count >= _configuration.GetMaxBreadcrumbCount()) {
                     _crashBreadcrumbs.Dequeue();
                 }
@@ -447,6 +475,11 @@ namespace Plugins.CountlySDK.Services
             if (updatedConsents.Contains(Consents.Crashes) && !newConsentValue) {
                 ClearBreadcrumbs();
             }
+        }
+
+        internal override void ForgetUser()
+        {
+            ClearBreadcrumbs();
         }
         #endregion
     }

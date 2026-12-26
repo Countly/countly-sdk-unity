@@ -36,7 +36,7 @@ namespace Plugins.CountlySDK.Services
                 return false;
             }
 
-            if (_consentService.HasConsent(consent)) {
+            if (_consentService.IsConsentGiven(consent)) {
                 Log.Warning($"[{GetType().Name}] {call}, the server's settings turn tracking off, ignoring the call.");
                 Log.RecordLogCode("w505");
             }
@@ -250,6 +250,12 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         internal virtual void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue) { }
         internal virtual void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action) { }
+
+        /// <summary>
+        /// Called when what was recorded before the user decided about the consent is deleted, and when a user refuses or leaves.
+        /// The feature drops what it still holds of the user. Used with the temporary consent mode only.
+        /// </summary>
+        internal virtual void ForgetUser() { }
     }
 
     internal enum ConsentChangedAction

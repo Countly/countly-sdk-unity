@@ -69,6 +69,8 @@ namespace Assets.Tests.PlayModeTests
 
             yield return new WaitForSecondsRealtime(0.5f);
             cly.AttemptToSendStoredRequests();
+            cly.SendMessage("OnApplicationPause", true);
+            cly.SendMessage("OnApplicationPause", false);
             Queue(1);
             _ = cly.RequestHelper.ProcessQueue();
             yield return new WaitForSecondsRealtime(0.3f);
