@@ -17,6 +17,7 @@ public class TestAppBuild : ITestPlayerBuildModifier, IPostBuildCleanup
     /// </summary>
     public static void Start()
     {
+        // The test runner is already waiting for the first update of the editor
     }
 
     /// <summary>

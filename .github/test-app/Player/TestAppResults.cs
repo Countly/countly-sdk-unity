@@ -51,6 +51,7 @@ public class TestAppResults : ITestRunCallback
     /// </summary>
     public void TestStarted(ITest test)
     {
+        // The results have everything about the test
     }
 
     /// <summary>
@@ -58,5 +59,6 @@ public class TestAppResults : ITestRunCallback
     /// </summary>
     public void TestFinished(ITestResult result)
     {
+        // The results have everything about the test
     }
 }
