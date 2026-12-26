@@ -8,7 +8,8 @@ using UnityEngine.TestRunner;
 [assembly: TestRunCallback(typeof(TestAppResults))]
 
 /// <summary>
-/// Writes the results of the test app to the file of the option "-testResults", as Unity does for tests in the editor.
+/// Writes the results of the test app to the file of the option "-testResults", as Unity does for tests in the editor. An
+/// app on a phone has no options and writes them to "app-results.xml" in its own folder.
 /// </summary>
 public class TestAppResults : ITestRunCallback
 {
@@ -39,10 +40,13 @@ public class TestAppResults : ITestRunCallback
         run.ChildNodes.Add(testResults.ToXml(true));
 
         string[] arguments = Environment.GetCommandLineArgs();
-        string file = Path.GetFullPath(arguments[Array.IndexOf(arguments, "-testResults") + 1]);
-        using (XmlWriter writer = XmlWriter.Create(file, new XmlWriterSettings { Indent = true })) {
+        int option = Array.IndexOf(arguments, "-testResults");
+        string file = option >= 0 ? Path.GetFullPath(arguments[option + 1]) : Path.Combine(Application.persistentDataPath, "app-results.xml");
+        using (XmlWriter writer = XmlWriter.Create(file + ".part", new XmlWriterSettings { Indent = true })) {
             run.WriteTo(writer);
         }
+        // Who waits for the file of a phone must not see a part of it.
+        File.Move(file + ".part", file);
         Application.Quit(testResults.ResultState.Status == TestStatus.Failed ? 2 : 0);
     }
 

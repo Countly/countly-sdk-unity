@@ -115,10 +115,10 @@ namespace Assets.Tests.PlayModeTests
 
             native.OnToken(Token);
             native.OnToken(Token);
-            Assert.AreEqual(Token, TokenRequests(cly).Single()["android_token"]);
+            Assert.AreEqual(Token, TestUtility.PushToken(TokenRequests(cly).Single()));
 
             native.OnToken("push-token-2");
-            Assert.AreEqual(new[] { Token, "push-token-2" }, TokenRequests(cly).Select(r => r["android_token"]).ToArray());
+            Assert.AreEqual(new[] { Token, "push-token-2" }, TokenRequests(cly).Select(TestUtility.PushToken).ToArray());
         }
 
         /// <summary>
@@ -137,7 +137,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(1, TokenRequests(cly).Count);
 
             _ = cly.Device.ChangeDeviceIdWithoutMerge("other_user");
-            Assert.AreEqual(new[] { Token, "", Token }, TokenRequests(cly).Select(r => r["android_token"]).ToArray());
+            Assert.AreEqual(new[] { Token, "", Token }, TokenRequests(cly).Select(TestUtility.PushToken).ToArray());
             Assert.AreEqual(new[] { "push_device", "merged_user", "other_user" }, TokenRequests(cly).Select(r => r["device_id"]).ToArray());
         }
 
@@ -153,19 +153,19 @@ namespace Assets.Tests.PlayModeTests
             StartPush(cly, native);
             cly.Consents.GiveConsent(new[] { Consents.Push });
             native.OnToken(Token);
-            Assert.AreEqual(new[] { Token }, TokenRequests(cly).Select(r => r["android_token"]).ToArray());
+            Assert.AreEqual(new[] { Token }, TokenRequests(cly).Select(TestUtility.PushToken).ToArray());
 
             cly.Consents.RemoveConsent(new[] { Consents.Push });
-            Assert.AreEqual(new[] { Token, "" }, TokenRequests(cly).Select(r => r["android_token"]).ToArray());
+            Assert.AreEqual(new[] { Token, "" }, TokenRequests(cly).Select(TestUtility.PushToken).ToArray());
 
             _ = cly.Device.ChangeDeviceIdWithoutMerge("other_user");
             Assert.AreEqual(2, TokenRequests(cly).Count);
 
             cly.Consents.GiveConsent(new[] { Consents.Push });
-            Assert.AreEqual(new[] { Token, "", Token }, TokenRequests(cly).Select(r => r["android_token"]).ToArray());
+            Assert.AreEqual(new[] { Token, "", Token }, TokenRequests(cly).Select(TestUtility.PushToken).ToArray());
 
             _ = cly.Device.ChangeDeviceIdWithoutMerge("third_user");
-            Assert.AreEqual(new[] { Token, "", Token, "" }, TokenRequests(cly).Select(r => r["android_token"]).ToArray());
+            Assert.AreEqual(new[] { Token, "", Token, "" }, TokenRequests(cly).Select(TestUtility.PushToken).ToArray());
             Assert.AreEqual(new[] { "push_device", "push_device", "other_user", "other_user" }, TokenRequests(cly).Select(r => r["device_id"]).ToArray());
         }
 

@@ -13,11 +13,13 @@ using UnityEngine.TestTools;
 public class TestAppBuild : ITestPlayerBuildModifier, IPostBuildCleanup
 {
     /// <summary>
-    /// Builds nothing, as "-runTests" starts the build. The build action only needs a method to call.
+    /// Sets the project up for the virtual phones of GitHub's computers. It builds nothing, as "-runTests" starts the build.
     /// </summary>
-    public static void Start()
+    public static void SetUp()
     {
-        // The test runner is already waiting for the first update of the editor
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.X86_64;
+        PlayerSettings.iOS.sdkVersion = iOSSdkVersion.SimulatorSDK;
+        PlayerSettings.iOS.simulatorSdkArchitecture = AppleMobileArchitectureSimulator.ARM64;
     }
 
     /// <summary>

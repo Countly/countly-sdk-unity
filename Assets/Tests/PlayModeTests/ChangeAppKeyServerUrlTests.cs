@@ -289,8 +289,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(2, tokenRequests.Count);
             foreach (NameValueCollection request in tokenRequests) {
                 Assert.AreEqual(NewAppKey, request["app_key"]);
-                Assert.AreEqual("FCM", request["token_provider"]);
-                Assert.AreEqual(PushToken, request["android_token"]);
+                Assert.AreEqual(PushToken, TestUtility.PushToken(request));
             }
         }
 

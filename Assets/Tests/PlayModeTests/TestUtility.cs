@@ -1,5 +1,6 @@
 ﻿using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK.Persistance.Entities;
@@ -246,6 +247,14 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The push token in a request, empty when the request removes it. Its parameter has the name of the platform.
+        /// </summary>
+        internal static string PushToken(NameValueCollection request)
+        {
+            return request["android_token"] ?? request["ios_token"];
+        }
+
+        /// <summary>
         /// Cleans up test environment by clearing Countly storage and destroying its instance.
         /// </summary>
         public static void TestCleanup()
@@ -279,7 +288,7 @@ namespace Assets.Tests.PlayModeTests
             if (isStart) {
                 segmentation.Add("start", 1);
             }
-            segmentation.Add("segment", Application.platform.ToString().ToLower());
+            segmentation.Add("segment", Application.platform == RuntimePlatform.IPhonePlayer ? "iOS" : Application.platform.ToString().ToLower());
 
             return segmentation;
         }

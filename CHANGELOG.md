@@ -47,6 +47,7 @@
 * Fixed a bug where no push notification arrived on Android, because Unity left the push library out of the build. It now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed.
+* Fixed a bug where Xcode could not build an iOS app, because the framework "UserNotifications" was missing in the project.
 * Fixed a bug where, on iOS, the app crashed when a notification of another sender opened it, and a tap that opened the closed app was not recorded.
 * Fixed a bug where calls before "Init" threw an exception into the app. They are now ignored with a warning. Use "Countly.Instance.IsSDKInitialized" to check if the SDK has started.
 * Fixed a bug where "Init" threw an exception when the local database was damaged or in use by a second copy of the app.
