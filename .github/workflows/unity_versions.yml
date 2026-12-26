@@ -67,12 +67,13 @@ jobs:
         run: |
           echo "  insecureHttpOption: 2" >> ProjectSettings/ProjectSettings.asset
 
-      # Phones and consoles run games as IL2CPP code, which the editor cannot do.
+      # Phones and consoles run games as IL2CPP code, which the editor cannot do, and many games let Unity remove as much
+      # code as it can.
       - name: Build the test app with IL2CPP
         if: matrix.where == 'an IL2CPP app'
         run: |
-          sed -i 's/^  scriptingBackend: {}$/  scriptingBackend:\n    Standalone: 1/' ProjectSettings/ProjectSettings.asset
-          grep -A 1 '^  scriptingBackend:$' ProjectSettings/ProjectSettings.asset
+          sed -i 's/^  scriptingBackend: {}$/  scriptingBackend:\n    Standalone: 1/; s/^  managedStrippingLevel: {}$/  managedStrippingLevel:\n    Standalone: 3/' ProjectSettings/ProjectSettings.asset
+          grep -A 1 '^  scriptingBackend:$\|^  managedStrippingLevel:$' ProjectSettings/ProjectSettings.asset
 
       - name: Run tests
         id: tests

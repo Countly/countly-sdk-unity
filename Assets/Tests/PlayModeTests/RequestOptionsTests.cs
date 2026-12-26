@@ -253,14 +253,13 @@ namespace Assets.Tests.PlayModeTests
         [UnityTest]
         public IEnumerator Compression_StartsWithTheAnswerOfTheServer()
         {
-            _server.BehaviorSettings = Settings;
-            _server.Hold();
             Countly cly = InitSDK(config => config.EnableRequestCompression().SetParameterTamperingProtectionSalt("salt"));
             yield return TestUtility.Until(() => _server.Count == 1, "the request for the settings");
             Assert.AreEqual("1", _server.Request(0)["gzip"]);
             Send("before", 5000);
-            _server.Release();
             yield return UntilSent();
+            _server.BehaviorSettings = Settings;
+            cly.BehaviorSettings.Fetch();
             yield return UntilCompressed();
 
             Send("long", 5000);
