@@ -383,7 +383,7 @@ namespace Plugins.CountlySDK
             Device = new DeviceIdCountlyService(Configuration, _logHelper, Session, RequestHelper, Events, countlyUtils, Consents);
             BehaviorSettings = new BehaviorSettingsCountlyService(this, Configuration, _logHelper, requestBuilder, Consents);
             RequestHelper.MergeRequestSent += BehaviorSettings.FetchAfterMerge;
-            HealthCheck?.SetConsentProvider(consent => Consents.HasConsent(consent));
+            HealthCheck?.SetConsentProvider(consent => Consents.IsConsentGiven(consent), () => Consents.IsUndecided);
 
             CreateListOfIBaseService();
             RegisterListenersToServices();
@@ -392,6 +392,7 @@ namespace Plugins.CountlySDK
         private async void OnInitialisationComplete()
         {
             lock (lockObj) {
+                Consents.StoreEarlierEvents();
                 IsSDKInitialized = true;
                 _ = Initialization.OnInitialisationComplete();
                 foreach (AbstractBaseService listener in _listeners) {
@@ -453,6 +454,7 @@ namespace Plugins.CountlySDK
 
                 Utils.SetServerUrl(url);
                 SendCatchUpRequests();
+                BehaviorSettings.CancelFetch();
                 BehaviorSettings.Fetch();
                 RemoteConfigs.ServerChanged();
             });
@@ -499,6 +501,7 @@ namespace Plugins.CountlySDK
                 ((ViewCountlyService)Views).StartViewOfScene();
 
                 SendCatchUpRequests();
+                BehaviorSettings.CancelFetch();
                 BehaviorSettings.Fetch();
                 RemoteConfigs.ServerChanged();
             });
@@ -514,6 +517,11 @@ namespace Plugins.CountlySDK
                 _logHelper.Info($"[Countly] FlushQueues, requests: [{RequestHelper._requestRepo.Count}], events: [{Events._eventRepo.Count}]");
                 RequestHelper._requestRepo.Clear();
                 Events._eventRepo.Clear();
+                RequestHelper.DropHeldRequests();
+                Events.DropHeldEvents();
+                if (Consents.IsTempConsentMode && Consents.RequiresConsent) {
+                    RequestHelper.ReleaseWaitingForMerge();
+                }
             });
         }
 
@@ -579,6 +587,17 @@ namespace Plugins.CountlySDK
             lock (lockObj) {
                 action();
             }
+        }
+
+        /// <summary>
+        /// Moves everything that was recorded until now into stored requests, and stores the counters of the health check.
+        /// </summary>
+        internal void StoreRecordedData()
+        {
+            UserProfile.Save();
+            _ = UserDetails.SaveAsync();
+            Events.AddEventsToRequestQueue(all: true);
+            HealthCheck.SaveState();
         }
 
         /// <summary>

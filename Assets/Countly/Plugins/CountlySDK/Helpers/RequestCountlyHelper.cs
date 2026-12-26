@@ -56,6 +56,7 @@ namespace Plugins.CountlySDK.Helpers
         private readonly CountlyConfiguration _config;
         private readonly RequestBuilder _requestBuilder;
         internal readonly RequestRepository _requestRepo;
+        private readonly RequestRepository _heldRequests;
         private readonly MonoBehaviour _monoBehaviour;
         private readonly CountlyMainThreadHandler _mainThread;
         private readonly int countlyRequestRemoveLimit = 100;
@@ -72,11 +73,30 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         internal event Action MergeRequestSent;
 
+        /// <summary>
+        /// Tells what waits for a merge request that it does not have to, as the app has removed that request from the queue.
+        /// </summary>
+        internal void ReleaseWaitingForMerge()
+        {
+            MergeRequestSent?.Invoke();
+        }
+
+        /// <summary>
+        /// Tells whether the user still has to decide about the consent. New requests are held in memory then, and not sent.
+        /// </summary>
+        internal Func<bool> IsUndecided { private get; set; } = () => false;
+
+        /// <summary>
+        /// The queue that new requests go to.
+        /// </summary>
+        private RequestRepository CurrentQueue => IsUndecided() ? _heldRequests : _requestRepo;
+
         internal RequestCountlyHelper(CountlyConfiguration config, CountlyLogHelper log, CountlyUtils countlyUtils, RequestBuilder requestBuilder, RequestRepository requestRepo, MonoBehaviour monoBehaviour)
         {
             Log = log;
             _config = config;
             _requestRepo = requestRepo;
+            _heldRequests = new RequestRepository(null, log);
             _countlyUtils = countlyUtils;
             _requestBuilder = requestBuilder;
             _monoBehaviour = monoBehaviour;
@@ -104,23 +124,44 @@ namespace Plugins.CountlySDK.Helpers
                 return;
             }
 
-            if (_requestRepo.Count >= _config.GetMaxRequestQueueSize() && _config.BehaviorSettings.RequestDropAge > 0) {
-                int tooOld = _requestRepo.RemoveWhere(IsTooOld);
+            RequestRepository queue = CurrentQueue;
+            if (queue.Count >= _config.GetMaxRequestQueueSize() && _config.BehaviorSettings.RequestDropAge > 0) {
+                int tooOld = queue.RemoveWhere(IsTooOld);
                 if (tooOld > 0) {
                     Log.Warning($"[RequestCountlyHelper] AddRequestToQueue, Request Queue is full. Dropped the requests that are older than the server's settings allow: [{tooOld}]");
                     Log.RecordLogCode("w330", tooOld);
                 }
             }
 
-            if (_requestRepo.Count >= _config.GetMaxRequestQueueSize()) {
+            if (queue.Count >= _config.GetMaxRequestQueueSize()) {
                 // Calculate how many items need to be removed from the queue to accommodate the new request.
-                int exceedAmount = _requestRepo.Count - _config.GetMaxRequestQueueSize();
+                int exceedAmount = queue.Count - _config.GetMaxRequestQueueSize();
                 int removeAmount = Mathf.Min(exceedAmount, countlyRequestRemoveLimit) + 1;
                 Log.Warning("[RequestCountlyHelper] AddRequestToQueue, Request Queue is full. Dropping the oldest request.");
-                Log.RecordLogCode("w310", _requestRepo.RemoveOldest(removeAmount));
+                Log.RecordLogCode("w310", queue.RemoveOldest(removeAmount));
             }
 
-            _requestRepo.Enqueue(request);
+            queue.Enqueue(request);
+        }
+
+        /// <summary>
+        /// Moves the held requests behind the stored ones. When they do not fit together, the oldest requests go.
+        /// </summary>
+        internal void StoreHeldRequests()
+        {
+            int dropped = _requestRepo.TakeOver(_heldRequests, _config.GetMaxRequestQueueSize());
+            if (dropped > 0) {
+                Log.Warning($"[RequestCountlyHelper] StoreHeldRequests, Request Queue is full. Dropped the oldest requests: [{dropped}]");
+                Log.RecordLogCode("w310", dropped);
+            }
+        }
+
+        /// <summary>
+        /// Deletes the held requests.
+        /// </summary>
+        internal void DropHeldRequests()
+        {
+            _heldRequests.Clear();
         }
 
         /// <summary>
@@ -292,27 +333,30 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Replaces the app key of every queued request with the current app key.
+        /// Replaces the app key of every queued or held request with the current app key.
         /// </summary>
         internal void ReplaceAllAppKeysInQueue()
         {
             string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
 
-            foreach (CountlyRequestModel request in _requestRepo.Snapshot()) {
-                request.RequestData = string.Join("&", request.RequestData.Split('&')
-                    .Select(param => param.StartsWith("app_key=") ? appKeyParam : param));
-                _requestRepo.Update(request);
+            foreach (RequestRepository queue in new[] { _requestRepo, _heldRequests }) {
+                foreach (CountlyRequestModel request in queue.Snapshot()) {
+                    request.RequestData = string.Join("&", request.RequestData.Split('&')
+                        .Select(param => param.StartsWith("app_key=") ? appKeyParam : param));
+                    queue.Update(request);
+                }
             }
         }
 
         /// <summary>
-        /// Removes the queued requests whose app key is not the current app key.
+        /// Removes the queued and held requests whose app key is not the current app key.
         /// </summary>
         /// <returns>number of removed requests</returns>
         internal int RemoveDifferentAppKeysFromQueue()
         {
             string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
-            return _requestRepo.RemoveWhere(request => !request.RequestData.Split('&').Contains(appKeyParam));
+            Func<CountlyRequestModel, bool> isOfOtherApp = request => !request.RequestData.Split('&').Contains(appKeyParam);
+            return _requestRepo.RemoveWhere(isOfOtherApp) + _heldRequests.RemoveWhere(isOfOtherApp);
         }
 
         /// <summary>

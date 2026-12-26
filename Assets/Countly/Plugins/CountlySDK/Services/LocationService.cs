@@ -185,15 +185,20 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         private void OnLocationConsentRemoved()
         {
-            City = null;
-            Location = null;
-            IPAddress = null;
-            CountryCode = null;
+            ForgetUser();
 
             _ = SendRequestWithEmptyLocation();
         }
 
         #region override Methods
+        internal override void ForgetUser()
+        {
+            City = null;
+            Location = null;
+            IPAddress = null;
+            CountryCode = null;
+        }
+
         internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
             if (action != ConsentChangedAction.DeviceIDChangedNotMerged && updatedConsents.Contains(Consents.Location) && !newConsentValue) {

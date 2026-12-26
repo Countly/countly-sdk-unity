@@ -70,7 +70,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
         public override void Clear()
         {
             base.Clear();
-            _segmentDao.RemoveAll();
+            _segmentDao?.RemoveAll();
         }
     }
 }

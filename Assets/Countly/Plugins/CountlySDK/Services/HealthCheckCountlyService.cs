@@ -41,6 +41,7 @@ namespace Plugins.CountlySDK.Services
         private readonly Dictionary<string, int> _logCodes = new Dictionary<string, int>();
         private volatile bool _recordingStoppedForCrash;
         private Func<Consents, bool> _consentGiven;
+        private Func<bool> _isUndecided = () => false;
         private bool _healthCheckSent;
         private int _waitingSaves;
 
@@ -67,9 +68,12 @@ namespace Plugins.CountlySDK.Services
         /// <summary>
         /// Sets which feature has consent now; true for every feature while no consent is required.
         /// </summary>
-        internal void SetConsentProvider(Func<Consents, bool> consentGiven)
+        /// <param name="consentGiven">tells whether a feature has consent</param>
+        /// <param name="isUndecided">tells whether the user still has to decide about the consent, so that nothing is stored</param>
+        internal void SetConsentProvider(Func<Consents, bool> consentGiven, Func<bool> isUndecided)
         {
             _consentGiven = consentGiven;
+            _isUndecided = isUndecided;
         }
 
         private void SetupInitialCounters(string initialState)
@@ -404,10 +408,15 @@ namespace Plugins.CountlySDK.Services
 
         /// <summary>
         /// Stores the counters in PlayerPrefs, on the main thread, as PlayerPrefs can only be used there. A call from another
-        /// thread does nothing while the save of an earlier one still waits for the next frame.
+        /// thread does nothing while the save of an earlier one still waits for the next frame. Nor does a call while the user
+        /// has not decided about the consent.
         /// </summary>
         internal void SaveState()
         {
+            if (_isUndecided()) {
+                return;
+            }
+
             if (!CountlyMainThreadHandler.Instance.IsMainThread() && Interlocked.Exchange(ref _waitingSaves, 1) == 1) {
                 return;
             }
@@ -478,6 +487,11 @@ namespace Plugins.CountlySDK.Services
         {
             if (!configuration.IsHealthCheckEnabled()) {
                 _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, the health check is disabled, nothing is sent");
+                return;
+            }
+
+            if (consents.RunAfterDecision("health check", () => RunOnMainThread(() => _ = SendHealthCheckAsync(configuration, requestHelper, consents)))) {
+                _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, waiting until the user has decided about the consent");
                 return;
             }
 

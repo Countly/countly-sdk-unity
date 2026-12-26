@@ -42,7 +42,9 @@ namespace Plugins.CountlySDK.Services
         public void SetCustomUserDetails(Dictionary<string, object> customDetail)
         {
             Log.Info("[UserDetailsCountlyService] SetCustomUserDetails," + (customDetail != null));
-            AddCustomDetailToRequestQueue(_configuration.BehaviorSettings.FilterUserProperties(customDetail));
+            lock (LockObj) {
+                AddCustomDetailToRequestQueue(_configuration.BehaviorSettings.FilterUserProperties(customDetail));
+            }
         }
 
         /// <summary>
@@ -62,7 +64,9 @@ namespace Plugins.CountlySDK.Services
         public void Set(string key, string value)
         {
             Log.Info("[UserDetailsCountlyService] Set," + "key:[" + key + "]" +  " value:[" + value + "]");
-            SetInternal(key, value);
+            lock (LockObj) {
+                SetInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -73,7 +77,9 @@ namespace Plugins.CountlySDK.Services
         public void SetOnce(string key, string value)
         {
             Log.Info("[UserDetailsCountlyService] SetOnce," + "key:[" + key + "]" +  " value:[" + value + "]");
-            SetOnceInternal(key, value);
+            lock (LockObj) {
+                SetOnceInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -83,7 +89,9 @@ namespace Plugins.CountlySDK.Services
         public void Increment(string key)
         {
             Log.Info("[UserDetailsCountlyService] Increment," + "key:[" + key + "]");
-            IncrementInternal(key, 1);
+            lock (LockObj) {
+                IncrementInternal(key, 1);
+            }
         }
 
         /// <summary>
@@ -94,7 +102,9 @@ namespace Plugins.CountlySDK.Services
         public void IncrementBy(string key, double value)
         {
             Log.Info("[UserDetailsCountlyService] IncrementBy," + "key:[" + key + "]" +  " value:[" + value + "]");
-            IncrementInternal(key, value);
+            lock (LockObj) {
+                IncrementInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -105,7 +115,9 @@ namespace Plugins.CountlySDK.Services
         public void Multiply(string key, double value)
         {
             Log.Info("[UserDetailsCountlyService] Multiply," + "key:[" + key + "]" +  " value:[" + value + "]");
-            MultiplyInternal(key, value);
+            lock (LockObj) {
+                MultiplyInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -116,7 +128,9 @@ namespace Plugins.CountlySDK.Services
         public void Max(string key, double value)
         {
             Log.Info("[UserDetailsCountlyService] Max," + "key:[" + key + "]" +  " value:[" + value + "]");
-            MaxInternal(key, value);
+            lock (LockObj) {
+                MaxInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -127,7 +141,9 @@ namespace Plugins.CountlySDK.Services
         public void Min(string key, double value)
         {
             Log.Info("[UserDetailsCountlyService] Min," + "key:[" + key + "]" +  " value:[" + value + "]");
-            MinInternal(key, value);
+            lock (LockObj) {
+                MinInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -139,7 +155,9 @@ namespace Plugins.CountlySDK.Services
         public void Push(string key, string[] value)
         {
             Log.Info("[UserDetailsCountlyService] Push," + "key:[" + key + "]" +  " value:[" + value + "]");
-            PushInternal(key, value);
+            lock (LockObj) {
+                PushInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -151,7 +169,9 @@ namespace Plugins.CountlySDK.Services
         public void PushUnique(string key, string[] value)
         {
             Log.Info("[UserDetailsCountlyService] PushUnique," + "key:[" + key + "]" +  " value:[" + value + "]");
-            PushUniqueInternal(key, value);
+            lock (LockObj) {
+                PushUniqueInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -162,7 +182,9 @@ namespace Plugins.CountlySDK.Services
         public void Pull(string key, string[] value)
         {
             Log.Info("[UserDetailsCountlyService] Pull," + "key:[" + key + "]" +  " value:[" + value + "]");
-            PullInternal(key, value);
+            lock (LockObj) {
+                PullInternal(key, value);
+            }
         }
 
         /// <summary>
@@ -511,6 +533,11 @@ namespace Plugins.CountlySDK.Services
         internal override void DeviceIdWillChange()
         {
             _ = SaveAsyncInternal();
+            ForgetUser();
+        }
+
+        internal override void ForgetUser()
+        {
             CustomDataProperties = new Dictionary<string, object>();
         }
         #endregion

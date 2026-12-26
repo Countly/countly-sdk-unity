@@ -14,6 +14,12 @@ namespace Plugins.CountlySDK.Services
         private string _token;
         private TestMode? _mode;
         private bool _isDeviceRegistered;
+
+        /// <summary>
+        /// The base parameters of the user for whom the server has the token, with the temporary consent mode only. Null while the
+        /// server has no token of this run.
+        /// </summary>
+        private Dictionary<string, object> _tokenOwner;
         private readonly RequestCountlyHelper _requestCountlyHelper;
         private readonly INotificationsService _notificationsService;
         private readonly NotificationsCallbackService _notificationsCallbackService;
@@ -91,6 +97,9 @@ namespace Plugins.CountlySDK.Services
             }
 
             _requestCountlyHelper.AddToRequestQueue(TokenParams(Application.platform, mode.Value, token));
+            if (_consentService.IsTempConsentMode) {
+                _tokenOwner = Countly.Instance.Utils.GetBaseParams();
+            }
             await _requestCountlyHelper.ProcessQueue();
         }
 
@@ -139,16 +148,26 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Sends an empty token, with which the server takes the token away from the current user.
+        /// Sends an empty token, with which the server takes the token away from the current user. With the temporary consent
+        /// mode the user can change while nothing is sent, so the token is taken away from the user who has it, once the next
+        /// one has decided.
         /// </summary>
         private void ClearToken()
         {
-            if (_token == null) {
+            if (_token == null || _consentService.IsUndecided || (_consentService.IsTempConsentMode && _tokenOwner == null)) {
                 return;
             }
 
             Log.Debug("[PushCountlyService] ClearToken");
-            _requestCountlyHelper.AddToRequestQueue(TokenParams(Application.platform, _mode.Value, ""));
+            Dictionary<string, object> baseParams = null;
+            if (_tokenOwner != null) {
+                baseParams = Countly.Instance.Utils.GetBaseParams();
+                foreach (string param in new[] { "app_key", "device_id", "t" }) {
+                    baseParams[param] = _tokenOwner[param];
+                }
+                _tokenOwner = null;
+            }
+            _requestCountlyHelper.AddToRequestQueue(TokenParams(Application.platform, _mode.Value, ""), baseParams: baseParams);
             _ = _requestCountlyHelper.ProcessQueue();
         }
 
@@ -206,6 +225,8 @@ namespace Plugins.CountlySDK.Services
         {
             if (!merged) {
                 ResendToken();
+            } else if (_tokenOwner != null && !_consentService.IsUndecided) {
+                _tokenOwner = Countly.Instance.Utils.GetBaseParams();
             }
         }
         #endregion

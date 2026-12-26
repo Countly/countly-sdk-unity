@@ -97,6 +97,31 @@ namespace Plugins.iBoxDB
         }
 
         /// <summary>
+        /// Saves entities in one transaction, so that either all of them are stored or none.
+        /// </summary>
+        /// <param name="entities">the entities to save</param>
+        /// <returns>true if they were saved</returns>
+        internal bool SaveMany(List<TEntity> entities)
+        {
+            try {
+                using (IBox box = Auto.Cube()) {
+                    foreach (TEntity entity in entities) {
+                        box[Table].Insert(entity);
+                    }
+                    CommitResult result = box.Commit();
+                    if (result.Equals(CommitResult.OK)) {
+                        return true;
+                    }
+                    Log.Info("[Dao] SaveMany: commit result: [" + result.GetErrorMsg(box) + "]");
+                }
+            } catch (Exception ex) {
+                Log.Error("[Dao] SaveMany: Couldn't complete db operation, [" + ex.Message + "]");
+            }
+
+            return false;
+        }
+
+        /// <summary>
         /// Removes entities in one transaction, which is much faster than one by one.
         /// </summary>
         /// <param name="ids">IDs of the entities to remove</param>
