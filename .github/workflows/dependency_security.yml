@@ -39,8 +39,11 @@ jobs:
           gradle --quiet --no-daemon --init-script "$PWD/.github/package-test/maven-mirror.init.gradle" -p .github/android-libraries list > parts/android-libraries.txt
 
       - name: List all parts
-        run: python3 .github/scripts/make_sbom.py --libraries parts/android-libraries.txt parts/countly-unity-sdk.cdx.json
+        run: |
+          python3 .github/scripts/make_package.py "$RUNNER_TEMP/countly.unitypackage"
+          python3 .github/scripts/make_sbom.py --libraries parts/android-libraries.txt --package "$RUNNER_TEMP/countly.unitypackage" parts/countly-unity-sdk.cdx.json
 
+      # A release gets the same list, with the hash of its package.
       - name: Check the format of the list
         run: |
           curl -sSfL -o "$RUNNER_TEMP/cyclonedx" https://github.com/CycloneDX/cyclonedx-cli/releases/download/v0.33.1/cyclonedx-linux-x64
