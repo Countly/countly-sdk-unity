@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -21,7 +22,7 @@ namespace Plugins.CountlySDK.Services
         internal bool RequiresConsent => _configuration.IsConsentRequired();
         internal readonly RequestCountlyHelper _requestCountlyHelper;
         private Dictionary<string, Consents[]> _countlyConsentGroups;
-        internal readonly Dictionary<Consents, bool> CountlyConsents;
+        internal readonly ConcurrentDictionary<Consents, bool> CountlyConsents;
 
         /// <summary>
         /// Whether the app lets the SDK record before the user has decided about the consent.
@@ -56,7 +57,7 @@ namespace Plugins.CountlySDK.Services
             }
 
             _requestCountlyHelper = requestCountlyHelper;
-            CountlyConsents = new Dictionary<Consents, bool>();
+            CountlyConsents = new ConcurrentDictionary<Consents, bool>();
             _countlyConsentGroups = new Dictionary<string, Consents[]>(_configuration.ConsentGroups);
 
             IsTempConsentMode = _configuration.IsTempConsentModeEnabled;
@@ -147,13 +148,13 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Returns the raw consent value as it is stored internally
+        /// Returns the raw consent value as it is stored internally. A crash on another thread asks for it without the SDK lock
         /// </summary>
         /// <param name="consent"></param>
         /// <returns></returns>
         internal bool CheckConsentRawValue(Consents consent)
         {
-            return CountlyConsents.ContainsKey(consent) && CountlyConsents[consent];
+            return CountlyConsents.TryGetValue(consent, out bool isGiven) && isGiven;
         }
 
         /// <summary>

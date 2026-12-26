@@ -51,10 +51,12 @@
 * Fixed a bug where some invalid values, such as a null breadcrumb, threw an exception into the app.
 * Fixed a bug where a call could throw an exception into the app while a full request queue was being sent.
 * Fixed a bug where an invalid server URL was not reported at init, and where no data arrived when the URL ended with several "/" characters.
+* Fixed a bug where exceptions on another thread, for example during a download, and exceptions while the app had no focus were not reported.
 * Fixed a bug where an exception thrown on every frame was reported on every frame. It is now reported once per minute.
 * Fixed a bug where errors reported with "SendCrashReportAsync" could be lost, for example when they came from a background thread or had no stack trace.
 * Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.
 * Fixed a bug where the battery level of a crash report was sent as a fraction instead of a percentage.
+* Fixed a bug where the server could not read whether the device was online, or the app in the background, during a crash.
 * Fixed a bug where the breadcrumbs of a crash report were sent again with every later one.
 * Fixed a bug where no crash report arrived from games with a high "Managed Stripping Level".
 * Fixed a bug where the data that an app recorded in its own "OnApplicationQuit" could be lost, and, without automatic sessions, the user properties it set shortly before it went to the background.

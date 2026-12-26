@@ -1255,8 +1255,26 @@ namespace Assets.Tests.PlayModeTests
         [TestCase("a yes and another user", "begin, consent given, end, begin, consent given")]
         public void CrashOfAnotherThread_BelongsToItsUser(string meanwhile, string expected)
         {
+            CheckCrashOfAnotherThread(() => Crash("broken_shop"), meanwhile, expected);
+        }
+
+        /// <summary>
+        /// The same for an exception that Unity logs on another thread.
+        /// </summary>
+        [TestCase("nothing", "begin, crash broken_shop, consent given")]
+        [TestCase("a yes", "begin, consent given, crash broken_shop")]
+        [TestCase("a no", "consent refused, location erased, consent given, begin")]
+        [TestCase("another user", "begin, consent given")]
+        [TestCase("a yes and another user", "begin, consent given, end, begin, consent given")]
+        public void ExceptionOfAnotherThread_BelongsToItsUser(string meanwhile, string expected)
+        {
+            CheckCrashOfAnotherThread(() => Cly.CrashReports.SendAutomaticCrashReport("broken_shop", "Shop.Update ()"), meanwhile, expected);
+        }
+
+        private void CheckCrashOfAnotherThread(Action crash, string meanwhile, string expected)
+        {
             Start(Config(NoServer));
-            OnAnotherThread(() => Crash("broken_shop"));
+            OnAnotherThread(crash);
             if (meanwhile.StartsWith("a yes", StringComparison.Ordinal)) {
                 GiveAll();
             }
@@ -1276,8 +1294,8 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// An error that another thread reports after a no is dropped, also when the user says yes before the main thread gets to
-        /// it.
+        /// An error or an exception of another thread after a no is dropped, also when the user says yes before the main thread
+        /// gets to it.
         /// </summary>
         [Test]
         public void CrashOfAnotherThread_AfterANoIsDropped()
@@ -1285,6 +1303,7 @@ namespace Assets.Tests.PlayModeTests
             Start(Config(NoServer));
             RemoveAll();
             OnAnotherThread(() => Crash("broken_shop"));
+            OnAnotherThread(() => Cly.CrashReports.SendAutomaticCrashReport("broken_shop", "Shop.Update ()"));
             GiveAll();
             RunAFrame();
 
