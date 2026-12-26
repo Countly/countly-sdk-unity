@@ -148,10 +148,10 @@ namespace Plugins.CountlySDK.Helpers
             }
 
             RequestRepository queue = CurrentQueue;
-            if (queue.Count >= _config.GetMaxRequestQueueSize() && _config.BehaviorSettings.RequestDropAge > 0) {
+            if (queue.Count >= _config.GetMaxRequestQueueSize() && _config.GetRequestDropAgeHours() > 0) {
                 int tooOld = queue.RemoveWhere(IsTooOld);
                 if (tooOld > 0) {
-                    Log.Warning($"[RequestCountlyHelper] AddRequestToQueue, Request Queue is full. Dropped the requests that are older than the server's settings allow: [{tooOld}]");
+                    Log.Warning($"[RequestCountlyHelper] AddRequestToQueue, Request Queue is full. Dropped the requests that are older than [{_config.GetRequestDropAgeHours()}] hours: [{tooOld}]");
                     Log.RecordLogCode("w330", tooOld);
                 }
             }
@@ -255,7 +255,7 @@ namespace Plugins.CountlySDK.Helpers
                 }
 
                 if (IsTooOld(reqModel)) {
-                    Log.Warning("[RequestCountlyHelper] SendQueuedRequests, dropping a request that is older than the server's settings allow.");
+                    Log.Warning($"[RequestCountlyHelper] SendQueuedRequests, dropping a request that is older than [{_config.GetRequestDropAgeHours()}] hours.");
                     Log.RecordLogCode("w330");
                     _requestRepo.RemoveFirst(reqModel);
                     continue;
@@ -324,11 +324,11 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Whether a request is older than the server's settings allow. A request without a timestamp never is.
+        /// Whether a request is older than the server's settings or the configuration allow. A request without a timestamp never is.
         /// </summary>
         private bool IsTooOld(CountlyRequestModel request)
         {
-            int maxHours = _config.BehaviorSettings.RequestDropAge;
+            int maxHours = _config.GetRequestDropAgeHours();
             return maxHours > 0 && IsOlderThan(request, maxHours);
         }
 

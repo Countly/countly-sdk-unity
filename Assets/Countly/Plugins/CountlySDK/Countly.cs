@@ -134,6 +134,7 @@ namespace Plugins.CountlySDK
         #region SDK limit defaults
         internal const int MaxKeyLengthDefault = 128;
         internal const int MaxValueSizeDefault = 256;
+        internal const int MaxValueSizePictureDefault = 4096;
         internal const int MaxSegmentationValuesDefault = 100;
         internal const int MaxBreadcrumbCountDefault = 100;
         internal const int MaxStackTraceLinesPerThreadDefault = 30;
@@ -292,6 +293,18 @@ namespace Plugins.CountlySDK
                     _logHelper.RecordLogCode("w121");
                 }
                 _logHelper.Info($"[Countly] InitInternal, 'maxValueSize' overridden: [{configuration.GetMaxValueSize()}]");
+            }
+
+            if (configuration.MaxValueSizePicture < 1) {
+                _logHelper.Warning($"[Countly] InitInternal, 'maxValueSizePicture' provided is less than 1: [{configuration.MaxValueSizePicture}]. Using the default: [{MaxValueSizePictureDefault}].");
+                _logHelper.RecordLogCode("w121");
+                configuration.SetMaxValueSizePicture(MaxValueSizePictureDefault);
+            }
+
+            if (configuration.RequestDropAgeHours < 0) {
+                _logHelper.Warning($"[Countly] InitInternal, 'requestDropAgeHours' provided is less than 0: [{configuration.RequestDropAgeHours}]. Keeping every request.");
+                _logHelper.RecordLogCode("w121");
+                configuration.SetRequestDropAgeHours(0);
             }
 
             if (configuration.GetMaxSegmentationValues() != MaxSegmentationValuesDefault) {
@@ -561,6 +574,20 @@ namespace Plugins.CountlySDK
                 Events.AddEventsToRequestQueue();
                 RequestHelper.EndCooldown();
                 _ = RequestHelper.ProcessQueue();
+            });
+        }
+
+        /// <summary>
+        /// Sends the device metrics without a session, for example after the player changed the language, so that the user profile
+        /// on the server has the new values. While consent is required, it needs the "Sessions" consent.
+        /// </summary>
+        /// <param name="metricOverride">metrics that win over the ones of the SDK and of "SetMetricOverride", only for this call. An
+        /// entry without a name or a value is ignored.</param>
+        public void RecordMetrics(Dictionary<string, string> metricOverride = null)
+        {
+            RunIfInitialized(nameof(RecordMetrics), () => {
+                _logHelper.Info($"[Countly] RecordMetrics, metricOverride: [{(metricOverride == null ? "null" : string.Join(", ", metricOverride.Keys))}]");
+                Session.RecordMetrics(metricOverride);
             });
         }
 

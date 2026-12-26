@@ -134,6 +134,16 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         public string buildMetricJSON()
         {
+            return BuildMetricJSON(new Dictionary<string, string>());
+        }
+
+        /// <summary>
+        /// Generates the JSON of the metrics for one request.
+        /// </summary>
+        /// <param name="requestMetrics">the values that win over the default and the overridden metrics</param>
+        /// <returns>the JSON of all metrics</returns>
+        internal string BuildMetricJSON(Dictionary<string, string> requestMetrics)
+        {
             Dictionary<string, string> metrics = new Dictionary<string, string>
             {
                 { "_os", OS },
@@ -152,6 +162,10 @@ namespace Plugins.CountlySDK.Helpers
                         metrics[kvp.Key] = kvp.Value;
                     }
                 }
+            }
+
+            foreach (KeyValuePair<string, string> metric in requestMetrics) {
+                metrics[metric.Key] = metric.Value;
             }
 
             return JsonConvert.SerializeObject(metrics, Formatting.Indented,

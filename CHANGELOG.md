@@ -39,6 +39,9 @@
 * Added "SetFailedRequestCooldown" configuration option to change this time.
 * Added "AddCustomNetworkRequestHeaders" configuration option, and function in "Countly.Instance", to send HTTP headers of the app with every request.
 * Added "SetRequestTimeoutDuration" configuration option to set how long a request waits for the server.
+* Added "SetRequestDropAgeHours" configuration option to drop stored requests that are older than the given time.
+* Added "SetMaxValueSizePicture" configuration option to set the maximum length of the user's picture URL. By default it is 4096.
+* Added "RecordMetrics" function in "Countly.Instance" to send the device metrics without a session.
 * Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.
 * Changed the default icon of push notifications on Android to a bell.
 * Fixed a bug where no push notification arrived on Android, because Unity left the push library out of the build. It now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.

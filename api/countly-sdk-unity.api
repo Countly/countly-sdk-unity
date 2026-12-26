@@ -104,6 +104,7 @@ Plugins.CountlySDK.Countly.Instance property Countly { get; } static
 Plugins.CountlySDK.Countly.IsSDKInitialized property bool { get; }
 Plugins.CountlySDK.Countly.Location property Services.LocationService { get; }
 Plugins.CountlySDK.Countly.Notifications property NotificationsCallbackService { get; set; }
+Plugins.CountlySDK.Countly.RecordMetrics(Dictionary<string, string> = ...) method void
 Plugins.CountlySDK.Countly.RemoteConfigs property RemoteConfigCountlyService { get; }
 Plugins.CountlySDK.Countly.RemoveDifferentAppKeysFromQueue() method void
 Plugins.CountlySDK.Countly.ReplaceAllAppKeysInQueueWithCurrentAppKey() method void
@@ -294,9 +295,11 @@ Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxSegmentationValues(int) met
 Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxStackTraceLineLength(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxStackTraceLinesPerThread(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxValueSize(int) method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.SetMaxValueSizePicture(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetMetricOverride(Dictionary<string, string>) method void
 Plugins.CountlySDK.Models.CountlyConfiguration.SetNotificationMode(TestMode) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetParameterTamperingProtectionSalt(string) method CountlyConfiguration
+Plugins.CountlySDK.Models.CountlyConfiguration.SetRequestDropAgeHours(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetRequestTimeoutDuration(int) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetRequiresConsent(bool) method CountlyConfiguration
 Plugins.CountlySDK.Models.CountlyConfiguration.SetSDKBehaviorSettings(string) method CountlyConfiguration

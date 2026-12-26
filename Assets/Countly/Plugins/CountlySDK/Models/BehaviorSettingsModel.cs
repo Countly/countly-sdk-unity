@@ -45,9 +45,9 @@ namespace Plugins.CountlySDK.Models
         internal readonly int FetchInterval;
 
         /// <summary>
-        /// Age in hours at which a request is dropped instead of sent, 0 to send every request.
+        /// Age in hours at which a request is dropped instead of sent, 0 to send every request, null when the settings do not have it.
         /// </summary>
-        internal readonly int RequestDropAge;
+        internal readonly int? RequestDropAge;
 
         /// <summary>
         /// Number of pending user property changes at which the SDK saves them.
@@ -115,7 +115,7 @@ namespace Plugins.CountlySDK.Models
             MaxStackTraceLineLength = ReadNumber(settings, "ltl", 1, log);
 
             FetchInterval = ReadNumber(settings, "scui", 1, log) ?? 4;
-            RequestDropAge = ReadNumber(settings, "dort", 0, log) ?? 0;
+            RequestDropAge = ReadNumber(settings, "dort", 0, log);
             UserPropertyCacheLimit = ReadNumber(settings, "upcl", 1, log) ?? 100;
 
             BackoffMechanism = ReadSwitch(settings, "bom", log);
