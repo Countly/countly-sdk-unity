@@ -115,7 +115,10 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 _isDisabledByApp = true;
-                ClearValues();
+                City = null;
+                Location = null;
+                IPAddress = null;
+                CountryCode = null;
 
                 if (!IsLocationDisabled) {
                     Log.Debug("[LocationService] DisableLocation, the server's settings keep the location on.");
@@ -177,7 +180,8 @@ namespace Plugins.CountlySDK.Services
             await Task.CompletedTask;
         }
 
-        private void ClearValues()
+        #region override Methods
+        internal override void ForgetUser()
         {
             City = null;
             Location = null;
@@ -185,11 +189,10 @@ namespace Plugins.CountlySDK.Services
             CountryCode = null;
         }
 
-        #region override Methods
         internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
             if (updatedConsents.Contains(Consents.Location) && !newConsentValue) {
-                ClearValues();
+                ForgetUser();
 
                 // An empty "location" parameter erases the location on the server. A user who leaves keeps it there
                 if (action != ConsentChangedAction.DeviceIDChangedNotMerged) {

@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Linq;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK.Persistance.Entities;
 using Plugins.iBoxDB;
@@ -9,6 +10,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
 {
     public abstract class Repository<TEntity, TModel> where TEntity : class, IEntity, new() where TModel : IModel
     {
+        // Null for a queue that exists only in memory
         private readonly Dao<TEntity> _dao;
         private readonly CountlyLogHelper Log;
 
@@ -40,8 +42,39 @@ namespace Plugins.CountlySDK.Persistance.Repositories
 
             lock (_lock) {
                 Models.Enqueue(model);
-                TEntity entity = ConvertModelToEntity(model);
-                return _dao.Save(entity);
+                return _dao == null || _dao.Save(ConvertModelToEntity(model));
+            }
+        }
+
+        /// <summary>
+        /// Moves the models of a queue in memory behind the ones of this queue, and stores them in one write. When there are
+        /// more than the limit, the oldest ones go.
+        /// </summary>
+        /// <param name="other">the queue in memory, which is empty after this</param>
+        /// <param name="limit">the most models that this queue can have</param>
+        /// <returns>number of models that did not fit</returns>
+        internal int TakeOver(Repository<TEntity, TModel> other, int limit)
+        {
+            lock (_lock) {
+                int excess = Math.Max(0, Count + other.Count - limit);
+                int removed = Math.Min(excess, Count);
+                DequeueMany(removed);
+                removed += other.RemoveOldest(excess - removed);
+
+                TModel[] models = other.Snapshot();
+                other.Clear();
+                foreach (TModel model in models) {
+                    Models.Enqueue(model);
+                }
+
+                List<TEntity> entities = models.Select(ConvertModelToEntity).ToList();
+                if (!_dao.SaveMany(entities)) {
+                    foreach (TEntity entity in entities) {
+                        _dao.Save(entity);
+                    }
+                }
+
+                return removed;
             }
         }
 
@@ -50,7 +83,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
             TModel model;
             lock (_lock) {
                 model = Models.Dequeue();
-                _dao.Remove(model.Id);
+                _dao?.Remove(model.Id);
             }
 
             Log.Verbose("[Repository] Dequeue, TModel: " + model.ToString());
@@ -122,7 +155,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
                     ids.Add(Models.Dequeue().Id);
                 }
 
-                if (!_dao.RemoveMany(ids)) {
+                if (_dao != null && !_dao.RemoveMany(ids)) {
                     foreach (long id in ids) {
                         _dao.Remove(id);
                     }
@@ -132,8 +165,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
 
         public virtual bool Update(TModel model)
         {
-            TEntity entity = ConvertModelToEntity(model);
-            return _dao.Update(entity);
+            return _dao == null || _dao.Update(ConvertModelToEntity(model));
         }
 
         public virtual void RefreshMemoryCache()
@@ -190,7 +222,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
         {
             lock (_lock) {
                 Models.Clear();
-                _dao.RemoveAll();
+                _dao?.RemoveAll();
             }
         }
 
@@ -207,7 +239,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
                 int removed = 0;
                 foreach (TModel model in models) {
                     if (match(model)) {
-                        _dao.Remove(model.Id);
+                        _dao?.Remove(model.Id);
                         removed++;
                     } else {
                         Models.Enqueue(model);

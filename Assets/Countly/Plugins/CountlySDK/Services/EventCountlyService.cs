@@ -17,6 +17,7 @@ namespace Plugins.CountlySDK.Services
         private const int MaxEventsInQueue = 1000;
         string previousEventID = "";
         internal readonly NonViewEventRepository _eventRepo;
+        private readonly NonViewEventRepository _heldEvents;
         internal readonly IDictionary<string, DateTime> _timedEvents;
         internal ISafeIDGenerator safeEventIDGenerator;
         internal IViewIDProvider viewIDProvider;
@@ -27,6 +28,7 @@ namespace Plugins.CountlySDK.Services
             Log.Debug("[EventCountlyService] Initializing.");
 
             _eventRepo = nonViewEventRepo;
+            _heldEvents = new NonViewEventRepository(null, null, logHelper);
             _requestCountlyHelper = requestCountlyHelper;
             _timedEvents = new Dictionary<string, DateTime>();
             safeEventIDGenerator = configuration.SafeEventIDGenerator;
@@ -37,6 +39,11 @@ namespace Plugins.CountlySDK.Services
         /// The number of recorded events at which they are moved into a request.
         /// </summary>
         private int EventQueueSize => Math.Min(_configuration.GetEventQueueSizeToSend(), MaxEventsInQueue);
+
+        /// <summary>
+        /// The queue that new events go to. It exists only in memory while the user has not decided about the consent.
+        /// </summary>
+        private NonViewEventRepository CurrentQueue => _consentService.IsUndecided ? _heldEvents : _eventRepo;
 
         /// <summary>
         /// Add all recorded events to request queue
@@ -56,7 +63,8 @@ namespace Plugins.CountlySDK.Services
         {
             Log.Debug("[EventCountlyService] AddEventsToRequestQueue, Start");
 
-            if (_eventRepo.Models.Count == 0) {
+            NonViewEventRepository queue = CurrentQueue;
+            if (queue.Models.Count == 0) {
                 Log.Debug("[EventCountlyService] AddEventsToRequestQueue, Event queue is empty!");
                 return;
             }
@@ -70,7 +78,7 @@ namespace Plugins.CountlySDK.Services
             try {
                 int eventsPerRequest = Math.Max(MinEventsPerRequest, EventQueueSize);
                 do {
-                    List<CountlyEventModel> events = _eventRepo.Models.Take(eventsPerRequest).ToList();
+                    List<CountlyEventModel> events = queue.Models.Take(eventsPerRequest).ToList();
                     Dictionary<string, object> requestParams = new Dictionary<string, object>
                     {
                         {
@@ -82,13 +90,29 @@ namespace Plugins.CountlySDK.Services
                     _requestCountlyHelper.AddToRequestQueue(requestParams, isRecordedBefore: true);
 
                     Log.Debug($"[EventCountlyService] AddEventsToRequestQueue, Remove events from event queue, count: [{events.Count}]");
-                    _eventRepo.DequeueMany(events.Count);
-                } while (all && _eventRepo.Models.Count > 0);
+                    queue.DequeueMany(events.Count);
+                } while (all && queue.Models.Count > 0);
             } finally {
                 isQueueBeingProcessed = false;
             }
 
             Log.Debug("[EventCountlyService] AddEventsToRequestQueue, End");
+        }
+
+        /// <summary>
+        /// Stores the held events behind the stored ones.
+        /// </summary>
+        internal void StoreHeldEvents()
+        {
+            _eventRepo.TakeOver(_heldEvents, int.MaxValue);
+        }
+
+        /// <summary>
+        /// Deletes the held events.
+        /// </summary>
+        internal void DropHeldEvents()
+        {
+            _heldEvents.Clear();
         }
 
         // <summary>
@@ -185,9 +209,10 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            _eventRepo.Enqueue(@event);
+            NonViewEventRepository queue = CurrentQueue;
+            queue.Enqueue(@event);
 
-            if (_eventRepo.Count >= EventQueueSize) {
+            if (queue.Count >= EventQueueSize) {
                 AddEventsToRequestQueue();
                 await _requestCountlyHelper.ProcessQueue();
             }
@@ -348,6 +373,12 @@ namespace Plugins.CountlySDK.Services
             if (updatedConsents.Contains(Consents.Events) && !newConsentValue) {
                 CancelAllTimedEvents();
             }
+        }
+
+        internal override void ForgetUser()
+        {
+            DropHeldEvents();
+            previousEventID = "";
         }
         #endregion
     }

@@ -364,7 +364,7 @@ namespace Assets.Tests.PlayModeTests
             yield return TestUtility.Until(() => Requests("refused").Length == 1, "the refused request");
             yield return new WaitForSecondsRealtime(0.3f);
             Assert.AreEqual(1, cly.RequestHelper._requestRepo.Count);
-            _ = cly.RequestHelper.ProcessQueue();
+            cly.AttemptToSendStoredRequests();
             yield return UntilSent();
             Assert.AreEqual(new[] { "content_encoding=gzip", "" }, Requests("refused").Select(request => request[MockServer.QueryKey]).ToArray());
 

@@ -33,6 +33,7 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         private volatile Dictionary<string, string> _customHeaders = new Dictionary<string, string>();
         internal readonly int _timeoutSeconds;
+        internal readonly int _cooldownSeconds;
 
         /// <summary>
         /// The server that reads compressed requests, or null.
@@ -47,6 +48,21 @@ namespace Plugins.CountlySDK.Helpers
         private TimeSpan _pausedUntil;
 
         /// <summary>
+        /// Until when the queue waits after a failed request.
+        /// </summary>
+        private TimeSpan _coolsDownUntil;
+
+        /// <summary>
+        /// Goes up with every reason to try a failed request again before that.
+        /// </summary>
+        private int _reasonsToTryAgain;
+
+        /// <summary>
+        /// Whether the end of a pause is awaited. Used on the main thread only.
+        /// </summary>
+        private bool _isPauseAwaited;
+
+        /// <summary>
         /// Goes up when the app goes to the background, where a request can stand still.
         /// </summary>
         private int _backgroundTimes;
@@ -56,6 +72,7 @@ namespace Plugins.CountlySDK.Helpers
         private readonly CountlyConfiguration _config;
         private readonly RequestBuilder _requestBuilder;
         internal readonly RequestRepository _requestRepo;
+        private readonly RequestRepository _heldRequests;
         private readonly MonoBehaviour _monoBehaviour;
         private readonly CountlyMainThreadHandler _mainThread;
         private readonly int countlyRequestRemoveLimit = 100;
@@ -72,23 +89,49 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         internal event Action MergeRequestSent;
 
+        /// <summary>
+        /// Tells what waits for a merge request that it does not have to, as the app has removed that request from the queue.
+        /// </summary>
+        internal void ReleaseWaitingForMerge()
+        {
+            MergeRequestSent?.Invoke();
+        }
+
+        /// <summary>
+        /// Tells whether the user still has to decide about the consent. New requests are held in memory then, and not sent.
+        /// </summary>
+        internal Func<bool> IsUndecided { private get; set; } = () => false;
+
+        /// <summary>
+        /// The queue that new requests go to.
+        /// </summary>
+        private RequestRepository CurrentQueue => IsUndecided() ? _heldRequests : _requestRepo;
+
         internal RequestCountlyHelper(CountlyConfiguration config, CountlyLogHelper log, CountlyUtils countlyUtils, RequestBuilder requestBuilder, RequestRepository requestRepo, MonoBehaviour monoBehaviour)
         {
             Log = log;
             _config = config;
             _requestRepo = requestRepo;
+            _heldRequests = new RequestRepository(null, log);
             _countlyUtils = countlyUtils;
             _requestBuilder = requestBuilder;
             _monoBehaviour = monoBehaviour;
             _mainThread = CountlyMainThreadHandler.Instance;
 
-            _timeoutSeconds = config.RequestTimeoutDuration;
-            if (_timeoutSeconds < 1) {
-                _timeoutSeconds = 30;
-                Log.Warning($"[RequestCountlyHelper] The request timeout has to be at least 1 second, using [{_timeoutSeconds}] in place of [{config.RequestTimeoutDuration}]");
-                Log.RecordLogCode("w121");
-            }
+            _timeoutSeconds = AtLeastOneSecond("request timeout", config.RequestTimeoutDuration, 30);
+            _cooldownSeconds = AtLeastOneSecond("cooldown of a failed request", config.FailedRequestCooldown, 60);
             AddCustomHeaders(config.CustomNetworkRequestHeaders, "w121");
+        }
+
+        private int AtLeastOneSecond(string option, int seconds, int fallback)
+        {
+            if (seconds >= 1) {
+                return seconds;
+            }
+
+            Log.Warning($"[RequestCountlyHelper] The {option} has to be at least 1 second, using [{fallback}] in place of [{seconds}]");
+            Log.RecordLogCode("w121");
+            return fallback;
         }
 
         /// <summary>
@@ -104,23 +147,44 @@ namespace Plugins.CountlySDK.Helpers
                 return;
             }
 
-            if (_requestRepo.Count >= _config.GetMaxRequestQueueSize() && _config.BehaviorSettings.RequestDropAge > 0) {
-                int tooOld = _requestRepo.RemoveWhere(IsTooOld);
+            RequestRepository queue = CurrentQueue;
+            if (queue.Count >= _config.GetMaxRequestQueueSize() && _config.BehaviorSettings.RequestDropAge > 0) {
+                int tooOld = queue.RemoveWhere(IsTooOld);
                 if (tooOld > 0) {
                     Log.Warning($"[RequestCountlyHelper] AddRequestToQueue, Request Queue is full. Dropped the requests that are older than the server's settings allow: [{tooOld}]");
                     Log.RecordLogCode("w330", tooOld);
                 }
             }
 
-            if (_requestRepo.Count >= _config.GetMaxRequestQueueSize()) {
+            if (queue.Count >= _config.GetMaxRequestQueueSize()) {
                 // Calculate how many items need to be removed from the queue to accommodate the new request.
-                int exceedAmount = _requestRepo.Count - _config.GetMaxRequestQueueSize();
+                int exceedAmount = queue.Count - _config.GetMaxRequestQueueSize();
                 int removeAmount = Mathf.Min(exceedAmount, countlyRequestRemoveLimit) + 1;
                 Log.Warning("[RequestCountlyHelper] AddRequestToQueue, Request Queue is full. Dropping the oldest request.");
-                Log.RecordLogCode("w310", _requestRepo.RemoveOldest(removeAmount));
+                Log.RecordLogCode("w310", queue.RemoveOldest(removeAmount));
             }
 
-            _requestRepo.Enqueue(request);
+            queue.Enqueue(request);
+        }
+
+        /// <summary>
+        /// Moves the held requests behind the stored ones. When they do not fit together, the oldest requests go.
+        /// </summary>
+        internal void StoreHeldRequests()
+        {
+            int dropped = _requestRepo.TakeOver(_heldRequests, _config.GetMaxRequestQueueSize());
+            if (dropped > 0) {
+                Log.Warning($"[RequestCountlyHelper] StoreHeldRequests, Request Queue is full. Dropped the oldest requests: [{dropped}]");
+                Log.RecordLogCode("w310", dropped);
+            }
+        }
+
+        /// <summary>
+        /// Deletes the held requests.
+        /// </summary>
+        internal void DropHeldRequests()
+        {
+            _heldRequests.Clear();
         }
 
         /// <summary>
@@ -149,7 +213,7 @@ namespace Plugins.CountlySDK.Helpers
             }
 
             if (IsPaused) {
-                Log.Verbose("[RequestCountlyHelper] ProcessQueue, the server answered slowly, the queue waits.");
+                Log.Verbose("[RequestCountlyHelper] ProcessQueue, the last request failed or took long, the queue waits.");
                 return;
             }
 
@@ -178,7 +242,7 @@ namespace Plugins.CountlySDK.Helpers
         /// <summary>
         /// Sends the requests that are in the queue at the time of the call, the oldest first, and removes each one the server accepted.
         /// </summary>
-        /// <returns>false when a request failed, which stops the sending</returns>
+        /// <returns>false when the queue has to wait, after a request that failed or a slow answer</returns>
         private async Task<bool> SendQueuedRequests()
         {
             CountlyRequestModel[] requests = _requestRepo.Snapshot();
@@ -197,6 +261,7 @@ namespace Plugins.CountlySDK.Helpers
                     continue;
                 }
 
+                int reasonsToTryAgain = Volatile.Read(ref _reasonsToTryAgain);
                 CountlyResponse response = await SendQueuedRequest(reqModel);
 
                 if (!response.IsSuccess) {
@@ -204,7 +269,11 @@ namespace Plugins.CountlySDK.Helpers
                     if (response.StatusCode > 0) {
                         Log.HealthCheck?.LogFailedNetworkRequest(response.StatusCode, response.Data);
                     }
-                    return false;
+                    if (CoolDown(reasonsToTryAgain)) {
+                        return false;
+                    }
+                    _processAgain = true;
+                    return true;
                 }
 
                 if (!_isSendingStopped && _requestRepo.RemoveFirst(reqModel) && IsMergeRequest(reqModel)) {
@@ -292,27 +361,30 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Replaces the app key of every queued request with the current app key.
+        /// Replaces the app key of every queued or held request with the current app key.
         /// </summary>
         internal void ReplaceAllAppKeysInQueue()
         {
             string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
 
-            foreach (CountlyRequestModel request in _requestRepo.Snapshot()) {
-                request.RequestData = string.Join("&", request.RequestData.Split('&')
-                    .Select(param => param.StartsWith("app_key=") ? appKeyParam : param));
-                _requestRepo.Update(request);
+            foreach (RequestRepository queue in new[] { _requestRepo, _heldRequests }) {
+                foreach (CountlyRequestModel request in queue.Snapshot()) {
+                    request.RequestData = string.Join("&", request.RequestData.Split('&')
+                        .Select(param => param.StartsWith("app_key=") ? appKeyParam : param));
+                    queue.Update(request);
+                }
             }
         }
 
         /// <summary>
-        /// Removes the queued requests whose app key is not the current app key.
+        /// Removes the queued and held requests whose app key is not the current app key.
         /// </summary>
         /// <returns>number of removed requests</returns>
         internal int RemoveDifferentAppKeysFromQueue()
         {
             string appKeyParam = "app_key=" + Uri.EscapeDataString(_countlyUtils.AppKey);
-            return _requestRepo.RemoveWhere(request => !request.RequestData.Split('&').Contains(appKeyParam));
+            Func<CountlyRequestModel, bool> isOfOtherApp = request => !request.RequestData.Split('&').Contains(appKeyParam);
+            return _requestRepo.RemoveWhere(isOfOtherApp) + _heldRequests.RemoveWhere(isOfOtherApp);
         }
 
         /// <summary>
@@ -632,25 +704,55 @@ namespace Plugins.CountlySDK.Helpers
         }
         #endregion
 
-        #region Backoff
+        #region Pauses
         private bool IsPaused
         {
             get {
                 lock (_sendLock) {
-                    return _clock.Elapsed < _pausedUntil;
+                    return _clock.Elapsed < _pausedUntil || _clock.Elapsed < _coolsDownUntil;
                 }
             }
         }
 
         /// <summary>
-        /// The app went to the background or came back. The answer to a request that was on its way in the background can be late
-        /// because of that.
+        /// The app went to the background or came back. A request that is on its way in the background can fail or get its answer
+        /// late because of that. An app in the background may not come back, so a failed request can be tried again there.
         /// </summary>
         internal void BackgroundChanged(bool isInBackground)
         {
             _isInBackground = isInBackground;
             if (isInBackground) {
                 Interlocked.Increment(ref _backgroundTimes);
+            }
+            EndCooldown();
+        }
+
+        /// <summary>
+        /// Lets the queue wait after a failed request, as the next try would most likely fail too.
+        /// </summary>
+        /// <param name="reasonsToTryAgain">the number of reasons to try again when the request started. With a new one since then,
+        /// the queue does not wait</param>
+        /// <returns>whether the queue waits now</returns>
+        private bool CoolDown(int reasonsToTryAgain)
+        {
+            lock (_sendLock) {
+                if (reasonsToTryAgain != _reasonsToTryAgain) {
+                    return false;
+                }
+                _coolsDownUntil = _clock.Elapsed + TimeSpan.FromSeconds(_cooldownSeconds);
+            }
+            SendAfterPause();
+            return true;
+        }
+
+        /// <summary>
+        /// Lets the queue try a failed request again before its time is over, also one that is on its way now and fails later.
+        /// </summary>
+        internal void EndCooldown()
+        {
+            lock (_sendLock) {
+                _reasonsToTryAgain++;
+                _coolsDownUntil = TimeSpan.Zero;
             }
         }
 
@@ -683,19 +785,29 @@ namespace Plugins.CountlySDK.Helpers
             lock (_sendLock) {
                 _pausedUntil = _clock.Elapsed + TimeSpan.FromSeconds(settings.BackoffDuration);
             }
-            _mainThread.RunOnMainThread(() => {
-                if (_monoBehaviour != null) {
-                    _monoBehaviour.StartCoroutine(SendAfterPause());
-                }
-            });
+            SendAfterPause();
             return true;
         }
 
-        private IEnumerator SendAfterPause()
+        /// <summary>
+        /// Lets the queue go on by itself at the end of the pause.
+        /// </summary>
+        private void SendAfterPause()
+        {
+            _mainThread.RunOnMainThread(() => {
+                if (_monoBehaviour != null && !_isPauseAwaited) {
+                    _isPauseAwaited = true;
+                    _monoBehaviour.StartCoroutine(AwaitPause());
+                }
+            });
+        }
+
+        private IEnumerator AwaitPause()
         {
             while (IsPaused) {
                 yield return null;
             }
+            _isPauseAwaited = false;
             _ = ProcessQueue();
         }
         #endregion
