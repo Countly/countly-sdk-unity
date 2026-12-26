@@ -104,7 +104,8 @@ Plugins.CountlySDK.Countly.Instance property Countly { get; } static
 Plugins.CountlySDK.Countly.IsSDKInitialized property bool { get; }
 Plugins.CountlySDK.Countly.Location property Services.LocationService { get; }
 Plugins.CountlySDK.Countly.Notifications property NotificationsCallbackService { get; set; }
-Plugins.CountlySDK.Countly.RecordMetrics(Dictionary<string, string> = ...) method void
+Plugins.CountlySDK.Countly.RecordMetrics() method void
+Plugins.CountlySDK.Countly.RecordMetrics(Dictionary<string, string>) method void
 Plugins.CountlySDK.Countly.RemoteConfigs property RemoteConfigCountlyService { get; }
 Plugins.CountlySDK.Countly.RemoveDifferentAppKeysFromQueue() method void
 Plugins.CountlySDK.Countly.ReplaceAllAppKeysInQueueWithCurrentAppKey() method void

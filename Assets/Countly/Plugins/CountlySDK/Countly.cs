@@ -581,9 +581,18 @@ namespace Plugins.CountlySDK
         /// Sends the device metrics without a session, for example after the player changed the language, so that the user profile
         /// on the server has the new values. While consent is required, it needs the "Sessions" consent.
         /// </summary>
+        public void RecordMetrics()
+        {
+            RecordMetrics(null);
+        }
+
+        /// <summary>
+        /// Sends the device metrics without a session, some of them with the values of the app. While consent is required, it needs
+        /// the "Sessions" consent.
+        /// </summary>
         /// <param name="metricOverride">metrics that win over the ones of the SDK and of "SetMetricOverride", only for this call. An
         /// entry without a name or a value is ignored.</param>
-        public void RecordMetrics(Dictionary<string, string> metricOverride = null)
+        public void RecordMetrics(Dictionary<string, string> metricOverride)
         {
             RunIfInitialized(nameof(RecordMetrics), () => {
                 _logHelper.Info($"[Countly] RecordMetrics, metricOverride: [{(metricOverride == null ? "null" : string.Join(", ", metricOverride.Keys))}]");
