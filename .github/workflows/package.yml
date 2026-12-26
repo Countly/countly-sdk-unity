@@ -60,6 +60,12 @@ jobs:
           mkdir -p project/Assets/Editor
           cp .github/package-test/SetUpProject.cs project/Assets/Editor/
 
+      # "_github_home" is the home folder in the container that Unity runs in.
+      - name: Use a mirror of Maven Central
+        run: |
+          mkdir -p "$RUNNER_TEMP/_github_home/.gradle/init.d"
+          cp .github/package-test/maven-mirror.init.gradle "$RUNNER_TEMP/_github_home/.gradle/init.d/"
+
       - name: Make the package
         if: github.event_name != 'release'
         run: python3 .github/scripts/make_package.py project/countly.unitypackage
