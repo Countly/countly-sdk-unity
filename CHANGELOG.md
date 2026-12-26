@@ -40,6 +40,7 @@
 * Added "AddCustomNetworkRequestHeaders" configuration option, and function in "Countly.Instance", to send HTTP headers of the app with every request.
 * Added "SetRequestTimeoutDuration" configuration option to set how long a request waits for the server.
 * Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.
+* Changed the default icon of push notifications on Android to a bell.
 * Fixed a bug where no push notification arrived on Android, because Unity left the push library out of the build. It now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed.

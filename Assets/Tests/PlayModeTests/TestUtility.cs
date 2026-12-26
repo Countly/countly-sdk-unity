@@ -5,6 +5,7 @@ using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK.Persistance.Entities;
 using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Services;
+using System.Net.Sockets;
 using System.Reflection;
 using System.Text.RegularExpressions;
 using UnityEngine;
@@ -214,6 +215,20 @@ namespace Assets.Tests.PlayModeTests
         {
             string base64Pattern = @"^[A-Za-z0-9+/]*={0,2}$";
             return Regex.IsMatch(value, base64Pattern);
+        }
+
+        /// <summary>
+        /// Waits for the next connection of a server, until the server stops. The wait has many short steps, because Unity can
+        /// fail to end a thread that waits for a connection without a limit, and a built app does not close then.
+        /// </summary>
+        internal static Socket NextConnection(TcpListener server)
+        {
+            const int stepInMicroseconds = 20000;
+            bool hasConnection = false;
+            while (server.Server.IsBound && !hasConnection) {
+                hasConnection = server.Server.Poll(stepInMicroseconds, SelectMode.SelectRead);
+            }
+            return server.AcceptSocket();
         }
 
         /// <summary>

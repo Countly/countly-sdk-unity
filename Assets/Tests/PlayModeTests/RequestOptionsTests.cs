@@ -157,7 +157,7 @@ namespace Assets.Tests.PlayModeTests
             other.Start();
             new Thread(() => {
                 try {
-                    using (TcpClient client = other.AcceptTcpClient()) {
+                    using (TcpClient client = new TcpClient { Client = TestUtility.NextConnection(other) }) {
                         byte[] buffer = new byte[8192];
                         while (!received.ToString().Contains("marker=other")) {
                             received.Append(Encoding.ASCII.GetString(buffer, 0, client.GetStream().Read(buffer, 0, buffer.Length)));
