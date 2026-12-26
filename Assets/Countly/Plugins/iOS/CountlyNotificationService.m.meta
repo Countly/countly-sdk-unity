@@ -28,6 +28,7 @@ PluginImporter:
       enabled: 1
       settings:
         AddToEmbeddedBinaries: false
+        FrameworkDependencies: UserNotifications;
   userData: 
   assetBundleName: 
   assetBundleVariant: 

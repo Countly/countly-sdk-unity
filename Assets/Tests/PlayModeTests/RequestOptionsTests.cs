@@ -153,7 +153,9 @@ namespace Assets.Tests.PlayModeTests
         public IEnumerator Redirect_GivesTheHeadersToTheSameServerOnly()
         {
             StringBuilder received = new StringBuilder();
-            TcpListener other = new TcpListener(IPAddress.Loopback, 0);
+            // On Android, "localhost" has no IPv4 address
+            IPAddress[] localhost = Dns.GetHostAddresses("localhost");
+            TcpListener other = new TcpListener(localhost.FirstOrDefault(address => address.AddressFamily == AddressFamily.InterNetwork) ?? localhost[0], 0);
             other.Start();
             new Thread(() => {
                 try {

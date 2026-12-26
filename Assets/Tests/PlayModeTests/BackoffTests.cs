@@ -133,11 +133,12 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = InitSDK();
             CountlyResponse response = default(CountlyResponse);
             IEnumerator request = cly.RequestHelper.ProcessRequestCoroutine(cly.Utils.ServerInputUrl, "marker=1", answer => response = answer);
+            System.Diagnostics.Stopwatch whole = System.Diagnostics.Stopwatch.StartNew();
             request.MoveNext();
             Thread.Sleep(1300);
             yield return request;
             Assert.IsTrue(response.IsSuccess);
-            Assert.Less(response.Duration.Value.TotalSeconds, 0.9);
+            Assert.Less(response.Duration.Value.TotalSeconds, whole.Elapsed.TotalSeconds - 0.9);
 
             _server.Delay = 1100;
             yield return cly.RequestHelper.ProcessRequestCoroutine(cly.Utils.ServerInputUrl, "marker=2", answer => response = answer);

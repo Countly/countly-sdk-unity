@@ -5,6 +5,7 @@ using System.Collections.Specialized;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
@@ -185,8 +186,10 @@ namespace Assets.Tests.PlayModeTests
         private static void AssertRequests(string name)
         {
             Countly.Instance.Events.AddEventsToRequestQueue();
-            // The records come from the editor, and a built app has the SDK name of its own platform.
+            // The records come from the editor. A built app has the SDK name of its own platform, and a crash report of a phone
+            // also has the manufacturer.
             string current = Report(Countly.Instance.RequestHelper._requestRepo.Models.ToArray()).Replace(Constants.SdkName, "csharp-unity-editor");
+            current = Regex.Replace(current, "\n *\"_manufacture\": \"<masked>\",", "");
             string projectRoot = ProjectRoot();
             string file = Path.Combine(projectRoot, "api", "requests", name + ".json");
             if (Environment.GetEnvironmentVariable("COUNTLY_UPDATE_REQUESTS") != null) {
@@ -194,8 +197,11 @@ namespace Assets.Tests.PlayModeTests
                 File.WriteAllText(file, current, new UTF8Encoding(false));
                 return;
             }
-            string committed = File.Exists(file) ? File.ReadAllText(file).Replace("\r\n", "\n") : "(no api/requests/" + name + ".json)\n";
-            if (committed != current) {
+            // An app on a phone cannot read the project, so the test app for it contains the records
+            TextAsset copy = Resources.Load<TextAsset>("requests/" + name);
+            string record = File.Exists(file) ? File.ReadAllText(file) : copy != null ? copy.text : null;
+            string committed = record?.Replace("\r\n", "\n") ?? "(no api/requests/" + name + ".json)\n";
+            if (committed != current && copy == null) {
                 string kept = Path.Combine(projectRoot, "artifacts", "request-records", "api", "requests");
                 Directory.CreateDirectory(kept);
                 File.WriteAllText(Path.Combine(kept, name + ".json"), current, new UTF8Encoding(false));

@@ -2754,7 +2754,8 @@ namespace Assets.Tests.PlayModeTests
                 return "crash " + JObject.Parse(request["crash"])["_name"];
             }
             if (request["token_session"] != null) {
-                return request["android_token"] == "" ? "token cleared" : "token " + request["android_token"];
+                string token = TestUtility.PushToken(request);
+                return token == "" ? "token cleared" : "token " + token;
             }
 
             string[] kinds = {
