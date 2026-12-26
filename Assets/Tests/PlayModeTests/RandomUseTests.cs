@@ -57,10 +57,21 @@ namespace Assets.Tests.PlayModeTests
                     }
                 }
 
-                float end = Time.realtimeSinceStartup + 30;
+                // Long enough for a request that fails after the time limit of the SDK, 30 seconds, and for its next try
+                float end = Time.realtimeSinceStartup + 75;
+                float lastArrival = Time.realtimeSinceStartup;
+                int arrived = _server.Count;
                 while ((Countly.Instance.RequestHelper._requestRepo.Count > 0 || !_game.HasItsConfig) && Time.realtimeSinceStartup < end) {
                     Countly.Instance.AttemptToSendStoredRequests();
                     yield return null;
+                    if (_server.Count > arrived) {
+                        arrived = _server.Count;
+                        lastArrival = Time.realtimeSinceStartup;
+                    }
+                    if (Time.realtimeSinceStartup - lastArrival > 10) {
+                        Debug.LogWarning($"Game {number}: nothing arrived for 10 seconds, {Countly.Instance.RequestHelper._requestRepo.Count} requests wait, health check: {Countly.Instance.HealthCheck.Snapshot().ToString(Newtonsoft.Json.Formatting.None)}");
+                        lastArrival = Time.realtimeSinceStartup;
+                    }
                 }
                 Play(_game.CheckThatEverythingArrivedOnce);
             }
