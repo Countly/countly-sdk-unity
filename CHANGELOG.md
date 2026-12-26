@@ -44,6 +44,7 @@
 * Added "RecordMetrics" function in "Countly.Instance" to send the device metrics without a session.
 * Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.
 * Changed the default icon of push notifications on Android to a bell.
+* Added a list of all parts of the SDK (SBOM, in the CycloneDX format) to the files of each release.
 * Fixed a bug where no push notification arrived on Android, because Unity left the push library out of the build. It now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed.

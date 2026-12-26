@@ -1,0 +1,64 @@
+# Looks up every library that the SDK brings into a game in the public database of known security holes (osv.dev). It
+# also runs every week, because a hole can become known without a change here.
+name: Dependency security
+
+on:
+  push:
+    branches: [staging]
+  pull_request:
+    paths:
+      - .github/workflows/dependency_security.yml
+      - .github/android-libraries/**
+      - .github/scripts/make_sbom.py
+      - Assets/Countly/Plugins/Android/**
+      - Assets/Countly/Plugins/iBoxDB/**
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Known security holes in the libraries
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Find the Android libraries
+        run: |
+          mkdir parts
+          gradle --quiet --no-daemon --init-script "$PWD/.github/package-test/maven-mirror.init.gradle" -p .github/android-libraries list > parts/android-libraries.txt
+
+      - name: List all parts
+        run: |
+          python3 .github/scripts/make_package.py "$RUNNER_TEMP/countly.unitypackage"
+          python3 .github/scripts/make_sbom.py --libraries parts/android-libraries.txt --package "$RUNNER_TEMP/countly.unitypackage" parts/countly-unity-sdk.cdx.json
+
+      # A release gets the same list, with the hash of its package.
+      - name: Check the format of the list
+        run: |
+          curl -sSfL -o "$RUNNER_TEMP/cyclonedx" https://github.com/CycloneDX/cyclonedx-cli/releases/download/v0.33.1/cyclonedx-linux-x64
+          echo "bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746  $RUNNER_TEMP/cyclonedx" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/cyclonedx"
+          "$RUNNER_TEMP/cyclonedx" validate --input-file parts/countly-unity-sdk.cdx.json --input-format json --input-version v1_6 --fail-on-errors
+
+      - name: Upload the list
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: parts-list
+          path: parts
+
+      - name: Look up the parts
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --lockfile=./parts/countly-unity-sdk.cdx.json

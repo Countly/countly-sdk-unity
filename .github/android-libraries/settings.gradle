@@ -1,0 +1,9 @@
+rootProject.name = 'android-libraries'
+
+// Only the POM files, which list what a library needs. The libraries themselves are not downloaded.
+dependencyResolutionManagement {
+    repositories {
+        google { metadataSources { mavenPom(); ignoreGradleMetadataRedirection() } }
+        mavenCentral { metadataSources { mavenPom(); ignoreGradleMetadataRedirection() } }
+    }
+}
