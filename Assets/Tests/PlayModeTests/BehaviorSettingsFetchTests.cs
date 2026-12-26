@@ -175,9 +175,9 @@ namespace Assets.Tests.PlayModeTests
             _server.BehaviorSettings = Answer("{\"tracking\":false}");
             Countly.Instance.Init(new CountlyConfiguration(AppKey, _server.Url).SetDeviceId("alice"));
 
-            yield return Until(() => Received().Length > 0 && Fetches().Length > 0);
+            yield return Until(() => Received().Any(request => request["hc"] != null) && Fetches().Length > 0);
 
-            StringAssert.Contains("_app_version", Received().Single(request => request["hc"] != null)["metrics"]);
+            StringAssert.Contains("_app_version", Received().Single()["metrics"]);
         }
 
         /// <summary>
@@ -415,6 +415,8 @@ namespace Assets.Tests.PlayModeTests
             Countly cly = Countly.Instance;
             yield return Until(() => _server.Count > 0);
 
+            // The next test uses the same database
+            cly.RequestHelper._requestRepo.Clear();
             if (appCloses) {
                 cly.SendMessage("OnApplicationQuit");
             } else {
