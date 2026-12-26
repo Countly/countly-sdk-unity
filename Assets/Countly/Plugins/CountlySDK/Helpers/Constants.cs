@@ -5,7 +5,7 @@ namespace Plugins.CountlySDK.Helpers
 {
     internal class Constants
     {
-        public const string SdkVersion = "24.8.2";
+        public const string SdkVersion = "26.12.0";
 
 #if UNITY_EDITOR
         public const string SdkName = "csharp-unity-editor";
