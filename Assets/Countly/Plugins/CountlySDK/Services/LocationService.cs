@@ -180,16 +180,6 @@ namespace Plugins.CountlySDK.Services
             await Task.CompletedTask;
         }
 
-        /// <summary>
-        /// If location consent is removed, the SDK sends a request with an empty "location" parameter.
-        /// </summary>
-        private void OnLocationConsentRemoved()
-        {
-            ForgetUser();
-
-            _ = SendRequestWithEmptyLocation();
-        }
-
         #region override Methods
         internal override void ForgetUser()
         {
@@ -201,10 +191,14 @@ namespace Plugins.CountlySDK.Services
 
         internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
-            if (action != ConsentChangedAction.DeviceIDChangedNotMerged && updatedConsents.Contains(Consents.Location) && !newConsentValue) {
-                OnLocationConsentRemoved();
-            }
+            if (updatedConsents.Contains(Consents.Location) && !newConsentValue) {
+                ForgetUser();
 
+                // An empty "location" parameter erases the location on the server. A user who leaves keeps it there
+                if (action != ConsentChangedAction.DeviceIDChangedNotMerged) {
+                    _ = SendRequestWithEmptyLocation();
+                }
+            }
         }
         #endregion
     }

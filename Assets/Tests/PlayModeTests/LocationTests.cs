@@ -1,5 +1,8 @@
-﻿using NUnit.Framework;
+﻿using System.Collections.Specialized;
+using System.Linq;
+using NUnit.Framework;
 using UnityEngine;
+using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK;
 
@@ -94,6 +97,31 @@ namespace Assets.Tests.PlayModeTests
 
             Countly.Instance.Location.SetLocation(countryCode, city, latitude + "," + longitude, ipAddress);
             AssertLocation(latitude + "," + longitude, city, ipAddress, countryCode, Countly.Instance.Configuration.IsLocationDisabled);
+        }
+
+        /// <summary>
+        /// When a device ID change without merge takes the consents away, the location goes with them: the next user gives the
+        /// consent, but not the location of the user before. No request erases the location of that user. Without a required
+        /// consent, the location of the device stays.
+        /// </summary>
+        [TestCase(true, null)]
+        [TestCase(false, "Berlin")]
+        public void NextUser_StartsWithoutTheLocation(bool isConsentRequired, string city)
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfig().SetRequiresConsent(isConsentRequired);
+            configuration.GiveConsent(new[] { Consents.Sessions, Consents.Location });
+            Countly cly = Countly.Instance;
+            cly.Init(configuration);
+            cly.Location.SetLocation("DE", "Berlin", "52.5,13.4", "an IP address");
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("next");
+            cly.Consents.GiveConsentAll();
+
+            NameValueCollection[] requests = cly.RequestHelper._requestRepo.Models.Select(request => CountlyUtils.ParseQueryString(request.RequestData)).ToArray();
+            NameValueCollection begin = requests.Last(request => request["begin_session"] != null);
+            Assert.AreEqual("next", begin["device_id"]);
+            Assert.AreEqual(city, begin["city"]);
+            Assert.AreEqual(city == null, begin["country_code"] == null && begin["location"] == null && begin["ip_address"] == null);
+            Assert.IsFalse(requests.Any(request => request["location"] == ""));
         }
 
         [SetUp]

@@ -4,6 +4,7 @@ using System.Collections.Specialized;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
+using Plugins.CountlySDK.Enums;
 using UnityEngine.TestTools;
 using System.Collections;
 using System.Threading.Tasks;
@@ -513,6 +514,23 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             string request = Countly.Instance.RequestHelper._requestRepo.Models.Single().RequestData;
             Assert.AreEqual("alice", CountlyUtils.ParseQueryString(request)["device_id"]);
             Assert.AreEqual("{\"custom\":{\"Clan\":\"Red\"}}", CountlyUtils.ParseQueryString(request)["user_details"]);
+        }
+
+        // Removing the consent for users while there are custom properties 'SaveAsync' did not send yet
+        // They were set with the consent that is gone, so they should not be sent, also when it is given again
+        [Test]
+        public void UserDetailService_RemovedConsentDropsThePendingProperties()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfigConsent(new[] { Consents.Users, Consents.Events }));
+            Countly.Instance.UserDetails.Set("Clan", "Red");
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Events });
+            Assert.AreEqual(true, Countly.Instance.UserDetails.ContainsCustomDataKey("Clan"));
+
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Users });
+            Assert.AreEqual(false, Countly.Instance.UserDetails.ContainsCustomDataKey("Clan"));
+            Countly.Instance.Consents.GiveConsent(new[] { Consents.Users });
+            _ = Countly.Instance.UserDetails.SaveAsync();
+            Assert.IsFalse(Countly.Instance.RequestHelper._requestRepo.Models.Any(request => request.RequestData.Contains("user_details")));
         }
 
         // 'SetCustomUserDetails' and 'SetUserDetailsAsync' methods in Countly.Instance.UserDetails

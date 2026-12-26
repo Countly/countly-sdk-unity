@@ -80,6 +80,7 @@
 * Fixed a bug where "RemoteConfigs.Update" never got the remote config values of the server.
 * Fixed a bug where a failed "RemoteConfigs.Update" had no error message when something other than a Countly server answered.
 * Fixed a bug where pending "UserProfile" changes could be saved for the next user, sent twice or lost.
+* Fixed a bug where the next user got the location of the user before, when consent is required.
 * Fixed a bug where one "UserProfile" value without a JSON form, such as a "Vector3", kept all other custom values from being saved.
 * Fixed a bug where custom user properties were dropped when an app set more than 100 of them before saving.
 * Fixed a bug where the user picture was dropped when its URL was longer than 256 characters. The limit is now 4096 characters.

@@ -220,6 +220,7 @@ namespace Plugins.CountlySDK.Services
                 try {
                     if (turnedOff.Contains(Consents.Users) && isProfileAllowed) {
                         _cly.UserProfile.Save();
+                        _ = _cly.UserDetails.SaveAsync();
                     }
                     foreach (AbstractBaseService listener in Listeners) {
                         listener.ConsentWillChange(turnedOff, false);
