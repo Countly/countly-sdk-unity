@@ -453,6 +453,7 @@ namespace Plugins.CountlySDK
                 }
 
                 Utils.SetServerUrl(url);
+                RequestHelper.EndCooldown();
                 SendCatchUpRequests();
                 BehaviorSettings.CancelFetch();
                 BehaviorSettings.Fetch();
@@ -550,13 +551,15 @@ namespace Plugins.CountlySDK
         }
 
         /// <summary>
-        /// Packs the recorded events into a request and starts sending the queued requests right away.
+        /// Packs the recorded events into a request and starts sending the queued requests right away, also when the last one failed
+        /// a short time ago.
         /// </summary>
         public void AttemptToSendStoredRequests()
         {
             RunIfInitialized(nameof(AttemptToSendStoredRequests), () => {
                 _logHelper.Info("[Countly] AttemptToSendStoredRequests");
                 Events.AddEventsToRequestQueue();
+                RequestHelper.EndCooldown();
                 _ = RequestHelper.ProcessQueue();
             });
         }
