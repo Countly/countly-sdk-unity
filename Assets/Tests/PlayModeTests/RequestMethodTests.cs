@@ -243,7 +243,7 @@ namespace Assets.Tests.PlayModeTests
             new Thread(() => {
                 try {
                     while (true) {
-                        peer.AcceptTcpClient().Close();
+                        TestUtility.NextConnection(peer).Close();
                     }
                 } catch (Exception) {
                     // the test is over
@@ -278,7 +278,7 @@ namespace Assets.Tests.PlayModeTests
             new Thread(() => {
                 try {
                     while (true) {
-                        Socket client = peer.AcceptSocket();
+                        Socket client = TestUtility.NextConnection(peer);
                         byte[] buffer = new byte[4096];
                         StringBuilder request = new StringBuilder();
                         int count = 1;
