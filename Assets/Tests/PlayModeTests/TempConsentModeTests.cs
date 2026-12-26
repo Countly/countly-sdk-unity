@@ -23,6 +23,8 @@ using Plugins.CountlySDK.Services;
 using Plugins.iBoxDB;
 using UnityEngine;
 using UnityEngine.TestTools;
+// Newer Unity versions have a TestMode in UnityEngine.TestTools too.
+using TestMode = Plugins.CountlySDK.Enums.TestMode;
 
 namespace Assets.Tests.PlayModeTests
 {
@@ -2447,6 +2449,16 @@ namespace Assets.Tests.PlayModeTests
         {
             return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
+
+        /// <summary>
+        /// The times of many calls in one millisecond run ahead of the clock. This waits until the clock has passed the ones that
+        /// the tests before took.
+        /// </summary>
+        private static void WaitForTheClock()
+        {
+            long next = TimeMetricModel.GetUniqueMilliSecTimeStamp(Now());
+            Thread.Sleep((int)Math.Max(0, next - Now()) + 1);
+        }
         #endregion
 
         #region What the server gets
@@ -2805,6 +2817,7 @@ namespace Assets.Tests.PlayModeTests
         public void Begin()
         {
             EmptyTheDevice();
+            WaitForTheClock();
             _checkedRequests = 0;
             _server = new MockServer { BehaviorSettings = Answer("{}") };
         }
