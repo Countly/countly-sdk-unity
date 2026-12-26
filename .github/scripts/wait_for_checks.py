@@ -10,6 +10,7 @@ import time
 EXPECTED = [
     "Build and Test",
     "CodeQL",
+    "Dependency security",
     "Package",
     "Repository checks",
     "Unity versions",
