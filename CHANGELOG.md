@@ -7,6 +7,7 @@
 * ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated.
 * ! Minor breaking change ! A request now waits for the server for up to 30 seconds by default. Use "SetRequestTimeoutDuration" to change this.
 * ! Minor breaking change ! The SDK no longer follows every redirect. Set the final server URL if yours redirects.
+* ! Minor breaking change ! The message of a crash report is now cut at 200 characters by default, like a line of its stack trace. A crash with a longer message starts a new crash group on your server. Use "SetMaxStackTraceLineLength" to change this limit.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving the SDK's log messages, also while logging is disabled.
 * Added "SetGlobalCrashFilterCallback" configuration option to change or drop a crash report before it is sent.
 * Added the health check feature. The SDK now sends a health check request once after each initialization.

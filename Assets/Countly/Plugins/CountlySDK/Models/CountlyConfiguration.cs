@@ -497,7 +497,7 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
-        /// Set the limit of how many characters are allowed per stack trace line
+        /// Set the limit of how many characters are allowed per stack trace line, and in the message of a crash report
         /// </summary>
         /// <returns>Modified instance of the CountlyConfiguration</returns>
         public CountlyConfiguration SetMaxStackTraceLineLength(int length)

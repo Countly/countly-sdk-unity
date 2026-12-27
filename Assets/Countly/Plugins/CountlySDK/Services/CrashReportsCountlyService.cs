@@ -44,6 +44,15 @@ namespace Plugins.CountlySDK.Services
         }
 
         #region Helper Methods
+        /// <summary>
+        /// Cuts a line of a stack trace, or the message of a crash, to the length limit of a line.
+        /// </summary>
+        private string TrimLine(string line)
+        {
+            int limit = _configuration.GetMaxStackTraceLineLength();
+            return line.Length > limit ? line.Substring(0, limit) : line;
+        }
+
         private string ManipulateStackTrace(string stackTrace)
         {
             string result = null;
@@ -57,11 +66,7 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 for (int i = 0; i < limit; ++i) {
-                    string line = lines[i];
-
-                    if (line.Length > _configuration.GetMaxStackTraceLineLength()) {
-                        line = line.Substring(0, _configuration.GetMaxStackTraceLineLength());
-                    }
+                    string line = TrimLine(lines[i]);
 
                     if (i + 1 != limit) {
                         line += '\n';
@@ -289,7 +294,7 @@ namespace Plugins.CountlySDK.Services
 
                 // The server refuses a report without an error, for example of a build without stack traces
                 string error = string.IsNullOrEmpty(stackTrace) ? message : stackTrace;
-                model = ExceptionDetailModel(message, ManipulateStackTrace(error), nonfatal, segmentation);
+                model = ExceptionDetailModel(TrimLine(message), ManipulateStackTrace(error), nonfatal, segmentation);
                 model.Background = moment.IsInBackground;
                 model.Logs = string.Join("\n", moment.Breadcrumbs);
             }
@@ -351,7 +356,7 @@ namespace Plugins.CountlySDK.Services
             IEnumerable<string> logs = crash.Breadcrumbs.Where(breadcrumb => breadcrumb != null).Select(breadcrumb => TrimValue("breadcrumb", breadcrumb));
 
             JObject filtered = JObject.FromObject(crash.CrashMetrics);
-            filtered["_name"] = crash.Description;
+            filtered["_name"] = TrimLine(crash.Description);
             filtered["_error"] = ManipulateStackTrace(string.IsNullOrEmpty(crash.StackTrace) ? crash.Description : crash.StackTrace);
             filtered["_nonfatal"] = !crash.Fatal;
             filtered["_logs"] = string.Join("\n", logs.Skip(Math.Max(0, logs.Count() - _configuration.GetMaxBreadcrumbCount())));
