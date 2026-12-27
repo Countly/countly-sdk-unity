@@ -149,12 +149,14 @@ namespace Assets.Tests.PlayModeTests
             Countly.Instance.Views.StartView("Home");
             Countly.Instance.Events.StartEvent("timed");
             Countly.Instance.Events.AddEventsToRequestQueue();
+            Countly.Instance.CrashReports.AddBreadcrumbs("step of the old user");
             Countly.Instance.UserProfile.SetProperty("color", "red");
             yield return Countly.Instance.Device.ChangeDeviceIdWithoutMerge("parity-device-002").AsCoroutine();
             Countly.Instance.Events.EndEvent("timed");
             yield return Countly.Instance.Events.RecordEventAsync("of_new_user").AsCoroutine();
             Countly.Instance.UserProfile.SetProperty("size", 1);
             Countly.Instance.UserProfile.Save();
+            yield return Countly.Instance.CrashReports.SendCrashReportAsync("of the new user", "of the new user\n  at the scenario", null, true).AsCoroutine();
             yield return Countly.Instance.Session.EndSessionAsync().AsCoroutine();
             AssertRequests("user-change");
         }

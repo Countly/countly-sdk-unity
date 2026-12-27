@@ -132,7 +132,13 @@
        "never_event": {"key": "timed"}},
       {"id": "new-event", "guide": "Device ID Management > Changing Device ID",
        "says": "an event after the change belongs to the new user",
-       "event": {"key": "of_new_user"}, "in": {"device_id": "parity-device-002"}, "count": 1}
+       "event": {"key": "of_new_user"}, "in": {"device_id": "parity-device-002"}, "count": 1},
+      {"id": "old-breadcrumbs", "guide": "User Consent > Silent Consent Removal",
+       "says": "a crash of the new user has no breadcrumbs of the old one",
+       "request": {"crash": {"_error": {"$any": true}, "_logs": {"$one_of": [{"$absent": true}, {"$lacks": "old user"}]}}, "device_id": "parity-device-002"}, "count": 1},
+      {"id": "old-location", "guide": "User Consent > Silent Consent Removal",
+       "says": "the change does not erase the location of the old user",
+       "never_request": {"device_id": "parity-device-001", "location": ""}}
     ],
     "user-properties": [
       {"id": "last-value", "guide": "User Profiles > General Information",
