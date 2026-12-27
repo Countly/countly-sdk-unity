@@ -666,7 +666,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
         string json = ConvertToJSON();
         if (json != null) {
             try {
-                Dictionary<string, object> data = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+                Dictionary<string, object> data = JsonConvert.DeserializeObject<Dictionary<string, object>>(json, Converter.DatesAsText);
                 return data;
             } catch (JsonException ex) {
                 Log.Error($"[UserProfile] GetDataForRequest, Failed to deserialize cached user data: [{ex.Message}]");

@@ -470,10 +470,17 @@ namespace Plugins.CountlySDK.Services
 
         internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
         {
-            if (updatedConsents.Contains(Consents.Sessions) && newConsentValue) {
-                if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    BeginOnMainThread(() => _ = BeginSessionAsync());
-                }
+            if (!newConsentValue) {
+                return;
+            }
+
+            // A session that is about to begin has the location in its request
+            bool needsLocationRequest = updatedConsents.Contains(Consents.Location) && (IsSessionInitiated || !HasSession);
+            if (updatedConsents.Contains(Consents.Sessions) && !_configuration.IsAutomaticSessionTrackingDisabled) {
+                BeginOnMainThread(() => _ = BeginSessionAsync());
+            }
+            if (needsLocationRequest) {
+                _ = _locationService.SendIndependantLocationRequest();
             }
         }
         #endregion

@@ -680,6 +680,27 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The server turns the location off while the one of the configuration waits for its consent, or did so before the start.
+        /// The SDK forgets it then, so it does not come back when the server allows the location again.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void Location_TurnedOffByTheServer_WhileItWaitsForItsConsent(bool isBeforeTheStart)
+        {
+            if (isBeforeTheStart) {
+                Store("{\"lt\":false}");
+            }
+            Countly cly = InitSDK(TestUtility.CreateBaseConfigConsent(new[] { Consents.Sessions }).SetLocation("DE", "Berlin", null, null));
+            if (!isBeforeTheStart) {
+                Receive(cly, "{\"lt\":false}");
+            }
+            Receive(cly, "{}");
+            cly.Consents.GiveConsent(new[] { Consents.Location });
+
+            Assert.AreEqual(new[] { "consent", "begin", "consent" }, Requests(cly));
+        }
+
+        /// <summary>
         /// When the server starts to require consent, every feature without one stops as if its consent was removed. What was
         /// recorded before is sent, but not a user property that was not saved. A consent the app gave at the start counts.
         /// </summary>

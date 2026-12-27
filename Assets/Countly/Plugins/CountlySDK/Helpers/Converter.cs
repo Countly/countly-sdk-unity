@@ -13,6 +13,11 @@ namespace Plugins.CountlySDK.Helpers
     public static class Converter
     {
         /// <summary>
+        /// Reads a text that looks like a date as a text. As a date, it would be written in another form later.
+        /// </summary>
+        internal static readonly JsonSerializerSettings DatesAsText = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+
+        /// <summary>
         /// Converts an EventEntity object to a CountlyEventModel object.
         /// </summary>
         /// <returns>
@@ -32,7 +37,7 @@ namespace Plugins.CountlySDK.Helpers
 
             try {
 
-                CountlyEventModel model = JsonConvert.DeserializeObject<CountlyEventModel>(entity.Json);
+                CountlyEventModel model = JsonConvert.DeserializeObject<CountlyEventModel>(entity.Json, DatesAsText);
                 model.Id = entity.Id;
 
                 return model;

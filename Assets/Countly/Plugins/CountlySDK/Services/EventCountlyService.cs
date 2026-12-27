@@ -270,7 +270,7 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 TimeMetricModel timeModel = TimeMetricModel.GetTimeZoneInfoForRequest();
-                _timedEvents.Add(key, DateTime.Now);
+                _timedEvents.Add(key, DateTime.UtcNow);
             }
         }
 
@@ -336,7 +336,7 @@ namespace Plugins.CountlySDK.Services
                 }
 
                 DateTime startTime = _timedEvents[key];
-                double duration = (DateTime.Now - startTime).TotalSeconds;
+                double duration = Math.Max(0, (DateTime.UtcNow - startTime).TotalSeconds);
 
                 // Route through the same pipeline as the normal record path so timed events get
                 // segmentation sanitization, key-length truncation, and event-id/peid generation.

@@ -135,6 +135,24 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// The duration of a timed event does not follow a change of the local time, for example to summer time. When the clock of
+        /// the device goes back behind the start, the duration is not negative.
+        /// </summary>
+        [TestCase(-90, 90)]
+        [TestCase(3600, 0)]
+        public void TimedEvent_DurationFitsAChangedClock(int startsAfterNow, int expected)
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfig());
+            Countly.Instance.Events.StartEvent("level");
+            DateTime start = Countly.Instance.Events._timedEvents["level"];
+            Assert.AreEqual(DateTimeKind.Utc, start.Kind);
+
+            Countly.Instance.Events._timedEvents["level"] = start.AddSeconds(startsAfterNow);
+            Countly.Instance.Events.EndEvent("level");
+            Assert.AreEqual(expected, Countly.Instance.Events._eventRepo.Dequeue().Duration.Value, 5);
+        }
+
+        /// <summary>
         /// It validates the cancelation of timed events on changing device id without merge.
         /// </summary>
         [UnityTest]

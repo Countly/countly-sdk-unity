@@ -343,7 +343,7 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
-        /// Set location parameters that will be used during init.
+        /// Set location parameters that will be used from init on. When consent is required, they wait for the "Location" consent.
         /// </summary>
         /// <param name="countryCode">ISO Country code for the user's country</param>
         /// <param name="city">Name of the user's city</param>
@@ -497,7 +497,7 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
-        /// Set the limit of how many characters are allowed per stack trace line
+        /// Set the limit of how many characters are allowed per stack trace line, and in the message of a crash report
         /// </summary>
         /// <returns>Modified instance of the CountlyConfiguration</returns>
         public CountlyConfiguration SetMaxStackTraceLineLength(int length)

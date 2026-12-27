@@ -35,12 +35,8 @@ namespace Plugins.CountlySDK.Services
             _requestCountlyHelper = requestCountlyHelper;
             _isDisabledByApp = configuration.IsLocationDisabled;
 
-            if (_isDisabledByApp || !_consentService.CheckConsentInternal(Consents.Location)) {
-                City = null;
-                Location = null;
-                IPAddress = null;
-                CountryCode = null;
-            } else {
+            // No request has these values before their consent is given
+            if (!_isDisabledByApp && configuration.BehaviorSettings.Allows(Consents.Location)) {
                 City = configuration.City;
                 Location = configuration.Location;
                 IPAddress = configuration.IPAddress;
@@ -103,22 +99,20 @@ namespace Plugins.CountlySDK.Services
         }
 
         /// <summary>
-        /// Disabled the location tracking on the Countly server
+        /// Turns the location off until "SetLocation" is called, also when its consent is given later.
         /// </summary>
         public async void DisableLocation()
         {
             lock (LockObj) {
                 Log.Info("[LocationService] DisableLocation");
 
-                if (!_consentService.HasConsent(Consents.Location)) {
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning("[LocationService] DisableLocation, Countly.Instance.Init() has to be called first. The call is ignored.");
                     return;
                 }
 
                 _isDisabledByApp = true;
-                City = null;
-                Location = null;
-                IPAddress = null;
-                CountryCode = null;
+                ForgetUser();
 
                 if (!IsLocationDisabled) {
                     Log.Debug("[LocationService] DisableLocation, the server's settings keep the location on.");
@@ -187,6 +181,14 @@ namespace Plugins.CountlySDK.Services
             Location = null;
             IPAddress = null;
             CountryCode = null;
+        }
+
+        internal override void DeviceIdChanged(string deviceId, bool merged)
+        {
+            if (!merged && _consentService.RequiresConsent) {
+                // Also a location that waits for its consent can be the one of the user before
+                ForgetUser();
+            }
         }
 
         internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)

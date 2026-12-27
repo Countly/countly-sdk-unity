@@ -7,6 +7,7 @@
 * ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated.
 * ! Minor breaking change ! A request now waits for the server for up to 30 seconds by default. Use "SetRequestTimeoutDuration" to change this.
 * ! Minor breaking change ! The SDK no longer follows every redirect. Set the final server URL if yours redirects.
+* ! Minor breaking change ! The message of a crash report is now cut at 200 characters by default, like a line of its stack trace. A crash with a longer message starts a new crash group on your server. Use "SetMaxStackTraceLineLength" to change this limit.
 * Added "SetLogListener" to "CountlyConfiguration" for receiving the SDK's log messages, also while logging is disabled.
 * Added "SetGlobalCrashFilterCallback" configuration option to change or drop a crash report before it is sent.
 * Added the health check feature. The SDK now sends a health check request once after each initialization.
@@ -69,7 +70,7 @@
 * Fixed a bug where closing a desktop app did not end its session, so that a short session counted as 0 seconds.
 * Fixed a bug where giving or removing the "Sessions" consent did not begin or end the session right away.
 * Fixed a bug where the session was not extended, and data was not sent regularly, until the server had answered the first request.
-* Fixed a bug where a change of the time of the device, for example to summer time, made a session longer or shorter.
+* Fixed a bug where a change of the time of the device, for example to summer time, made a session or a timed event longer or shorter.
 * Fixed a bug where only the first view after the initialization was marked as the first view of a session, also when no session was running.
 * Fixed a bug where the duration of a view could be a second too long or too short.
 * Fixed a bug where an open view went on for the next user after a device ID change without merge, and after the "Views" consent was removed.
@@ -88,10 +89,12 @@
 * Fixed a bug where a failed "RemoteConfigs.Update" had no error message when something other than a Countly server answered.
 * Fixed a bug where pending "UserProfile" changes could be saved for the next user, sent twice or lost.
 * Fixed a bug where the next user got the location of the user before, when consent is required.
+* Fixed a bug where the location of the configuration was lost when the "Location" consent was given after init, and where "DisableLocation" had no effect before this consent.
 * Fixed a bug where one "UserProfile" value without a JSON form, such as a "Vector3", kept all other custom values from being saved.
 * Fixed a bug where custom user properties were dropped when an app set more than 100 of them before saving.
 * Fixed a bug where the user picture was dropped when its URL was longer than 256 characters. The limit is now 4096 characters.
 * Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing.
+* Fixed a bug where a text that looks like a date, for example in the segmentation of an event, could reach the server in another form and time zone.
 * Fixed a bug where a text cut in the middle of an emoji lost the user property or crash report it was in, or stopped the events of a user.
 * Fixed a bug where the "_locale" metric held the name of the device language, such as "German", instead of its code, such as "de".
 

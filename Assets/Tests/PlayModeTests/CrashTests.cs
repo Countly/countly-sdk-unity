@@ -156,7 +156,7 @@ namespace Assets.Tests.PlayModeTests
                 { "Retry", "10" },
             };
 
-            AssertCrashRequest(collection, "message", "Stack\nStack", true, segmentation);
+            AssertCrashRequest(collection, "messa", "Stack\nStack", true, segmentation);
         }
 
         // 'SendCrashReportAsync' deprecated method in CrashReportsCountlyService.
@@ -736,6 +736,32 @@ namespace Assets.Tests.PlayModeTests
 
             JObject report = JObject.Parse(CountlyUtils.ParseQueryString(Countly.Instance.RequestHelper._requestRepo.Models.Single().RequestData)["crash"]);
             Assert.AreEqual("a.png", (string)report["_custom"]["file"]);
+        }
+
+        // The length of the message of a crash report
+        // We report an error with a very long message, or the crash filter of the app sets such a message
+        // The message should have the same limit as a line of the stack trace, as it would make a very long request otherwise
+        [TestCase(0, false, 200)]
+        [TestCase(0, true, 200)]
+        [TestCase(50, false, 50)]
+        public void CrashMessage_HasALimit(int limit, bool isSetByTheFilter, int expected)
+        {
+            string message = "Cannot read the level: " + new string('x', 5000);
+            CountlyConfiguration config = TestUtility.CreateBaseConfig();
+            if (limit > 0) {
+                config.SetMaxStackTraceLineLength(limit);
+            }
+            if (isSetByTheFilter) {
+                config.SetGlobalCrashFilterCallback(crash => {
+                    crash.Description = message;
+                    return false;
+                });
+            }
+            Countly.Instance.Init(config);
+            _ = Countly.Instance.CrashReports.SendCrashReportAsync(isSetByTheFilter ? "short" : message, "at Level.Load ()");
+
+            NameValueCollection request = CountlyUtils.ParseQueryString(Countly.Instance.RequestHelper._requestRepo.Models.Last().RequestData);
+            Assert.AreEqual(message.Substring(0, expected), (string)JObject.Parse(request["crash"])["_name"]);
         }
 
         // The error of a crash report
