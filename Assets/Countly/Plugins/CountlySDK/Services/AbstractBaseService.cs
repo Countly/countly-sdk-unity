@@ -225,7 +225,7 @@ namespace Plugins.CountlySDK.Services
         /// </summary>
         /// <param name="value">the value, also an array or a list</param>
         /// <returns>false when it is or has a number that is not finite</returns>
-        protected static bool IsFinite(object value)
+        internal static bool IsFinite(object value)
         {
             switch (value) {
                 case double number:
