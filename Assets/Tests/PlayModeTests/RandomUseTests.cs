@@ -230,7 +230,7 @@ namespace Assets.Tests.PlayModeTests
                         break;
                     case 4:
                         Calls.Add("disable location");
-                        _locationDisabled |= Has(Consents.Location);
+                        _locationDisabled = true;
                         cly.Location.DisableLocation();
                         break;
                     case 5:
