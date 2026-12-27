@@ -52,9 +52,8 @@ namespace Plugins.iBoxDB
 
         public List<TEntity> LoadAll()
         {
-            List<TEntity> result = new List<TEntity>();
             try {
-                result = Auto.Select<TEntity>("from " + Table + " order by Id asc");
+                List<TEntity> result = Auto.Select<TEntity>("from " + Table + " order by Id asc");
                 if (result.Count == 0) {
                     Log.Info("[Dao] LoadAll: Auto.Select result: [" + string.Join(", ", result) + "]");
                 }
@@ -63,7 +62,7 @@ namespace Plugins.iBoxDB
                 Log.Error("[Dao] LoadAll: Couldn't complete db operation, [" + ex.Message + "]");
             }
 
-            return result;
+            return new List<TEntity>();
         }
 
         public void Remove(params object[] key)

@@ -20,7 +20,7 @@ namespace Assets.Tests.PlayModeTests
     /// <summary>
     /// Utility class for creating Countly configurations, clearing SDK queues, and managing log helpers.
     /// </summary>
-    public class TestUtility
+    public static class TestUtility
     {
         readonly static string SERVER_URL = "https://xyz.com/";
         readonly static string APP_KEY = "772c091355076ead703f987fee94490";

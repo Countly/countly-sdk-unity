@@ -46,7 +46,6 @@ namespace Plugins.CountlySDK.Models
             EnableConsoleLogging = enableConsoleErrorLogging;
             NotificationMode = notificationMode;
             SessionDuration = sessionDuration;
-            //EnableManualSessionHandling = enableManualSessionHandling;
             EnableManualSessionHandling = false;
             EventQueueThreshold = eventQueueThreshold;
             StoredRequestLimit = storedRequestLimit;

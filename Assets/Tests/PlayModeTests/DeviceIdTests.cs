@@ -133,7 +133,7 @@ namespace Assets.Tests.PlayModeTests
         [UnityTest]
         public IEnumerator TestConsentRemoval_ChangeDeviceIdWithoutMerge()
         {
-            ConfigureAndInitSDK(null, true, new Consents[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback });
+            ConfigureAndInitSDK(consentRequired: true, consents: new[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback });
             Assert.IsNotNull(Countly.Instance.Consents);
             Assert.AreEqual(DeviceIdType.SDKGenerated, Countly.Instance.Device.DeviceIdType);
 
@@ -191,7 +191,7 @@ namespace Assets.Tests.PlayModeTests
         [UnityTest]
         public IEnumerator TestMethod_ChangeDeviceIdWithoutMerge_WhenAutomaticSessionTrackingEnabled()
         {
-            ConfigureAndInitSDK(null, true, new Consents[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback });
+            ConfigureAndInitSDK(consentRequired: true, consents: new[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback });
             Assert.IsNotNull(Countly.Instance.Consents);
             Assert.AreEqual(DeviceIdType.SDKGenerated, Countly.Instance.Device.DeviceIdType);
 
@@ -218,7 +218,7 @@ namespace Assets.Tests.PlayModeTests
             collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             JObject consentObj = JObject.Parse(collection.Get("consent"));
-            AssertConsentKeys(consentObj, new string[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
+            AssertConsentKeys(consentObj, new[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
 
             requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
             collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
@@ -235,7 +235,7 @@ namespace Assets.Tests.PlayModeTests
         [UnityTest]
         public IEnumerator TestMethod_ChangeDeviceIdWithoutMerge_WhenAutomaticSessionTrackingIsDisabled()
         {
-            ConfigureAndInitSDK(null, true, new Consents[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback }, true);
+            ConfigureAndInitSDK(consentRequired: true, consents: new[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback }, isAutomaticSessionTrackingDisabled: true);
 
             Assert.IsNotNull(Countly.Instance.Consents);
             Assert.AreEqual(DeviceIdType.SDKGenerated, Countly.Instance.Device.DeviceIdType);
@@ -254,7 +254,7 @@ namespace Assets.Tests.PlayModeTests
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             JObject consentObj = JObject.Parse(collection.Get("consent"));
-            AssertConsentKeys(consentObj, new string[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
+            AssertConsentKeys(consentObj, new[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
 
             Assert.IsTrue(Countly.Instance.Configuration.IsAutomaticSessionTrackingDisabled);
         }

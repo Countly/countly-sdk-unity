@@ -3,7 +3,7 @@ using UnityEngine;
 
 namespace Plugins.CountlySDK.Helpers
 {
-    internal class Constants
+    internal static class Constants
     {
         public const string SdkVersion = "26.12.0";
 

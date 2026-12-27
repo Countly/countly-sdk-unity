@@ -13,7 +13,6 @@ namespace Notifications.Impls.Android
 {
     public class AndroidNotificationsService : INotificationsService
     {
-        private readonly Transform _countlyGameObject;
         private const string BridgeName = "[Android] Bridge";
         private const string NotificationPermission = "android.permission.POST_NOTIFICATIONS";
         private const string StorePackageName = "ly.count.unity.push.MessageStore";
@@ -32,11 +31,10 @@ namespace Notifications.Impls.Android
 
             Log.Debug("[AndroidNotificationsService] Initializing.");
 
-            _countlyGameObject = countlyGameObject;
             _eventCountlyService = eventCountlyService;
 
             GameObject gameObject = new GameObject(BridgeName);
-            gameObject.transform.parent = _countlyGameObject;
+            gameObject.transform.parent = countlyGameObject;
             _bridge = gameObject.AddComponent<AndroidBridge>();
             _bridge.Log = Log;
 

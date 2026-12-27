@@ -72,7 +72,7 @@ namespace Plugins.CountlySDK.Services
 
             public IDictionary<string, object> ToDictionary()
             {
-                return new Dictionary<string, object>()
+                return new Dictionary<string, object>
                 {
                     {"platform", Platform},
                     {"app_version", AppVersion},

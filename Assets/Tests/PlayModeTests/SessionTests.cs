@@ -86,7 +86,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyRequestModel requestModel = Countly.Instance.Session._requestCountlyHelper._requestRepo.Dequeue();
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
-            AssertSessionRequest(collection, "begin_session", null, true);
+            AssertSessionRequest(collection, "begin_session", hasMetrics: true);
         }
 
 
@@ -113,7 +113,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyRequestModel requestModel = Countly.Instance.Session._requestCountlyHelper._requestRepo.Dequeue();
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
-            AssertSessionRequest(collection, "begin_session", null, true);
+            AssertSessionRequest(collection, "begin_session", hasMetrics: true);
         }
 
         /// <summary>
@@ -136,7 +136,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyRequestModel requestModel = Countly.Instance.Session._requestCountlyHelper._requestRepo.Dequeue();
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
-            AssertSessionRequest(collection, "begin_session", null, true);
+            AssertSessionRequest(collection, "begin_session", hasMetrics: true);
         }
 
         /// <summary>
@@ -155,7 +155,7 @@ namespace Assets.Tests.PlayModeTests
 
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
             AssertLocation(collection, "10.0,10.0", "Lahore", "192.168.100.51", "PK");
-            AssertSessionRequest(collection, "begin_session", null, true);
+            AssertSessionRequest(collection, "begin_session", hasMetrics: true);
         }
 
         /// <summary>
@@ -174,7 +174,7 @@ namespace Assets.Tests.PlayModeTests
 
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
             Assert.AreEqual(string.Empty, collection.Get("location"));
-            AssertSessionRequest(collection, "begin_session", null, true);
+            AssertSessionRequest(collection, "begin_session", hasMetrics: true);
         }
 
         /// <summary>
@@ -195,7 +195,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyRequestModel requestModel = Countly.Instance.Session._requestCountlyHelper._requestRepo.Dequeue();
 
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
-            AssertSessionRequest(collection, "begin_session", null, true);
+            AssertSessionRequest(collection, "begin_session", hasMetrics: true);
         }
 
         /// <summary>
@@ -417,7 +417,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyRequestModel requestModel = Countly.Instance.Session._requestCountlyHelper._requestRepo.Dequeue();
 
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
-            AssertSessionRequest(collection, "begin_session", null, true);
+            AssertSessionRequest(collection, "begin_session", hasMetrics: true);
 
             System.DateTime startTime = System.DateTime.UtcNow;
             do {

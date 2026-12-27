@@ -1034,7 +1034,7 @@ namespace Plugins.CountlySDK.Services
                     return;
                 }
 
-                IDictionary<string, object> segmentation = new Dictionary<string, object>()
+                IDictionary<string, object> segmentation = new Dictionary<string, object>
                 {
                     {"type", type},
                     {"x", x},

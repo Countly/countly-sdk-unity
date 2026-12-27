@@ -343,19 +343,7 @@ namespace Plugins.CountlySDK
         /// </summary>
         private int Type()
         {
-            int type = 0;
-
-            switch (_countly.Device.DeviceIdType) {
-                case DeviceIdType.DeveloperProvided:
-                    type = 0;
-                    break;
-                case DeviceIdType.SDKGenerated:
-                    type = 1;
-                    break;
-                default:
-                    break;
-            }
-            return type;
+            return _countly.Device.DeviceIdType == DeviceIdType.SDKGenerated ? 1 : 0;
         }
 
         /// <summary>

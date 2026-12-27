@@ -32,12 +32,12 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         internal static string DatabaseFolder { get; set; }
         private DB _db;
-        internal int CurrentVersion = 0;
+        internal int CurrentVersion;
         private const long _dbNumber = 3;
         internal readonly int SchemaVersion = 3;
         public const string key_from_2_to_3_custom_id_set = "2_3_custom_id_set";
 
-        private CountlyLogHelper _logHelper;
+        private readonly CountlyLogHelper _logHelper;
         private readonly RequestBuilder _requestBuilder;
         internal SegmentDao EventSegmentDao { get; private set; }
 

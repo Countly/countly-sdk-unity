@@ -383,14 +383,14 @@ namespace Assets.Tests.PlayModeTests
                 { "key4", true},
                 { "key5", null}, // invalid
                 { "key6", Countly.Instance}, // invalid
-                { "MixedList", new List<object> { 1, "string", 2.3, true, new int[] { 1, 2, 3 }, new object(), Countly.Instance } }, // mixed list
-                { "MixedArray", new object[] { 1, "string", 2.3, true, new int[] { 1, 2, 3 }, new object(), Countly.Instance } }, // mixed array
-                { "IntArray", new int[] { 1, 2, 3 } },
-                { "BoolArray", new bool[] { true, false, true } },
-                { "FloatArray", new float[] { 1.1f, 2.2f, 3.3f } },
-                { "DoubleArray", new double[] { 1.1, 2.2, 3.3 } },
-                { "StringArray", new string[] { "a", "b", "c" } },
-                { "LongArray", new long[] { 10000000000L, 20000000000L, 30000000000L } },
+                { "MixedList", new List<object> { 1, "string", 2.3, true, new[] { 1, 2, 3 }, new object(), Countly.Instance } }, // mixed list
+                { "MixedArray", new object[] { 1, "string", 2.3, true, new[] { 1, 2, 3 }, new object(), Countly.Instance } }, // mixed array
+                { "IntArray", new[] { 1, 2, 3 } },
+                { "BoolArray", new[] { true, false, true } },
+                { "FloatArray", new[] { 1.1f, 2.2f, 3.3f } },
+                { "DoubleArray", new[] { 1.1, 2.2, 3.3 } },
+                { "StringArray", new[] { "a", "b", "c" } },
+                { "LongArray", new[] { 10000000000L, 20000000000L, 30000000000L } },
                 { "IntList", new List<int> { 1, 2, 3 } },
                 { "BoolList", new List<bool> { true, false, true } },
                 { "FloatList", new List<float> { 1.1f, 2.2f, 3.3f } },
@@ -408,12 +408,12 @@ namespace Assets.Tests.PlayModeTests
                 { "key2", 1},
                 { "key3", 10.0},
                 { "key4", true},
-                { "IntArray", new int[] { 1, 2, 3 } },
-                { "BoolArray", new bool[] { true, false, true } },
-                { "FloatArray", new float[] { 1.1f, 2.2f, 3.3f } },
-                { "DoubleArray", new double[] { 1.1, 2.2, 3.3 } },
-                { "StringArray", new string[] { "a", "b", "c" } },
-                { "LongArray", new long[] { 10000000000L, 20000000000L, 30000000000L } },
+                { "IntArray", new[] { 1, 2, 3 } },
+                { "BoolArray", new[] { true, false, true } },
+                { "FloatArray", new[] { 1.1f, 2.2f, 3.3f } },
+                { "DoubleArray", new[] { 1.1, 2.2, 3.3 } },
+                { "StringArray", new[] { "a", "b", "c" } },
+                { "LongArray", new[] { 10000000000L, 20000000000L, 30000000000L } },
                 { "IntList", new List<int> { 1, 2, 3 } },
                 { "BoolList", new List<bool> { true, false, true } },
                 { "FloatList", new List<float> { 1.1f, 2.2f, 3.3f } },
@@ -541,11 +541,11 @@ namespace Assets.Tests.PlayModeTests
             yield return Countly.Instance.Events.RecordEventAsync("[CLY]_view").AsCoroutine();
             Assert.AreEqual(1, Countly.Instance.Events._eventRepo.Count);
 
-            CountlyEventModel model = Countly.Instance.Events._eventRepo.Dequeue();
+            Countly.Instance.Events._eventRepo.Dequeue();
             yield return Countly.Instance.Events.RecordEventAsync("[CLY]_view", segmentation: null, count: 5, duration: null, sum: 1).AsCoroutine();
             Assert.AreEqual(1, Countly.Instance.Events._eventRepo.Count);
 
-            model = Countly.Instance.Events._eventRepo.Dequeue();
+            CountlyEventModel model = Countly.Instance.Events._eventRepo.Dequeue();
             AssertAnEvent(model, "[CLY]_view", 1, 5, null, null);
         }
 

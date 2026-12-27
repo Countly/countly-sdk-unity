@@ -163,20 +163,20 @@ public class UserDetail : MonoBehaviour
 
     public async void Push_Legacy()
     {
-        Countly.Instance.UserDetails.Push("Area", new string[] { "width", "height" });
+        Countly.Instance.UserDetails.Push("Area", new[] { "width", "height" });
         await Countly.Instance.UserDetails.SaveAsync();
     }
 
     public async void PushUnique_Legacy()
     {
-        Countly.Instance.UserDetails.PushUnique("Mole", new string[] { "Left Cheek", "Right Cheek" });
+        Countly.Instance.UserDetails.PushUnique("Mole", new[] { "Left Cheek", "Right Cheek" });
         await Countly.Instance.UserDetails.SaveAsync();
     }
 
     public async void Pull_Legacy()
     {
         //Remove one or many values
-        Countly.Instance.UserDetails.Pull("Cat", new string[] { "Claw" });
+        Countly.Instance.UserDetails.Pull("Cat", new[] { "Claw" });
         await Countly.Instance.UserDetails.SaveAsync();
     }
 
@@ -185,7 +185,7 @@ public class UserDetail : MonoBehaviour
         //Remove one or many values
         Countly.Instance.UserDetails.Max("Income", 9000);
         Countly.Instance.UserDetails.SetOnce("FavoriteColor", "Blue");
-        Countly.Instance.UserDetails.Push("Inventory", new string[] { "Sword", "Shield", "Armor" });
+        Countly.Instance.UserDetails.Push("Inventory", new[] { "Sword", "Shield", "Armor" });
         await Countly.Instance.UserDetails.SaveAsync();
     }
 

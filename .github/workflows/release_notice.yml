@@ -2,11 +2,8 @@ name: Release Notice
 on:
   release:
     types: [published]
+  # To announce a release by hand, choose its tag under "Use workflow from".
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag to announce
-        required: true
 permissions:
   contents: read
 
@@ -24,18 +21,18 @@ jobs:
       matrix:
         channel: [Slack, Discord]
     env:
-      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      TAG: ${{ github.event.release.tag_name || (github.ref_type == 'tag' && github.ref_name) || '' }}
     steps:
       # To check the github context
       - name: Dump Github context
         env:
           GITHUB_CONTEXT: ${{ toJSON(github) }}
         run: echo "$GITHUB_CONTEXT"
-      # GitHub passes a typed tag on with its spaces, which would break the checkout or the links.
-      - name: Check the typed tag
+      # A manual run on a branch has no release to announce.
+      - name: Check the chosen tag
         run: |
-          if [[ "$TAG" =~ [[:space:]] ]]; then
-            echo "::error::The tag has a space in it. Start the run again without it."
+          if [ -z "$TAG" ]; then
+            echo '::error::Choose the tag of the release under "Use workflow from" and start the run again.'
             exit 1
           fi
       - name: Check out the released tag

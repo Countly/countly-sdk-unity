@@ -12,7 +12,6 @@ namespace Notifications.Impls.iOs
     public class IOsNotificationsService : INotificationsService
     {
         private readonly CountlyLogHelper Log;
-        private readonly Transform _countlyGameObject;
         private readonly Action<IEnumerator> _startCoroutine;
         private readonly EventCountlyService _eventCountlyService;
         public bool IsInitializedWithoutError { get; set; }
@@ -24,11 +23,10 @@ namespace Notifications.Impls.iOs
         {
             Log = log;
             _startCoroutine = startCoroutine;
-            _countlyGameObject = countlyGameObject;
             _eventCountlyService = eventCountlyService;
 
             GameObject gameObject = new GameObject(BridgeName);
-            gameObject.transform.parent = _countlyGameObject;
+            gameObject.transform.parent = countlyGameObject;
 
             _bridge = gameObject.AddComponent<IOSBridge>();
             _bridge.Log = log;
@@ -39,7 +37,6 @@ namespace Notifications.Impls.iOs
 
         public void GetToken(Action<string> result)
         {
-            // _startCoroutine.Invoke(RequestAuthorization(result));
             _bridge.ListenTokenResult(result);
             _bridge.GetToken();
         }

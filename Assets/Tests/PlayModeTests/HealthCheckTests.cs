@@ -55,9 +55,9 @@ namespace Assets.Tests.PlayModeTests
             return hc["fu"][area]?[method]?.Value<int>() ?? 0;
         }
 
-        private static int Code(JObject hc, string code)
+        private static int Code(JObject hc, string logCode)
         {
-            return hc["lc"][code]?.Value<int>() ?? 0;
+            return hc["lc"][logCode]?.Value<int>() ?? 0;
         }
 
         /// <summary>

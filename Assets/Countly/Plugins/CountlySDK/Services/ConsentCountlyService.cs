@@ -21,7 +21,7 @@ namespace Plugins.CountlySDK.Services
 
         internal bool RequiresConsent => _configuration.IsConsentRequired();
         internal readonly RequestCountlyHelper _requestCountlyHelper;
-        private Dictionary<string, Consents[]> _countlyConsentGroups;
+        private readonly Dictionary<string, Consents[]> _countlyConsentGroups;
         internal readonly ConcurrentDictionary<Consents, bool> CountlyConsents;
 
         /// <summary>
@@ -570,6 +570,9 @@ namespace Plugins.CountlySDK.Services
                 case Consents.Feedback:
                     key = "feedback";
                     break;
+                default:
+                    Log.Debug($"[ConsentCountlyService] GetConsentKey, no key for consent: [{consent}]");
+                    break;
             }
 
             return key;
@@ -639,7 +642,10 @@ namespace Plugins.CountlySDK.Services
         #endregion
 
         #region override Methods
-        internal override void DeviceIdChanged(string deviceId, bool merged) { }
+        internal override void DeviceIdChanged(string deviceId, bool merged)
+        {
+            // DeviceIdCountlyService takes the consents away itself when the ID changes without merge
+        }
         #endregion
     }
 }
