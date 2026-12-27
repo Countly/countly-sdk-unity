@@ -756,6 +756,7 @@ namespace Plugins.CountlySDK
         private void OnDestroy()
         {
             Session?.StopSessionTimer();
+            RequestHelper?.StopSending();
             StorageHelper?.CloseDB();
             BehaviorSettings?.CancelFetch();
             ((ViewCountlyService)Views)?.StopWatchingScenes();

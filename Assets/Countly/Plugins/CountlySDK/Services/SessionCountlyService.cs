@@ -136,7 +136,7 @@ namespace Plugins.CountlySDK.Services
             Countly.Instance.UserProfile.Save();
             _eventService.AddEventsToRequestQueue();
             _ = _requestCountlyHelper.ProcessQueue();
-            Log.HealthCheck?.SaveState();
+            Log.HealthCheck?.SaveState(writesToDisk: false);
 
             if (!_configuration.IsAutomaticSessionTrackingDisabled || _configuration.IsManualSessionUpdatedBySDK) {
                 _ = ExtendSessionAsync();

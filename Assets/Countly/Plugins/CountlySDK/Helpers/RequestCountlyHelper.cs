@@ -98,6 +98,43 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
+        /// Whether the oldest request is from an earlier start and was not tried yet in this one. The app can have ended after the
+        /// server got it and before the answer.
+        /// </summary>
+        private bool _isRepeatPossible;
+        private Action _afterRepeat;
+
+        /// <summary>
+        /// Keeps an action until the oldest request of an earlier start was tried. The server refuses a request that it has already,
+        /// but only as long as no other request to the same endpoint came after it.
+        /// </summary>
+        /// <param name="action">what has to wait. It can run on any thread</param>
+        /// <returns>false when nothing has to wait, and the action is not kept</returns>
+        internal bool RunAfterRepeat(Action action)
+        {
+            lock (_sendLock) {
+                if (_isRepeatPossible) {
+                    _afterRepeat += action;
+                }
+                return _isRepeatPossible;
+            }
+        }
+
+        /// <summary>
+        /// Runs what waited for the oldest request of an earlier start.
+        /// </summary>
+        private void RepeatIsOver()
+        {
+            Action waiting;
+            lock (_sendLock) {
+                _isRepeatPossible = false;
+                waiting = _afterRepeat;
+                _afterRepeat = null;
+            }
+            waiting?.Invoke();
+        }
+
+        /// <summary>
         /// Tells whether the user still has to decide about the consent. New requests are held in memory then, and not sent.
         /// </summary>
         internal Func<bool> IsUndecided { private get; set; } = () => false;
@@ -112,6 +149,7 @@ namespace Plugins.CountlySDK.Helpers
             Log = log;
             _config = config;
             _requestRepo = requestRepo;
+            _isRepeatPossible = requestRepo?.Count > 0;
             _heldRequests = new RequestRepository(null, log);
             _countlyUtils = countlyUtils;
             _requestBuilder = requestBuilder;
@@ -196,6 +234,11 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
+        /// Whether the app closes or the SDK is gone. An answer that comes now must not change anything.
+        /// </summary>
+        internal bool IsSendingStopped => _isSendingStopped;
+
+        /// <summary>
         ///  An internal method which iterates a queue of requests and sends them for processing.
         ///  If a request fails, processing stops, and only successful requests are removed from the queue.
         ///  A call that comes while the queue is being processed makes it run once more after the requests of the running pass.
@@ -263,6 +306,7 @@ namespace Plugins.CountlySDK.Helpers
 
                 int reasonsToTryAgain = Volatile.Read(ref _reasonsToTryAgain);
                 CountlyResponse response = await SendQueuedRequest(reqModel);
+                RepeatIsOver();
 
                 if (!response.IsSuccess) {
                     Log.Verbose($"[RequestCountlyHelper] SendQueuedRequests, Request failed. Response: [{response.ToString()}]");
@@ -285,6 +329,9 @@ namespace Plugins.CountlySDK.Helpers
                 }
             }
 
+            if (_requestRepo.Count == 0) {
+                RepeatIsOver();
+            }
             return true;
         }
 
