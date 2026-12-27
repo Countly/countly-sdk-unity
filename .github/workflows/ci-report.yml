@@ -15,6 +15,7 @@ on:  # zizmor: ignore[dangerous-triggers] the job reads the pull request's artif
       - "Operating systems"
       - "Public API changelog"
       - "Public API changes"
+      - "Request rules"
       - "Repository checks"
       - "Unity versions"
       - "Update from the last release"
