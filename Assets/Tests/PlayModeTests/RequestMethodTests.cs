@@ -33,12 +33,13 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// Initializes the SDK for the local server, without a session, so that it sends nothing by itself.
         /// </summary>
-        private Countly InitSDK(bool forcedPost = false, string salt = null, Action<string, LogLevel> logListener = null)
+        private Countly InitSDK(bool forcedPost = false, string salt = null, Action<string, LogLevel> logListener = null, int timeLimit = 30)
         {
             CountlyConfiguration config = new CountlyConfiguration(AppKey, _server.Url)
                 .SetDeviceId(DeviceId)
                 .DisableHealthCheck()
-                .DisableSDKBehaviorSettingsUpdates();
+                .DisableSDKBehaviorSettingsUpdates()
+                .SetRequestTimeoutDuration(timeLimit);
             config.DisableAutomaticSessionTracking();
             if (forcedPost) {
                 config.EnableForcedHttpPost();
@@ -232,12 +233,13 @@ namespace Assets.Tests.PlayModeTests
 
         /// <summary>
         /// A peer that closes the connection without an answer is a failed request and no exception, which would end the
-        /// session handling. The exception depends on the moment of the close, so it is tried many times.
+        /// session handling. The exception depends on the moment of the close, so it is tried many times. IL2CPP on Apple systems
+        /// can miss the close, and the request ends with its time limit then.
         /// </summary>
         [UnityTest]
         public IEnumerator Request_ConnectionClosedEarly_FailsWithoutAnException()
         {
-            Countly cly = InitSDK();
+            Countly cly = InitSDK(timeLimit: 5);
             TcpListener peer = new TcpListener(IPAddress.Loopback, 0);
             peer.Start();
             new Thread(() => {
