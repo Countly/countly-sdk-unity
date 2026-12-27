@@ -644,7 +644,7 @@ namespace Plugins.CountlySDK.Services
         #region override Methods
         internal override void DeviceIdChanged(string deviceId, bool merged)
         {
-            // the consents stay as they are when the device ID changes
+            // DeviceIdCountlyService takes the consents away itself when the ID changes without merge
         }
         #endregion
     }
