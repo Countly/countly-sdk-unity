@@ -570,13 +570,37 @@ namespace Plugins.CountlySDK.Helpers
             request.ServicePoint.Expect100Continue = false;
 
             try {
-                using (Stream requestBody = request.GetRequestStream()) {
+                using (Stream requestBody = await StartAsync(request)) {
                     await requestBody.WriteAsync(body, 0, body.Length);
                 }
                 return (HttpWebResponse)await request.GetResponseAsync();
             } catch (WebException ex) when (ex.Response is HttpWebResponse) {
                 return (HttpWebResponse)ex.Response;
             }
+        }
+
+        /// <summary>
+        /// Lets one request start at a time.
+        /// </summary>
+        private static readonly SemaphoreSlim StartingRequest = new SemaphoreSlim(1, 1);
+
+        /// <summary>
+        /// Starts a request. .NET holds a thread of its pool at this moment, until another one is free. When several requests do
+        /// this at once, they can hold all threads for seconds, also the ones that the tasks of the app need.
+        /// </summary>
+        /// <param name="request">the request, with its headers</param>
+        /// <returns>the stream for the body, when the server is connected</returns>
+        private static async Task<Stream> StartAsync(HttpWebRequest request)
+        {
+            Task<Stream> start;
+            await StartingRequest.WaitAsync();
+            try {
+                // This returns before the server is connected, so a slow server holds up no other request
+                start = request.GetRequestStreamAsync();
+            } finally {
+                StartingRequest.Release();
+            }
+            return await start;
         }
 
         #region Headers and Timeout

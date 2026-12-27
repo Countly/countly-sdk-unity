@@ -56,6 +56,9 @@ namespace Assets.Tests.PlayModeTests
 
             configuration.DisableAutomaticSessionTracking();
             configuration.SetLocation(countryCode, city, latitude + "," + longitude, ipAddress);
+#if UNITY_ANDROID && !UNITY_EDITOR && !COUNTLY_ENABLE_ANDROID_PUSH
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex("The push library is not in this build"));
+#endif
             Countly.Instance.Init(configuration);
 
             Assert.IsNotNull(Countly.Instance);

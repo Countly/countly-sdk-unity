@@ -1,0 +1,202 @@
+# Runs all tests as an app on the operating systems of the players. Unity builds the apps on Linux, and each one runs on
+# its own system, for Android and iOS on a virtual phone. "Unity versions" does the same on Linux. All this takes long, so
+# a pull request runs it only when it changes these files. Everything else is tested right after its merge.
+name: Operating systems
+
+on:
+  push:
+    branches: [staging]
+  pull_request:
+    paths:
+      - .github/workflows/operating_systems.yml
+      - .github/test-app/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unity-license:
+    name: Check Unity license secrets
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      available: ${{ steps.check.outputs.available }}
+    steps:
+      # Pull requests from forks and from Dependabot get no secrets, so the Unity jobs are skipped instead of failing.
+      - name: Check secrets
+        id: check
+        env:
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        run: echo "available=${UNITY_PASSWORD:+true}" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: Test app for ${{ matrix.system }}
+    needs: unity-license
+    if: needs.unity-license.outputs.available == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            target: StandaloneWindows64
+          - system: macOS
+            target: StandaloneOSX
+          - system: Android
+            target: Android
+          - system: iOS
+            target: iOS
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # Unity 2022 and newer blocks http unless the project allows it, and the tests use a local http server.
+      - name: Allow http
+        run: |
+          echo "  insecureHttpOption: 2" >> ProjectSettings/ProjectSettings.asset
+
+      # Unity makes IL2CPP code for these phones, and many games let it remove as much code as it can. The Android game has
+      # no push notifications, as most games. The other workflows build one that has them.
+      - name: Build the phone apps as games do
+        run: |
+          sed -i '/^    7: COUNTLY_ENABLE_ANDROID_PUSH$/d' ProjectSettings/ProjectSettings.asset
+          sed -i 's/^  scriptingBackend: {}$/  scriptingBackend:\n    Android: 1/; s/^  managedStrippingLevel: {}$/  managedStrippingLevel:\n    Android: 3\n    iPhone: 3/' ProjectSettings/ProjectSettings.asset
+          grep -A 2 '^  scriptingBackend:$\|^  managedStrippingLevel:$' ProjectSettings/ProjectSettings.asset
+
+      # "_github_home" is the home folder in the container that Unity runs in.
+      - name: Use a mirror of Maven Central
+        run: |
+          mkdir -p "$RUNNER_TEMP/_github_home/.gradle/init.d"
+          cp .github/package-test/maven-mirror.init.gradle "$RUNNER_TEMP/_github_home/.gradle/init.d/"
+
+      - name: Add the scripts of the test app and the request records
+        run: |
+          mkdir -p Assets/TestApp/Resources
+          cp -r .github/test-app/Editor .github/test-app/Player Assets/TestApp/
+          cp -r api/requests Assets/TestApp/Resources/
+
+      - name: Build the test app
+        uses: game-ci/unity-builder@adaf7cd8f42fd48fbbf2d4f5f67ca30d87f819f1 # v5.0.1
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 6000.3.17f1
+          targetPlatform: ${{ matrix.target }}
+          buildMethod: TestAppBuild.SetUp
+          customParameters: -runTests -testPlatform ${{ matrix.target }}
+          # The test runner of Unity does not work with "-quit".
+          manualExit: true
+          versioning: None
+
+      - name: Check that the Android game has no push library
+        if: matrix.system == 'Android'
+        run: bash .github/scripts/check_push_library.sh build none
+
+      # An artifact does not keep the right to run a file, but an archive does.
+      - name: Pack the test app
+        run: tar -czf test-app.tgz build
+
+      - name: Upload the test app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-app-${{ matrix.system }}
+          path: test-app.tgz
+          retention-days: 1
+
+  test:
+    name: Tests on ${{ matrix.system }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - system: Windows
+            runner: windows-2025
+            app: build/StandaloneWindows64/StandaloneWindows64.exe
+          - system: macOS
+            runner: macos-15
+            app: build/StandaloneOSX/StandaloneOSX.app/Contents/MacOS/CountlyDotNetSDK
+          - system: Android
+            runner: ubuntu-24.04
+          - system: iOS
+            runner: macos-15
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # The tests compare the requests with the records in the "api" folder.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Get the test app
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: test-app-${{ matrix.system }}
+
+      - name: Unpack the test app
+        run: |
+          tar -xzf test-app.tgz
+          mkdir results
+
+      # A Mac starts no app without a signature. This one names nobody.
+      - name: Sign the test app
+        if: matrix.system == 'macOS'
+        run: codesign --force --deep --sign - build/StandaloneOSX/StandaloneOSX.app
+
+      - name: Run the tests
+        if: matrix.app
+        env:
+          APP: ${{ matrix.app }}
+          # A merge plays new random games, as in "Build and Test".
+          FIRST_GAME: ${{ github.event_name == 'push' && format('{0}00', github.run_number) || 1 }}
+        # On a Mac, Unity changes the working folder, so the paths are complete ones.
+        run: |
+          "$APP" -batchmode -nographics -logFile "$PWD/results/player.log" -testResults "$PWD/results/app-results.xml" -firstRandomGame "$FIRST_GAME"
+
+      - name: Enable KVM for the virtual Android phone
+        if: matrix.system == 'Android'
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Run the tests on a virtual Android phone
+        if: matrix.system == 'Android'
+        uses: ReactiveCircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: bash .github/test-app/run_on_android.sh build/Android/Android.apk results
+
+      - name: Run the tests on a virtual iPhone
+        if: matrix.system == 'iOS'
+        run: bash .github/test-app/run_on_iphone.sh build/iOS/iOS results
+
+      - name: Report the tests
+        if: ${{ !cancelled() }}
+        env:
+          TITLE: Tests on ${{ matrix.system }}
+        run: python3 .github/scripts/test_report.py --results results --title "$TITLE" --out "$RUNNER_TEMP"
+
+      - name: Upload test results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: test-results-${{ matrix.system }}
+          path: results

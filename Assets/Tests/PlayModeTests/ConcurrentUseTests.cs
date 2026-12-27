@@ -45,7 +45,8 @@ namespace Assets.Tests.PlayModeTests
             }) { IsBackground = true }).ToList();
             threads.ForEach(thread => thread.Start());
 
-            float end = Time.realtimeSinceStartup + 60;
+            // A virtual phone needs about a minute
+            float end = Time.realtimeSinceStartup + 150;
             while (threads.Any(thread => thread.IsAlive) && Time.realtimeSinceStartup < end) {
                 Countly.Instance.AttemptToSendStoredRequests();
                 yield return null;
@@ -59,6 +60,7 @@ namespace Assets.Tests.PlayModeTests
                 Countly.Instance.AttemptToSendStoredRequests();
                 yield return null;
             }
+            Assert.AreEqual(0, Countly.Instance.RequestHelper._requestRepo.Count, "requests that still wait");
             List<NameValueCollection> requests = _server.Requests().Where(request => request[MockServer.PathKey] == "/i").ToList();
             CollectionAssert.AllItemsAreUnique(requests.Select(request => request["timestamp"]), "requests");
             List<int> events = requests.Where(request => request["events"] != null).SelectMany(request => JArray.Parse(request["events"]))

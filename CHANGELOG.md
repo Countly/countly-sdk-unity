@@ -44,9 +44,11 @@
 * Added "RecordMetrics" function in "Countly.Instance" to send the device metrics without a session.
 * Added "EnableRequestCompression()" configuration option to compress large requests for servers that support this.
 * Changed the default icon of push notifications on Android to a bell.
+* Added a list of all parts of the SDK (SBOM, in the CycloneDX format) to the files of each release.
 * Fixed a bug where no push notification arrived on Android, because Unity left the push library out of the build. It now also works on Android 12 and later, and asks for the notification permission on Android 13 and later.
 * Fixed a bug where the server ignored the push token of iOS devices, and the taps on push notifications of both platforms.
 * Fixed a bug where a device kept getting the push notifications of a user after a device ID change without merge or after the "Push" consent was removed.
+* Fixed a bug where Xcode could not build an iOS app, because the framework "UserNotifications" was missing in the project.
 * Fixed a bug where, on iOS, the app crashed when a notification of another sender opened it, and a tap that opened the closed app was not recorded.
 * Fixed a bug where calls before "Init" threw an exception into the app. They are now ignored with a warning. Use "Countly.Instance.IsSDKInitialized" to check if the SDK has started.
 * Fixed a bug where "Init" threw an exception when the local database was damaged or in use by a second copy of the app.
@@ -77,6 +79,7 @@
 * Fixed a bug where a device ID change from a background thread was not stored and not sent to the server.
 * Fixed a bug where, on WebGL, the SDK stopped sending data after a pause.
 * Fixed a bug where, on WebGL, requests carried their data in the URL as well as in the body.
+* Fixed a bug where requests that started at the same moment could hold up the background tasks of the app for a few seconds, on devices with few processors.
 * Fixed a bug where an unsent request could be dropped, or the request queue could stop sending after an unexpected network error.
 * Fixed a bug where the server ignored the second of two equal requests from the same millisecond.
 * Fixed a bug where a request that was queued while others were being sent waited for up to a minute.

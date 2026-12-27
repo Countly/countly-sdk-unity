@@ -1,5 +1,6 @@
 # Drafts a release when a pull request from staging to master with the "release" label is merged: its tag, its text from
-# CHANGELOG.md and its download package. Other merges release nothing, and the label can also be added after the merge.
+# CHANGELOG.md, its download package and the list of all parts of the SDK (SBOM). Other merges release nothing, and the
+# label can also be added after the merge.
 # A maintainer publishes the draft, which starts the release notice and the test of the package.
 name: Release
 
@@ -54,6 +55,14 @@ jobs:
           awk '/^## / { if (seen++) exit; next } seen' CHANGELOG.md > release/notes.md
           { echo "### Text of the release $VERSION"; cat release/notes.md; } >> "$GITHUB_STEP_SUMMARY"
 
+      # "Dependency security" checks the format of this list after every merge.
+      - name: List all parts of the SDK
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          gradle --quiet --no-daemon --init-script "$PWD/.github/package-test/maven-mirror.init.gradle" -p .github/android-libraries list > "$RUNNER_TEMP/android-libraries.txt"
+          python3 .github/scripts/make_sbom.py --libraries "$RUNNER_TEMP/android-libraries.txt" --package "release/countly-unity-sdk.$VERSION.unitypackage" "release/countly-unity-sdk.$VERSION.cdx.json"
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -65,7 +74,7 @@ jobs:
     needs: package
     if: github.event.pull_request.merged
     runs-on: ubuntu-24.04
-    timeout-minutes: 75
+    timeout-minutes: 165
     concurrency:
       group: release
       cancel-in-progress: false
@@ -94,12 +103,12 @@ jobs:
       - name: Create the draft
         run: |
           case "$(gh release view "$VERSION" --json isDraft --jq .isDraft 2> /dev/null)" in
-            # The draft of an earlier try can have an older package.
+            # The draft of an earlier try can have older files.
             true) gh release delete "$VERSION" --yes ;;
             false)
               echo "::error::$VERSION is released already"
               exit 1
               ;;
           esac
-          url=$(gh release create "$VERSION" --draft --target "$COMMIT" --title "$VERSION" --notes-file release/notes.md "release/countly-unity-sdk.$VERSION.unitypackage")
+          url=$(gh release create "$VERSION" --draft --target "$COMMIT" --title "$VERSION" --notes-file release/notes.md "release/countly-unity-sdk.$VERSION.unitypackage" "release/countly-unity-sdk.$VERSION.cdx.json")
           echo "### Publish the draft of $VERSION: $url" >> "$GITHUB_STEP_SUMMARY"
