@@ -2,7 +2,7 @@
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib". Put the "google-services.xml" of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder.
 * ! Minor breaking change ! Repeated calls of the same "UserProfile" method for the same property are now combined until they are saved, for example two calls of "IncrementBy" add up. Until now only the last call was sent.
-* ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view.
+* ! Minor breaking change ! Running views now stop while the app is paused, for example in the background, and then start again as new visits. This time no longer counts for a view. Stop each view that the user leaves, because an open one counts again after every pause.
 * ! Minor breaking change ! SDK Behavior Settings are now supported and enabled by default. Changes made on SDK Manager > SDK Behavior Settings on your server will affect SDK behavior directly, and take precedence over the configuration of the app.
 * ! Minor breaking change ! Every request is now sent as an HTTP POST. "EnableForcedHttpPost" and "IsForcedHttpPostEnabled" are deprecated.
 * ! Minor breaking change ! A request now waits for the server for up to 30 seconds by default. Use "SetRequestTimeoutDuration" to change this.
@@ -59,7 +59,7 @@
 * Fixed a bug where an invalid server URL was not reported at init, and where no data arrived when the URL ended with several "/" characters.
 * Fixed a bug where exceptions on another thread, for example during a download, and exceptions while the app had no focus were not reported.
 * Fixed a bug where an exception thrown on every frame was reported on every frame. It is now reported once per minute.
-* Fixed a bug where errors reported with "SendCrashReportAsync" could be lost, for example when they came from a background thread or had no stack trace.
+* Fixed a bug where errors reported with "SendCrashReportAsync" could be lost, for example when they came from a background thread, had no stack trace, or automatic crash reporting was disabled.
 * Fixed a bug where crash reports contained the name the user gave to the device, instead of its model.
 * Fixed a bug where the battery level of a crash report was sent as a fraction instead of a percentage.
 * Fixed a bug where the server could not read whether the device was online, or the app in the background, during a crash.

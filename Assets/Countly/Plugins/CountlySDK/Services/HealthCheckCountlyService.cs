@@ -411,7 +411,9 @@ namespace Plugins.CountlySDK.Services
         /// thread does nothing while the save of an earlier one still waits for the next frame. Nor does a call while the user
         /// has not decided about the consent.
         /// </summary>
-        internal void SaveState()
+        /// <param name="writesToDisk">false during the game, where a frame must not wait for the disk. The app loses these counters
+        /// only when it ends without a pause</param>
+        internal void SaveState(bool writesToDisk = true)
         {
             if (_isUndecided()) {
                 return;
@@ -428,7 +430,9 @@ namespace Plugins.CountlySDK.Services
                     state = ToJson(true).ToString(Formatting.None);
                 }
                 PlayerPrefs.SetString(StorageKey, state);
-                PlayerPrefs.Save();
+                if (writesToDisk) {
+                    PlayerPrefs.Save();
+                }
             });
         }
 
@@ -490,6 +494,11 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
+            if (requestHelper.IsSendingStopped) {
+                _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, the SDK was closed while the health check waited, the counters are kept for the next start");
+                return;
+            }
+
             if (consents.RunAfterDecision("health check", () => RunOnMainThread(() => _ = SendHealthCheckAsync(configuration, requestHelper, consents)))) {
                 _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, waiting until the user has decided about the consent");
                 return;
@@ -504,6 +513,11 @@ namespace Plugins.CountlySDK.Services
             if (requestHelper.HasMergeRequest()) {
                 _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, waiting until the merge request was sent");
                 SendAfterMerge(configuration, requestHelper, consents);
+                return;
+            }
+
+            if (requestHelper.RunAfterRepeat(() => RunOnMainThread(() => _ = SendHealthCheckAsync(configuration, requestHelper, consents)))) {
+                _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, waiting until the oldest request of an earlier start was tried");
                 return;
             }
 
@@ -527,6 +541,10 @@ namespace Plugins.CountlySDK.Services
 
             _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, sending the health check");
             CountlyResponse response = await requestHelper.SendImmediateRequestAsync(requestParams);
+            if (requestHelper.IsSendingStopped) {
+                return;
+            }
+
             if (response.IsSuccess) {
                 _log.Debug("[HealthCheckCountlyService] SendHealthCheckAsync, the server accepted the health check");
                 ClearSentValues(snapshot);

@@ -22,7 +22,7 @@ For information about how to add the SDK to your project, please check [this sec
 
 You can find minimal SDK integration information for your project in [this section of the documentation](https://support.count.ly/hc/en-us/articles/360037813851-Unity#minimal-setup).
 
-For an example integration of this SDK, you can have a look [here](https://github.com/Countly/countly-sdk-unity/tree/master/Assets/Example).
+For an example integration of this SDK, you can have a look [here](https://github.com/Countly/countly-sdk-unity/tree/master/Assets/Countly/Example).
 
 This SDK supports the following features:
 * [Analytics](https://support.count.ly/hc/en-us/articles/4431589003545-Analytics)
