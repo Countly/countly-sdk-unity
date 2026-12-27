@@ -196,6 +196,10 @@ namespace Plugins.CountlySDK.Services
                     Log.Warning($"[{GetType().Name}][FixSegmentKeysAndValues]: Provided value for '[{k}]' is null, will be skipped.");
                     continue;
                 }
+                if (!IsFinite(v)) {
+                    Log.Warning($"[{GetType().Name}][FixSegmentKeysAndValues]: Provided value for '[{k}]' is or has NaN or infinity, will be skipped.");
+                    continue;
+                }
 
                 bool isReserved = reservedKeys != null && reservedKeys.Contains(k);
                 if (!isReserved) {
@@ -214,6 +218,27 @@ namespace Plugins.CountlySDK.Services
             }
 
             return segmentation;
+        }
+
+        /// <summary>
+        /// Tells whether the server can read the numbers of a value: JSON has no NaN and no infinity.
+        /// </summary>
+        /// <param name="value">the value, also an array or a list</param>
+        /// <returns>false when it is or has a number that is not finite</returns>
+        internal static bool IsFinite(object value)
+        {
+            switch (value) {
+                case double number:
+                    return !double.IsNaN(number) && !double.IsInfinity(number);
+                case float number:
+                    return !float.IsNaN(number) && !float.IsInfinity(number);
+                case IEnumerable<double> numbers:
+                    return numbers.All(number => IsFinite(number));
+                case IEnumerable<float> numbers:
+                    return numbers.All(number => IsFinite(number));
+                default:
+                    return true;
+            }
         }
 
         protected void LogSegmentation(Dictionary<string, object> data, string prefix)

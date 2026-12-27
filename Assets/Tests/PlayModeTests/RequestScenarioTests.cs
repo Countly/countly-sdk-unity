@@ -13,6 +13,7 @@ using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
+using Plugins.CountlySDK.Services;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -135,6 +136,160 @@ namespace Assets.Tests.PlayModeTests
             yield return Countly.Instance.Events.RecordEventAsync("after_new_id").AsCoroutine();
             yield return Countly.Instance.Session.EndSessionAsync().AsCoroutine();
             AssertRequests("device-id");
+        }
+
+        /// <summary>
+        /// A device ID change without merge while a view and a timed event run and a user property is not saved yet.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator UserChange()
+        {
+            Countly.Instance.Init(Config());
+            yield return Countly.Instance.Session.BeginSessionAsync().AsCoroutine();
+            Countly.Instance.Views.StartView("Home");
+            Countly.Instance.Events.StartEvent("timed");
+            Countly.Instance.Events.AddEventsToRequestQueue();
+            Countly.Instance.CrashReports.AddBreadcrumbs("step of the old user");
+            Countly.Instance.UserProfile.SetProperty("color", "red");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithoutMerge("parity-device-002").AsCoroutine();
+            Countly.Instance.Events.EndEvent("timed");
+            yield return Countly.Instance.Events.RecordEventAsync("of_new_user").AsCoroutine();
+            Countly.Instance.UserProfile.SetProperty("size", 1);
+            Countly.Instance.UserProfile.Save();
+            yield return Countly.Instance.CrashReports.SendCrashReportAsync("of the new user", "of the new user\n  at the scenario", null, true).AsCoroutine();
+            yield return Countly.Instance.Session.EndSessionAsync().AsCoroutine();
+            AssertRequests("user-change");
+        }
+
+        /// <summary>
+        /// Several changes of each user property before a save, values that cannot be sent, a save without changes, and
+        /// different changes of one property.
+        /// </summary>
+        [Test]
+        public void UserProperties()
+        {
+            Countly.Instance.Init(Config());
+            IUserProfileModule user = Countly.Instance.UserProfile;
+            user.SetProperty("plan", "free");
+            user.SetProperty("plan", "pro");
+            user.Increment("visits");
+            user.IncrementBy("visits", 2);
+            user.Multiply("factor", 2);
+            user.Multiply("factor", 3);
+            user.SaveMax("highest", 5);
+            user.SaveMax("highest", 9);
+            user.SaveMax("highest", 7);
+            user.SaveMin("lowest", 5);
+            user.SaveMin("lowest", 2);
+            user.SaveMin("lowest", 3);
+            user.SetOnce("first", "a");
+            user.SetOnce("first", "b");
+            user.Push("colors", "red");
+            user.Push("colors", "blue");
+            user.PushUnique("tags", "new");
+            user.PushUnique("tags", "paid");
+            user.Pull("sizes", "small");
+            user.Pull("sizes", "large");
+            user.SetProperty("city", "");
+            user.SetProperty("nothing", null);
+            user.SetProperty("broken", double.NaN);
+            user.Save();
+            user.Save();
+            user.SetProperty("score", 1);
+            user.Increment("score");
+            user.SetProperty("score", 5);
+            user.Save();
+            AssertRequests("user-properties");
+        }
+
+        /// <summary>
+        /// Two sessions, the first with one view and the second with two.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SecondSession()
+        {
+            Countly.Instance.Init(Config());
+            yield return Countly.Instance.Session.BeginSessionAsync().AsCoroutine();
+            Countly.Instance.Views.StartView("First");
+            yield return Countly.Instance.Session.EndSessionAsync().AsCoroutine();
+            yield return Countly.Instance.Session.BeginSessionAsync().AsCoroutine();
+            Countly.Instance.Views.StartView("Second");
+            Countly.Instance.Views.StartView("Third");
+            yield return Countly.Instance.Session.EndSessionAsync().AsCoroutine();
+            AssertRequests("second-session");
+        }
+
+        /// <summary>
+        /// Two handled exceptions, each after a breadcrumb of its own, and only the first with segmentation.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TwoCrashes()
+        {
+            Countly.Instance.Init(Config());
+            Countly.Instance.CrashReports.AddBreadcrumbs("step one");
+            yield return Countly.Instance.CrashReports.SendCrashReportAsync("first crash", "first crash\n  at the scenario", new Dictionary<string, object> { { "tier", "gold" } }, true).AsCoroutine();
+            Countly.Instance.CrashReports.AddBreadcrumbs("step two");
+            yield return Countly.Instance.CrashReports.SendCrashReportAsync("second crash", "second crash\n  at the scenario", null, true).AsCoroutine();
+            AssertRequests("two-crashes");
+        }
+
+        /// <summary>
+        /// Calls before the consent, and a view, a timed event, a user property and a breadcrumb that are open when it is
+        /// removed.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ConsentRemoved()
+        {
+            Consents[] features = { Consents.Users, Consents.Events, Consents.Views, Consents.Crashes };
+            Countly.Instance.Init(Config().SetRequiresConsent(true));
+            Countly.Instance.CrashReports.AddBreadcrumbs("before the consent");
+            Countly.Instance.UserProfile.SetProperty("early", 1);
+            Countly.Instance.Views.StartView("Early");
+            Countly.Instance.Events.StartEvent("early");
+            Countly.Instance.Events.AddEventsToRequestQueue();
+            Countly.Instance.Consents.GiveConsent(new[] { Consents.Sessions });
+            Countly.Instance.Consents.GiveConsent(features);
+            Countly.Instance.Events.EndEvent("early");
+            yield return Countly.Instance.Session.BeginSessionAsync().AsCoroutine();
+            Countly.Instance.Views.StartView("Home");
+            Countly.Instance.Events.StartEvent("timed");
+            Countly.Instance.CrashReports.AddBreadcrumbs("with the consent");
+            Countly.Instance.Events.AddEventsToRequestQueue();
+            Countly.Instance.UserProfile.SetProperty("late", 1);
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Users });
+            Countly.Instance.Consents.RemoveConsent(features);
+            Countly.Instance.Views.StartView("After");
+            Countly.Instance.Events.EndEvent("timed");
+            Countly.Instance.UserProfile.Save();
+            Countly.Instance.Events.AddEventsToRequestQueue();
+            Countly.Instance.Consents.GiveConsent(features);
+            yield return Countly.Instance.Events.RecordEventAsync("after_all").AsCoroutine();
+            Countly.Instance.Events.EndEvent("timed");
+            Countly.Instance.UserProfile.Save();
+            yield return Countly.Instance.CrashReports.SendCrashReportAsync("after all", "after all\n  at the scenario", null, true).AsCoroutine();
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Sessions });
+            Countly.Instance.Consents.GiveConsent(new[] { Consents.Sessions });
+            yield return Countly.Instance.Session.BeginSessionAsync().AsCoroutine();
+            yield return Countly.Instance.Session.EndSessionAsync().AsCoroutine();
+            AssertRequests("consent-removed");
+        }
+
+        /// <summary>
+        /// Events with special characters, with more or longer data than the limits allow, and with values that cannot be sent.
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Limits()
+        {
+            Countly.Instance.Init(Config().SetMaxKeyLength(10).SetMaxValueSize(20).SetMaxSegmentationValues(5));
+            EventCountlyService events = Countly.Instance.Events;
+            yield return events.RecordEventAsync("special", new Dictionary<string, object> { { "quotes", "a'\"b\\c" }, { "signs", "a&b=c+d%20e" }, { "lines", "a\nb" }, { "time", "2026-01-02T03:04Z" }, { "emoji", "\U0001F600" } }).AsCoroutine();
+            yield return events.RecordEventAsync("a_long_key_of_an_event", new Dictionary<string, object> { { "a_long_name_of_a_value", "a text of 20 letters and more" } }).AsCoroutine();
+            yield return events.RecordEventAsync("many", new Dictionary<string, object> { { "s1", 1 }, { "s2", 2 }, { "s3", 3 }, { "s4", 4 }, { "s5", 5 }, { "s6", 6 }, { "s7", 7 } }).AsCoroutine();
+            yield return events.RecordEventAsync("partly", new Dictionary<string, object> { { "good", "yes" }, { "nothing", null }, { "broken", double.NaN } }).AsCoroutine();
+            yield return events.RecordEventAsync("negative", null, -2, -1.5, -3).AsCoroutine();
+            yield return events.RecordEventAsync("zero", null, 0).AsCoroutine();
+            yield return events.RecordEventAsync("").AsCoroutine();
+            AssertRequests("limits");
         }
 
         /// <summary>

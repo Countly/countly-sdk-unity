@@ -156,6 +156,22 @@ namespace Plugins.CountlySDK.Services
                 key = key.Substring(0, _configuration.GetMaxKeyLength());
             }
 
+            if (count < 1) {
+                Log.Warning($"[EventCountlyService] RecordEventInternal, the count: [{count}] of the event: [{key}] is below 1, 1 is used.");
+                Log.RecordLogCode("w750", HealthCheckCountlyService.AreaEvents);
+                count = 1;
+            }
+            if (sum.HasValue && !IsFinite(sum.Value)) {
+                Log.Warning($"[EventCountlyService] RecordEventInternal, the sum: [{sum}] of the event: [{key}] is not a number, it is ignored.");
+                Log.RecordLogCode("w750", HealthCheckCountlyService.AreaEvents);
+                sum = 0;
+            }
+            if (duration.HasValue && (duration < 0 || !IsFinite(duration.Value))) {
+                Log.Warning($"[EventCountlyService] RecordEventInternal, the duration: [{duration}] of the event: [{key}] is negative or not a number, it is ignored.");
+                Log.RecordLogCode("w750", HealthCheckCountlyService.AreaEvents);
+                duration = null;
+            }
+
             string pvid = null; // previous view id
             string cvid = null; // current view id
             string eventID;
