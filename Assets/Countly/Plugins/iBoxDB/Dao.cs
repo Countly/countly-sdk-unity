@@ -52,9 +52,8 @@ namespace Plugins.iBoxDB
 
         public List<TEntity> LoadAll()
         {
-            List<TEntity> result = new List<TEntity>();
             try {
-                result = Auto.Select<TEntity>("from " + Table + " order by Id asc");
+                List<TEntity> result = Auto.Select<TEntity>("from " + Table + " order by Id asc");
                 if (result.Count == 0) {
                     Log.Info("[Dao] LoadAll: Auto.Select result: [" + string.Join(", ", result) + "]");
                 }
@@ -63,7 +62,7 @@ namespace Plugins.iBoxDB
                 Log.Error("[Dao] LoadAll: Couldn't complete db operation, [" + ex.Message + "]");
             }
 
-            return result;
+            return new List<TEntity>();
         }
 
         public void Remove(params object[] key)
@@ -94,6 +93,86 @@ namespace Plugins.iBoxDB
             } catch (Exception ex) {
                 Log.Error("[Dao] RemoveAll: Couldn't complete db operation, [" + ex.Message + "]");
             }
+        }
+
+        /// <summary>
+        /// Saves entities in one transaction, so that either all of them are stored or none.
+        /// </summary>
+        /// <param name="entities">the entities to save</param>
+        /// <returns>true if they were saved</returns>
+        internal bool SaveMany(List<TEntity> entities)
+        {
+            try {
+                using (IBox box = Auto.Cube()) {
+                    foreach (TEntity entity in entities) {
+                        box[Table].Insert(entity);
+                    }
+                    CommitResult result = box.Commit();
+                    if (result.Equals(CommitResult.OK)) {
+                        return true;
+                    }
+                    Log.Info("[Dao] SaveMany: commit result: [" + result.GetErrorMsg(box) + "]");
+                }
+            } catch (Exception ex) {
+                Log.Error("[Dao] SaveMany: Couldn't complete db operation, [" + ex.Message + "]");
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Removes entities in one transaction, which is much faster than one by one.
+        /// </summary>
+        /// <param name="ids">IDs of the entities to remove</param>
+        /// <returns>true if they were removed</returns>
+        internal bool RemoveMany(List<long> ids)
+        {
+            try {
+                using (IBox box = Auto.Cube()) {
+                    foreach (long id in ids) {
+                        box[Table, id].Delete();
+                    }
+                    CommitResult result = box.Commit();
+                    if (result.Equals(CommitResult.OK)) {
+                        return true;
+                    }
+                    Log.Info("[Dao] RemoveMany: commit result: [" + result.GetErrorMsg(box) + "]");
+                }
+            } catch (Exception ex) {
+                Log.Error("[Dao] RemoveMany: Couldn't complete db operation, [" + ex.Message + "]");
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Removes up to the given number of entities in one transaction, which is much faster than one by one.
+        /// </summary>
+        /// <param name="limit">the most entities to remove</param>
+        /// <returns>number of removed entities</returns>
+        internal int RemoveSome(int limit)
+        {
+            try {
+                List<TEntity> list = Auto.Select<TEntity>("from " + Table + " limit 0," + limit);
+                if (list.Count == 0) {
+                    return 0;
+                }
+
+                using (IBox box = Auto.Cube()) {
+                    foreach (TEntity entity in list) {
+                        box[Table, entity.GetId()].Delete();
+                    }
+                    CommitResult result = box.Commit();
+                    if (result.Equals(CommitResult.OK)) {
+                        return list.Count;
+                    }
+                    Log.Info("[Dao] RemoveSome: commit result: [" + result.GetErrorMsg(box) + "]");
+                }
+            } catch (Exception ex) {
+                Log.Error("[Dao] RemoveSome: Couldn't complete db operation, [" + ex.Message + "]");
+            }
+
+            return 0;
         }
 
         public long GenerateNewId()

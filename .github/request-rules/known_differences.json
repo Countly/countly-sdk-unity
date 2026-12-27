@@ -1,0 +1,3 @@
+[
+  {"scenario": "all", "rule": "metric-names", "names": ["metrics._unity_version"], "reason": "The server ignores this name."}
+]

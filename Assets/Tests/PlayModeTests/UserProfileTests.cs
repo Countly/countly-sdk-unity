@@ -1,8 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Assets.Tests.PlayModeTests.Scenarios;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Enums;
@@ -316,8 +318,9 @@ namespace Assets.Tests.PlayModeTests
         }
 
         // Changing Device ID with merge while User Profile Data is set
-        // We initialize the sdk, record user profile data and change the device id
-        // Changing device id should create a request for device id change and user profile data
+        // We initialize the sdk, record user profile data, change the device id with merge and end the session
+        // Changing device id with merge should create only a request for device id change, the user profile data stays cached
+        // and is sent when the session ends, after the device id change request and under the new device id
         [Test]
         public void ChangeDeviceIdWithMergeWithRecordedValue_A_CNR()
         {
@@ -327,9 +330,19 @@ namespace Assets.Tests.PlayModeTests
             cly.UserProfile.SetProperties(ExpectedUserProperty());
             _ = cly.Device.ChangeDeviceIdWithMerge("new_deviceid");
 
-            TestUtility.ValidateRQEQSize(cly, 3, 0);
-            Dictionary<string, object> up1 = TestUtility.ExtractAndDeserializeUserDetails(cly.RequestHelper._requestRepo.Models);
-            TestUtility.ValidateUserDetails(up1, ExpectedUserProperty());
+            // 1 request for session and 1 for device id change
+            TestUtility.ValidateRQEQSize(cly, 2, 0);
+            Assert.AreEqual(0, TestUtility.ExtractAndDeserializeUserDetails(cly.RequestHelper._requestRepo.Models).Count);
+
+            _ = cly.Session.EndSessionAsync();
+
+            // 1 more request for user profile data and 1 for end session
+            TestUtility.ValidateRQEQSize(cly, 4, 0);
+            CountlyRequestModel[] requests = cly.RequestHelper._requestRepo.Models.ToArray();
+            Assert.AreEqual("test_user", CountlyUtils.ParseQueryString(requests[1].RequestData)["old_device_id"]);
+            Assert.AreEqual("new_deviceid", CountlyUtils.ParseQueryString(requests[2].RequestData)["device_id"]);
+            TestUtility.ValidateUserDetails(TestUtility.ExtractAndDeserializeUserDetails(new[] { requests[2] }), ExpectedUserProperty());
+            Assert.AreEqual("1", CountlyUtils.ParseQueryString(requests[3].RequestData)["end_session"]);
             cly.RequestHelper._requestRepo.Clear();
         }
 
@@ -362,7 +375,7 @@ namespace Assets.Tests.PlayModeTests
         public void ChangeDeviceIdWithoutMergeWithRecordedValue_A_CNR()
         {
             Countly cly = Countly.Instance;
-            cly.Init(TestUtility.CreateBaseConfig().EnableLogging());
+            cly.Init(TestUtility.CreateBaseConfig());
             TestUtility.ValidateRQEQSize(cly, 1, 0);
             cly.RequestHelper._requestRepo.Clear();
 
@@ -376,8 +389,113 @@ namespace Assets.Tests.PlayModeTests
             cly.RequestHelper._requestRepo.Clear();
         }
 
+        // Changing Device ID without merge while User Profile Data is set, with manual sessions
+        // The pending values belong to the user who leaves, so they should be saved with the old device id
+        // While consent is required, the change also removes the consent, and the new user gives it again
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ChangeDeviceIdWithoutMerge_PendingValuesStayWithTheirUser_M(bool consentRequired)
+        {
+            Countly cly = InitForAlice(consentRequired);
+
+            cly.UserProfile.SetProperties(new Dictionary<string, object> { { "name", "Alice" }, { "level", 5 } });
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("bob");
+            cly.Consents.GiveConsent(new[] { Consents.Users });
+            cly.UserProfile.SetProperty("name", "Bob");
+            cly.UserProfile.Save();
+
+            Assert.AreEqual(new[] { "alice {\"name\":\"Alice\",\"custom\":{\"level\":5}}", "bob {\"name\":\"Bob\"}" }, UserDetailsRequests(cly));
+        }
+
+        // Changing Device ID without merge after the consent for users was removed, while User Profile Data is set
+        // The pending values can not be saved any more, and should not reach the next user either
+        [Test]
+        public void ChangeDeviceIdWithoutMerge_PendingValuesWithoutConsentAreDropped_M()
+        {
+            Countly cly = InitForAlice(true);
+
+            cly.UserProfile.SetProperties(new Dictionary<string, object> { { "email", "alice@example.com" }, { "level", 5 } });
+            cly.Consents.RemoveConsent(new[] { Consents.Users });
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("bob");
+            cly.Consents.GiveConsent(new[] { Consents.Users });
+            cly.UserProfile.SetProperty("name", "Bob");
+            cly.UserProfile.Save();
+
+            Assert.AreEqual(new[] { "bob {\"name\":\"Bob\"}" }, UserDetailsRequests(cly));
+        }
+
+        // Changing Device ID without merge while a pending value can not be saved, here a text whose cut splits an emoji
+        // The new device id should be in use, and the value should not reach the next user
+        [Test]
+        public void ChangeDeviceIdWithoutMerge_ValueThatCanNotBeSavedDoesNotKeepTheOldUser_M()
+        {
+            Countly cly = InitForAlice(false);
+
+            cly.UserProfile.SetProperty("status", new string('x', 255) + "\uD83D\uDE00");
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("bob");
+            cly.UserProfile.SetProperty("name", "Bob");
+            cly.UserProfile.Save();
+
+            Assert.AreEqual("bob", cly.Device.DeviceId);
+            Assert.AreEqual("bob {\"name\":\"Bob\"}", UserDetailsRequests(cly).Last());
+        }
+
+        // Setting a value that has no JSON form, together with others
+        // It should be left out, and the other values should be saved, now and later
+        [Test]
+        public void SetProperties_ValueWithoutJsonFormDoesNotHoldBackTheOthers_M()
+        {
+            Countly cly = InitForAlice(false);
+
+            cly.UserProfile.SetProperties(new Dictionary<string, object> { { "level", 5 }, { "position", new Vector3(1, 2, 3) } });
+            cly.UserProfile.Save();
+            cly.UserProfile.SetProperty("level", 6);
+            cly.UserProfile.Save();
+
+            Assert.AreEqual(new[] { "alice {\"custom\":{\"level\":5}}", "alice {\"custom\":{\"level\":6}}" }, UserDetailsRequests(cly));
+        }
+
+        // Changing and saving User Profile Data on two threads, as the session timer of the sdk saves it on a thread of its own
+        // Every change should reach the server once, so none should get lost and none should be sent twice
+        [Test]
+        public void Save_FromTwoThreadsSendsEveryChangeOnce_M()
+        {
+            Countly cly = InitForAlice(false);
+
+            string[] threads = { "a", "b" };
+            Task[] tasks = threads.Select(thread => Task.Factory.StartNew(() => {
+                for (int i = 0; i < 100; i++) {
+                    cly.UserProfile.SetProperty(thread + i, i);
+                    cly.UserProfile.Save();
+                }
+            }, TaskCreationOptions.LongRunning)).ToArray();
+            Assert.IsTrue(Task.WaitAll(tasks, 30000));
+
+            IEnumerable<string> saved = UserDetailsRequests(cly).SelectMany(r => ((JObject)JObject.Parse(r.Substring("alice ".Length))["custom"]).Properties()).Select(p => p.Name);
+            CollectionAssert.AreEquivalent(threads.SelectMany(thread => Enumerable.Range(0, 100).Select(i => thread + i)), saved);
+        }
+
+        // Initializes the sdk with manual sessions for the user "alice", with an empty request queue
+        private Countly InitForAlice(bool consentRequired)
+        {
+            CountlyConfiguration config = new CountlyConfiguration("772c091355076ead703f987fee94490", "https://users.example").SetDeviceId("alice").DisableHealthCheck();
+            config.DisableAutomaticSessionTracking();
+            config.SetRequiresConsent(consentRequired);
+            config.GiveConsent(new[] { Consents.Users });
+            Countly.Instance.Init(config);
+            Countly.Instance.RequestHelper._requestRepo.Clear();
+            return Countly.Instance;
+        }
+
+        // The device id and the user details of every queued user details request
+        private string[] UserDetailsRequests(Countly cly)
+        {
+            return cly.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData))
+                .Where(r => r["user_details"] != null).Select(r => r["device_id"] + " " + r["user_details"]).ToArray();
+        }
+
         // Manual Session Timer with User Profile data is set
-        // We initialize the sdk with manual session with a timer delay of 3 seconds, begin session, record user profile data and wait 4 seconds
+        // We initialize the sdk with manual session with a timer delay of 3 seconds, begin session, record user profile data and let the session timer elapse
         // When session timer is elapsed, it should automaticly create an user profile request
         [Test]
         public void SessionTimerElapseWithRecordedValue_M_CNR()
@@ -392,7 +510,7 @@ namespace Assets.Tests.PlayModeTests
             cly.RequestHelper._requestRepo.Clear();
             cly.UserProfile.SetProperties(ExpectedUserProperty());
 
-            Thread.Sleep(4000);
+            TestUtility.ElapseSessionTimer(cly, 3);
 
             TestUtility.ValidateRQEQSize(cly, 1, 0);
             Dictionary<string, object> up1 = TestUtility.ExtractAndDeserializeUserDetails(cly.RequestHelper._requestRepo.Models);
@@ -429,7 +547,7 @@ namespace Assets.Tests.PlayModeTests
 
         // Manual Session Timer with User Profile data is set
         // We initialize the sdk with consent requirement, and provide consent.
-        // We start manual session with a timer delay of 3 seconds, record user profile data and wait 4 seconds
+        // We start manual session with a timer delay of 3 seconds, record user profile data and let the session timer elapse
         // When session timer is elapsed, it should automaticly create an user profile request
         [Test]
         public void SessionTimerElapseWithRecordedValue_M_CR_CG()
@@ -447,7 +565,7 @@ namespace Assets.Tests.PlayModeTests
 
             cly.UserProfile.SetProperties(ExpectedUserProperty());
 
-            Thread.Sleep(4000);
+            TestUtility.ElapseSessionTimer(cly, 3);
 
             TestUtility.ValidateRQEQSize(cly, 1, 0);
             Dictionary<string, object> up1 = TestUtility.ExtractAndDeserializeUserDetails(cly.RequestHelper._requestRepo.Models);

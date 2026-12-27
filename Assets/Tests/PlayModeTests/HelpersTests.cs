@@ -2,8 +2,10 @@ using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK.Persistance.Entities;
 using NUnit.Framework;
 using Plugins.CountlySDK.Helpers;
+using System;
 using System.Collections.Generic;
 using Newtonsoft.Json.Linq;
+using UnityEngine;
 
 
 namespace Assets.Tests.PlayModeTests
@@ -189,6 +191,44 @@ namespace Assets.Tests.PlayModeTests
             Assert.NotNull(defaultMetricHelper.Resolution);
             Assert.NotNull(defaultMetricHelper.Device);
             Assert.NotNull(defaultMetricHelper.Locale);
+        }
+
+        // 'LanguageCode' function in MetricHelper
+        // The server needs the code of a language, for example to pick the translation of a push notification
+        [TestCase(SystemLanguage.English, "en")]
+        [TestCase(SystemLanguage.German, "de")]
+        [TestCase(SystemLanguage.Hungarian, "hu")]
+        [TestCase(SystemLanguage.Norwegian, "nb")]
+        [TestCase(SystemLanguage.ChineseSimplified, "zh_Hans")]
+        [TestCase(SystemLanguage.ChineseTraditional, "zh_Hant")]
+        [TestCase(SystemLanguage.Unknown, "Unknown")]
+        public void MetricHelper_languageCode(SystemLanguage language, string code)
+        {
+            Assert.AreEqual(code, MetricHelper.LanguageCode(language));
+        }
+
+        // 'LanguageCode' function in MetricHelper
+        // Every language Unity knows needs a code, also the ones a later Unity version adds
+        [Test]
+        public void MetricHelper_everyLanguageHasACode()
+        {
+            foreach (SystemLanguage language in Enum.GetValues(typeof(SystemLanguage))) {
+                if (language != SystemLanguage.Unknown) {
+                    StringAssert.IsMatch("^[a-z]{2}(_Han[st])?$", MetricHelper.LanguageCode(language), language.ToString());
+                }
+            }
+        }
+
+        // 'Locale' and the metrics of a request in MetricHelper
+        // They hold the code of the device language
+        [Test]
+        public void MetricHelper_localeIsTheLanguageCode()
+        {
+            MetricHelper metricHelper = new MetricHelper();
+            string code = MetricHelper.LanguageCode(Application.systemLanguage);
+
+            Assert.AreEqual(code, metricHelper.Locale);
+            Assert.AreEqual(code, Converter.ConvertJsonToDictionary(metricHelper.buildMetricJSON(), null)["_locale"]);
         }
 
         // 'MetricHelper' override functionality

@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
 using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Helpers;
 using Plugins.CountlySDK.Models;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace Plugins.CountlySDK.Services
 {
@@ -14,30 +16,31 @@ namespace Plugins.CountlySDK.Services
         private class ViewData
         {
             public string ViewID;
-            public long ViewStartTimeSeconds; // If this is 0, the view is not started yet or was paused
+            public long ViewStartTimeMs; // If this is 0, the view is not started yet or was paused
             public string ViewName;
+            public string FullViewName; // The name as the app gave it, before it was cut to the key length limit
             public bool IsAutoStoppedView; // Views started with "startAutoStoppedView" would have this as "true".
-            public bool IsAutoPaused; // This marks that this view automatically paused when going to the background
+            public Scene? Scene; // The scene the SDK started the view for, or null for a view of the app
+            public bool WaitsForApp; // The view was stopped, or not started yet, because the app is in the background. It starts when the app comes back
+            public int StartOrder; // The place of the view among the ones the app started
+            public Dictionary<string, object> StartSegmentation; // The segmentation the view was started with
             public Dictionary<string, object> ViewSegmentation;
         }
-
         private string currentViewID;
         private string previousViewID;
         private readonly string viewEventKey = "[CLY]_view";
-
+        // By the ID the start call returned. The ID in the view data is the one of the latest start event, or null before the first one.
         readonly Dictionary<string, ViewData> viewDataMap = new Dictionary<string, ViewData>();
         readonly Dictionary<string, object> automaticViewSegmentation = new Dictionary<string, object>();
-
         internal bool _isFirstView = true;
+        private bool _isAppInBackground;
+        private int _startedViews;
         internal readonly EventCountlyService _eventService;
         internal readonly Countly _cly;
         internal readonly CountlyUtils _utils;
-
         internal ISafeIDGenerator safeViewIDGenerator;
-
-        readonly string[] reservedSegmentationKeysViews = { "name", "visit", "start", "segment" };
+        readonly string[] reservedSegmentationKeysViews = CountlyEventModel.ReservedViewSegmentationKeys;
         private readonly Dictionary<string, DateTime> _viewToLastViewStartTime = new Dictionary<string, DateTime>();
-
         internal ViewCountlyService(Countly countly, CountlyUtils utils, CountlyConfiguration configuration, CountlyLogHelper logHelper, EventCountlyService eventService, ConsentCountlyService consentService) : base(configuration, logHelper, consentService)
         {
             Log.Debug("[ViewCountlyService] Initializing.");
@@ -49,7 +52,6 @@ namespace Plugins.CountlySDK.Services
         }
 
         #region PublicAPI
-
         /// <summary>
         /// Returns the current ViewID
         /// </summary>
@@ -75,7 +77,11 @@ namespace Plugins.CountlySDK.Services
         public string StartView(string viewName)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StartView, vn[" + viewName + "]");
+                Log.Info($"[ViewCountlyService] StartView, viewName: [{viewName}]");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "start");
+                if (IgnoreWhileScenesAreTracked(nameof(StartView))) {
+                    return null;
+                }
                 return StartViewInternal(viewName, null, false);
             }
         }
@@ -90,7 +96,11 @@ namespace Plugins.CountlySDK.Services
         public string StartView(string viewName, Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StartView, vn[" + viewName + "] sg[" + (viewSegmentation == null ? "null" : JsonConvert.SerializeObject(viewSegmentation, new JsonSerializerSettings { Error = (_, args) => { args.ErrorContext.Handled = true; } })) + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] StartView, viewName: [{viewName}], segmentation: ");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "start");
+                if (IgnoreWhileScenesAreTracked(nameof(StartView))) {
+                    return null;
+                }
                 return StartViewInternal(viewName, viewSegmentation, false);
             }
         }
@@ -105,7 +115,7 @@ namespace Plugins.CountlySDK.Services
         public string StartAutoStoppedView(string viewName)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StartAutoStoppedView, vn[" + viewName + "]");
+                Log.Info($"[ViewCountlyService] StartAutoStoppedView, viewName: [{viewName}]");
                 return StartAutoStoppedView(viewName, null);
             }
         }
@@ -121,7 +131,11 @@ namespace Plugins.CountlySDK.Services
         public string StartAutoStoppedView(string viewName, Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StartAutoStoppedView, vn[" + viewName + "] sg[" + (viewSegmentation == null ? "null" : JsonConvert.SerializeObject(viewSegmentation, new JsonSerializerSettings { Error = (_, args) => { args.ErrorContext.Handled = true; } })) + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] StartAutoStoppedView, viewName: [{viewName}], segmentation: ");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "startAuto");
+                if (IgnoreWhileScenesAreTracked(nameof(StartAutoStoppedView))) {
+                    return null;
+                }
                 return StartViewInternal(viewName, viewSegmentation, true);
             }
         }
@@ -134,7 +148,11 @@ namespace Plugins.CountlySDK.Services
         public void StopViewWithName(string viewName)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StopViewWithName, vn[" + viewName + "]");
+                Log.Info($"[ViewCountlyService] StopViewWithName, viewName: [{viewName}]");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stop");
+                if (IgnoreWhileScenesAreTracked(nameof(StopViewWithName))) {
+                    return;
+                }
                 StopViewWithNameInternal(viewName, null);
             }
         }
@@ -148,7 +166,11 @@ namespace Plugins.CountlySDK.Services
         public void StopViewWithName(string viewName, Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StopViewWithName, vn[" + viewName + "] sg[" + (viewSegmentation == null ? "null" : JsonConvert.SerializeObject(viewSegmentation, new JsonSerializerSettings { Error = (_, args) => { args.ErrorContext.Handled = true; } })) + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] StopViewWithName, viewName: [{viewName}], segmentation: ");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stop");
+                if (IgnoreWhileScenesAreTracked(nameof(StopViewWithName))) {
+                    return;
+                }
                 StopViewWithNameInternal(viewName, viewSegmentation);
             }
         }
@@ -160,7 +182,11 @@ namespace Plugins.CountlySDK.Services
         public void StopViewWithID(string viewID)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StopViewWithID, vi[" + viewID + "]");
+                Log.Info($"[ViewCountlyService] StopViewWithID, viewID: [{viewID}]");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stop");
+                if (IgnoreWhileScenesAreTracked(nameof(StopViewWithID))) {
+                    return;
+                }
                 StopViewWithIDInternal(viewID, null);
             }
         }
@@ -173,7 +199,11 @@ namespace Plugins.CountlySDK.Services
         public void StopViewWithID(string viewID, Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StopViewWithID, vi[" + viewID + "] sg[" + (viewSegmentation == null ? "null" : JsonConvert.SerializeObject(viewSegmentation, new JsonSerializerSettings { Error = (_, args) => { args.ErrorContext.Handled = true; } })) + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] StopViewWithID, viewID: [{viewID}], segmentation: ");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stop");
+                if (IgnoreWhileScenesAreTracked(nameof(StopViewWithID))) {
+                    return;
+                }
                 StopViewWithIDInternal(viewID, viewSegmentation);
             }
         }
@@ -185,8 +215,12 @@ namespace Plugins.CountlySDK.Services
         public void PauseViewWithID(string viewID)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] PauseViewWithID, vi[" + viewID + "]");
-                PauseViewWithIDInternal(viewID, false);
+                Log.Info($"[ViewCountlyService] PauseViewWithID, viewID: [{viewID}]");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "pause");
+                if (IgnoreWhileScenesAreTracked(nameof(PauseViewWithID))) {
+                    return;
+                }
+                PauseViewWithIDInternal(viewID);
             }
         }
 
@@ -197,7 +231,11 @@ namespace Plugins.CountlySDK.Services
         public void ResumeViewWithID(string viewID)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] ResumeViewWithID, vi[" + viewID + "]");
+                Log.Info($"[ViewCountlyService] ResumeViewWithID, viewID: [{viewID}]");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "resume");
+                if (IgnoreWhileScenesAreTracked(nameof(ResumeViewWithID))) {
+                    return;
+                }
                 ResumeViewWithIDInternal(viewID);
             }
         }
@@ -209,7 +247,11 @@ namespace Plugins.CountlySDK.Services
         public void StopAllViews(Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] StopAllViews, sg[" + (viewSegmentation == null ? "null" : JsonConvert.SerializeObject(viewSegmentation, new JsonSerializerSettings { Error = (_, args) => { args.ErrorContext.Handled = true; } })) + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] StopAllViews, segmentation: ");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "stopAll");
+                if (IgnoreWhileScenesAreTracked(nameof(StopAllViews))) {
+                    return;
+                }
                 StopAllViewsInternal(viewSegmentation);
             }
         }
@@ -221,7 +263,7 @@ namespace Plugins.CountlySDK.Services
         public void SetGlobalViewSegmentation(Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] SetGlobalViewSegmentation, sg[" + (viewSegmentation == null ? "null" : JsonConvert.SerializeObject(viewSegmentation, new JsonSerializerSettings { Error = (_, args) => { args.ErrorContext.Handled = true; } })) + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] SetGlobalViewSegmentation, segmentation: ");
                 SetGlobalViewSegmentationInternal(viewSegmentation);
             }
         }
@@ -234,7 +276,7 @@ namespace Plugins.CountlySDK.Services
         public void AddSegmentationToViewWithID(string viewID, Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] AddSegmentationToViewWithID, for view ID: [" + viewID + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] AddSegmentationToViewWithID, for view ID: [{viewID}]");
                 AddSegmentationToViewWithIDInternal(viewID, viewSegmentation);
             }
         }
@@ -248,7 +290,7 @@ namespace Plugins.CountlySDK.Services
         public void AddSegmentationToViewWithName(string viewName, Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] AddSegmentationToViewWithName, for Name: [" + viewName + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] AddSegmentationToViewWithName, for viewName: [{viewName}]");
                 AddSegmentationToViewWithNameInternal(viewName, viewSegmentation);
             }
         }
@@ -260,73 +302,242 @@ namespace Plugins.CountlySDK.Services
         public void UpdateGlobalViewSegmentation(Dictionary<string, object> viewSegmentation)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] UpdateGlobalViewSegmentation, sg[" + (viewSegmentation == null ? "null" : JsonConvert.SerializeObject(viewSegmentation, new JsonSerializerSettings { Error = (_, args) => { args.ErrorContext.Handled = true; } })) + "]");
+                LogSegmentation(viewSegmentation, $"[ViewCountlyService] UpdateGlobalViewSegmentation, segmentation: ");
                 UpdateGlobalViewSegmentationInternal(viewSegmentation);
             }
         }
         #endregion
         #region InternalMethods
         /// <summary>
+        /// Ignores a call of the app that starts, stops, pauses or resumes a view while the SDK tracks the scenes, so that the two do
+        /// not record the same screen.
+        /// </summary>
+        /// <param name="call">name of the call, for the log</param>
+        /// <returns>whether the call has to be ignored</returns>
+        private bool IgnoreWhileScenesAreTracked(string call)
+        {
+            if (!_configuration.IsAutomaticViewTrackingEnabled) {
+                return false;
+            }
+
+            Log.Warning($"[ViewCountlyService] {call}, automatic view tracking is active, ignoring the call.");
+            Log.RecordLogCode("w740", HealthCheckCountlyService.AreaViews);
+            return true;
+        }
+
+        /// <summary>
+        /// Starts the view of the active scene, unless it runs already. Does nothing without automatic view tracking.
+        /// </summary>
+        internal void StartViewOfScene()
+        {
+            // Unity lets only the main thread ask for the scene
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                lock (LockObj) {
+                    if (!viewDataMap.Values.Any(view => view.Scene != null)) {
+                        StartViewOfScene(SceneManager.GetActiveScene());
+                    }
+                }
+            });
+        }
+
+        private void StartViewOfScene(Scene scene)
+        {
+            if (!_configuration.IsAutomaticViewTrackingEnabled || !_consentService.CheckConsentInternal(Consents.Views)) {
+                return;
+            }
+
+            if (string.IsNullOrEmpty(scene.name) || _configuration.AutomaticViewTrackingExclusions.Contains(scene.name)) {
+                Log.Debug($"[ViewCountlyService] StartViewOfScene, the scene is excluded or has no name: [{scene.name}]");
+                return;
+            }
+
+            Log.RecordUsage(HealthCheckCountlyService.AreaViews, "start:a");
+            StartViewInternal(scene.name, null, true, scene);
+        }
+
+        private void ActiveSceneChanged(Scene previous, Scene next)
+        {
+            lock (LockObj) {
+                Log.Debug($"[ViewCountlyService] ActiveSceneChanged, from: [{previous.name}], to: [{next.name}]");
+                // The view goes on while an excluded scene is shown, and can still run when its scene is back
+                if (!viewDataMap.Values.Any(view => view.Scene == next)) {
+                    StartViewOfScene(next);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Goes over to automatic view tracking or back to the views of the app, when the server changes this. The views of the
+        /// other way end.
+        /// </summary>
+        internal void AutomaticViewTrackingChanged()
+        {
+            StopAllViewsInternal(null);
+            StartViewOfScene();
+        }
+
+        /// <summary>
+        /// Ends the watch of the scenes, which would go on without the SDK.
+        /// </summary>
+        internal void StopWatchingScenes()
+        {
+            SceneManager.activeSceneChanged -= ActiveSceneChanged;
+        }
+
+        /// <summary>
         /// Starts the view with given viewName, segmentation
         /// </summary>
         /// <param name="viewName">name of the view</param>
         /// <param name="customViewSegmentation">segmentation that will be added to the view, set 'null' if none should be added</param>
         /// <param name="viewShouldBeAutomaticallyStopped"></param>
+        /// <param name="scene">the scene the SDK starts the view for, or null for a view of the app</param>
         /// <returns></returns>
-        private string StartViewInternal(string viewName, Dictionary<string, object> customViewSegmentation, bool viewShouldBeAutomaticallyStopped)
+        private string StartViewInternal(string viewName, Dictionary<string, object> customViewSegmentation, bool viewShouldBeAutomaticallyStopped, Scene? scene = null)
         {
             if (!_cly.IsSDKInitialized) {
-                Log.Warning("[ViewCountlyService] StartViewInternal, Countly.Instance.Init() must be called before StartViewInternal");
+                Log.Warning("[ViewCountlyService] StartViewInternal, Countly.Instance.Init() must be called before 'StartViewInternal'");
+                Log.RecordLogCode("w101");
                 return null;
             }
 
-            if(!_consentService.CheckConsentInternal(Consents.Views)) {
+            if (IgnoreWhileTrackingIsOff("StartView", Consents.Views) || !_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] StartView, consent is not given, ignoring the request.");
                 return null;
             }
 
             if (_utils.IsNullEmptyOrWhitespace(viewName)) {
                 Log.Warning("[ViewCountlyService] StartViewInternal, trying to record view with null or empty view name, ignoring request");
+                Log.RecordLogCode("w710", HealthCheckCountlyService.AreaViews);
                 return null;
             }
 
+            string fullViewName = viewName;
             if (viewName.Length > _configuration.GetMaxKeyLength()) {
-                Log.Verbose("[ViewCountlyService] StartViewInternal, max allowed key length is " + _configuration.GetMaxKeyLength());
+                Log.Verbose($"[ViewCountlyService] StartViewInternal, max allowed key length is [{_configuration.GetMaxKeyLength()}]");
                 viewName = viewName.Substring(0, _configuration.GetMaxKeyLength());
             }
 
             _utils.TruncateSegmentationValues(customViewSegmentation, _configuration.GetMaxSegmentationValues(), "[ViewCountlyService] StartViewInternal, ", Log);
             _utils.RemoveReservedKeysFromSegmentation(customViewSegmentation, reservedSegmentationKeysViews, "[ViewCountlyService] StartViewInternal, ", Log);
 
-            Log.Debug("[ViewCountlyService] StartViewInternal, recording view with name: [" + viewName + "], previous view ID:[" + currentViewID + "], custom view segmentation:[" + customViewSegmentation?.ToString() + "], first:[" + _isFirstView + "], autoStop:[" + viewShouldBeAutomaticallyStopped + "]");
+            LogSegmentation(customViewSegmentation, $"[ViewCountlyService] StartViewInternal, recording view with name: [{viewName}], previous view ID: [{currentViewID}], first: [{_isFirstView}], autoStop: [{viewShouldBeAutomaticallyStopped}], custom view segmentation: ");
 
             AutoCloseRequiredViews(false, null);
 
             ViewData currentViewData = new ViewData();
-            currentViewData.ViewID = safeViewIDGenerator.GenerateValue();
             currentViewData.ViewName = viewName;
-            currentViewData.ViewStartTimeSeconds = _utils.CurrentTimestampSeconds();
+            currentViewData.FullViewName = fullViewName;
             currentViewData.IsAutoStoppedView = viewShouldBeAutomaticallyStopped;
+            currentViewData.Scene = scene;
+            currentViewData.StartSegmentation = customViewSegmentation == null ? null : new Dictionary<string, object>(customViewSegmentation);
+            currentViewData.StartOrder = ++_startedViews;
 
+            if (_isAppInBackground && (_configuration.RestartViews || scene != null)) {
+                // The user sees the view when the app comes back, so it starts then
+                currentViewData.WaitsForApp = true;
+                string waitingViewID = safeViewIDGenerator.GenerateValue();
+                viewDataMap.Add(waitingViewID, currentViewData);
+                return waitingViewID;
+            }
+
+            RecordViewStartEvent(currentViewData);
             viewDataMap.Add(currentViewData.ViewID, currentViewData);
+
+            return currentViewData.ViewID;
+        }
+
+        /// <summary>
+        /// Starts the time of a view and records its start event, with a new ID.
+        /// </summary>
+        /// <param name="vd"></param>
+        private void RecordViewStartEvent(ViewData vd)
+        {
+            vd.ViewID = safeViewIDGenerator.GenerateValue();
+            vd.ViewStartTimeMs = CurrentTimestampMs();
             previousViewID = currentViewID;
-            currentViewID = currentViewData.ViewID;
+            currentViewID = vd.ViewID;
 
             Dictionary<string, object> accumulatedEventSegm = new Dictionary<string, object>(automaticViewSegmentation);
 
-            if (customViewSegmentation != null) {
-                _utils.CopyDictionaryToDestination(accumulatedEventSegm, customViewSegmentation, Log);
+            if (vd.StartSegmentation != null) {
+                _utils.CopyDictionaryToDestination(accumulatedEventSegm, vd.StartSegmentation, Log);
             }
 
-            Dictionary<string, object> viewSegmentation = CreateViewEventSegmentation(currentViewData, _isFirstView, true, accumulatedEventSegm);
+            bool isFirstInSession = _isFirstView && Countly.Instance.Session.HasSession;
+            Dictionary<string, object> viewSegmentation = CreateViewEventSegmentation(vd, isFirstInSession, true, accumulatedEventSegm);
 
-            if (_isFirstView) {
-                Log.Debug("[ViewCountlyService] StartViewInternal, recording view as the first one in the session. [" + viewName + "]");
+            if (isFirstInSession) {
+                Log.Debug($"[ViewCountlyService] RecordViewStartEvent, recording first view in the session, with the viewName: [{vd.ViewName}]");
                 _isFirstView = false;
             }
-            _ = _eventService.RecordEventInternal(viewEventKey, viewSegmentation, 1, 0, null, currentViewData.ViewID);
+            _ = _eventService.RecordEventInternal(viewEventKey, viewSegmentation, 1, 0, null, vd.ViewID);
+        }
 
-            return currentViewData.ViewID;
+        /// <summary>
+        /// Stops the running views when the app goes to the background, so that this time does not count for them. A view the app
+        /// paused itself stays paused.
+        /// </summary>
+        internal void StopViewsForBackground()
+        {
+            lock (LockObj) {
+                _isAppInBackground = true;
+                foreach (KeyValuePair<string, ViewData> view in viewDataMap.Where(v => v.Value.ViewStartTimeMs > 0).ToList()) {
+                    RecordViewEndEvent(view.Value, null, "StopViewsForBackground");
+                    view.Value.ViewStartTimeMs = 0;
+                    view.Value.WaitsForApp = true;
+
+                    if (!_configuration.RestartViews && view.Value.Scene == null) {
+                        viewDataMap.Remove(view.Key);
+                    }
+                }
+            }
+        }
+
+        /// <summary>
+        /// Starts the views that were stopped or started while the app was in the background, in the order in which the app
+        /// started them. The last one is the current view then, as before.
+        /// </summary>
+        internal void StartStoppedViews()
+        {
+            lock (LockObj) {
+                _isAppInBackground = false;
+                if (!_consentService.CheckConsentInternal(Consents.Views)) {
+                    Log.Debug("[ViewCountlyService] StartStoppedViews, consent is not given, ignoring the request.");
+                    return;
+                }
+
+                foreach (ViewData vd in viewDataMap.Values.Where(v => v.WaitsForApp).OrderBy(v => v.StartOrder).ToList()) {
+                    vd.WaitsForApp = false;
+                    RecordViewStartEvent(vd);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Finds a view by the ID that the app got when it started the view, or by the one of its latest start event.
+        /// </summary>
+        /// <returns>the key of the view in the map, or the given ID when there is no such view</returns>
+        private string FindKey(string viewID)
+        {
+            return viewDataMap.ContainsKey(viewID) ? viewID : viewDataMap.FirstOrDefault(v => v.Value.ViewID == viewID).Key ?? viewID;
+        }
+
+        /// <summary>
+        /// Finds a view by the name that the app gave it. The key length limit can change while a view is open, so it does not
+        /// matter here.
+        /// </summary>
+        /// <returns>the key of the view in the map, of the one that started last when there are several, or null when there is none</returns>
+        private string FindKeyByName(string viewName)
+        {
+            return viewDataMap.Where(v => v.Value.FullViewName == viewName).OrderBy(v => v.Value.StartOrder).LastOrDefault().Key;
+        }
+
+        /// <summary>
+        /// The next view is the first one of its session.
+        /// </summary>
+        internal void SessionEnded()
+        {
+            _isFirstView = true;
         }
 
         /// <summary>
@@ -343,29 +554,16 @@ namespace Plugins.CountlySDK.Services
 
             if (_utils.IsNullEmptyOrWhitespace(viewName)) {
                 Log.Warning("[ViewCountlyService] StopViewWithNameInternal, trying to record view with null or empty view name, ignoring request");
+                Log.RecordLogCode("w700", HealthCheckCountlyService.AreaViews);
                 return;
-            }
-
-            if (viewName.Length > _configuration.GetMaxKeyLength()) {
-                Log.Verbose("[ViewCountlyService] StopViewWithNameInternal, max allowed key length is " + _configuration.GetMaxKeyLength());
-                viewName = viewName.Substring(0, _configuration.GetMaxKeyLength());
             }
 
             customViewSegmentation = (Dictionary<string, object>)RemoveSegmentInvalidDataTypes(customViewSegmentation);
 
-            string viewID = null;
-
-            foreach (KeyValuePair<string, ViewData> entry in viewDataMap) {
-                string key = entry.Key;
-                ViewData vd = entry.Value;
-
-                if (vd != null && viewName.Equals(vd.ViewName)) {
-                    viewID = key;
-                }
-            }
-
+            string viewID = FindKeyByName(viewName);
             if (viewID == null) {
-                Log.Warning("[ViewCountlyService] StopViewWithNameInternal, no view entry found with the provided name :[" + viewName + "]");
+                Log.Warning($"[ViewCountlyService] StopViewWithNameInternal, no view entry found with the provided name: [{viewName}]");
+                Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
@@ -390,12 +588,12 @@ namespace Plugins.CountlySDK.Services
             foreach (var entry in viewDataMap) {
                 ViewData vd = entry.Value;
                 if (closeAllViews || vd.IsAutoStoppedView) {
-                    viewsToRemove.Add(vd.ViewID);
+                    viewsToRemove.Add(entry.Key);
                 }
             }
 
             if (viewsToRemove.Count > 0) {
-                Log.Debug("[ViewCountlyService] AutoCloseRequiredViews, about to close [" + viewsToRemove.Count + "] views");
+                Log.Debug($"[ViewCountlyService] AutoCloseRequiredViews, about to close [{viewsToRemove.Count}] views");
             }
 
             _utils.RemoveReservedKeysFromSegmentation(customViewSegmentation, reservedSegmentationKeysViews, "[ViewCountlyService] AutoCloseRequiredViews, ", Log);
@@ -419,34 +617,39 @@ namespace Plugins.CountlySDK.Services
 
             if (_utils.IsNullEmptyOrWhitespace(viewID)) {
                 Log.Warning("[ViewCountlyService] StopViewWithIDInternal, trying to record view with null or empty view ID, ignoring request");
+                Log.RecordLogCode("w700", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
+            viewID = FindKey(viewID);
             if (!viewDataMap.ContainsKey(viewID)) {
                 Log.Warning("[ViewCountlyService] StopViewWithIDInternal, there is no view with the provided view id to close");
+                Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
             ViewData vd = viewDataMap[viewID];
             if (vd == null) {
-                Log.Warning("[ViewCountlyService] StopViewWithIDInternal, view id:[" + viewID + "] has a 'null' value. This should not be happening");
+                Log.Warning($"[ViewCountlyService] StopViewWithIDInternal, view id: [{viewID}] has a 'null' value. This should not be happening");
                 return;
             }
-            
             customViewSegmentation = (Dictionary<string, object>)RemoveSegmentInvalidDataTypes(customViewSegmentation);
+            _utils.RemoveReservedKeysFromSegmentation(customViewSegmentation, reservedSegmentationKeysViews, "[ViewCountlyService] StopViewWithIDInternal, ", Log);
 
-            Log.Debug("[ViewCountlyService] View [" + vd.ViewName + "], id:[" + vd.ViewID + "] is getting closed, reporting duration: [" + (_utils.CurrentTimestampSeconds() - vd.ViewStartTimeSeconds) + "] s, current timestamp: [" + _utils.CurrentTimestampSeconds() + "]");
+            Log.Debug($"[ViewCountlyService] View [{vd.ViewName}], id: [{vd.ViewID}] is getting closed, start timestamp: [{vd.ViewStartTimeMs}] ms, current timestamp: [{CurrentTimestampMs()}] ms");
             _utils.TruncateSegmentationValues(customViewSegmentation, _configuration.GetMaxSegmentationValues(), "[ViewCountlyService] StopViewWithIDInternal", Log);
-            RecordViewEndEvent(vd, customViewSegmentation, "StopViewWithIDInternal");
-            viewDataMap.Remove(vd.ViewID);
+            // A view that waits for the app has already ended, or has not started yet. The segmentation of a late stop is still sent
+            if (vd.ViewID != null && (!vd.WaitsForApp || customViewSegmentation?.Count > 0)) {
+                RecordViewEndEvent(vd, customViewSegmentation, "StopViewWithIDInternal");
+            }
+            viewDataMap.Remove(viewID);
         }
 
         /// <summary>
         /// Pauses a view with the given ID.
         /// </summary>
         /// <param name="viewID"></param>
-        /// <param name="pausedAutomatically"></param>
-        private void PauseViewWithIDInternal(string viewID, bool pausedAutomatically)
+        private void PauseViewWithIDInternal(string viewID)
         {
             if (!_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] PauseViewWithIDInternal, consent is not given, ignoring the request.");
@@ -455,30 +658,39 @@ namespace Plugins.CountlySDK.Services
 
             if (_utils.IsNullEmptyOrWhitespace(viewID)) {
                 Log.Warning("[ViewCountlyService] PauseViewWithIDInternal, trying to record view with null or empty view ID, ignoring request");
+                Log.RecordLogCode("w700", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
+            viewID = FindKey(viewID);
             if (!viewDataMap.ContainsKey(viewID)) {
                 Log.Warning("[ViewCountlyService] PauseViewWithIDInternal, there is no view with the provided view id to close");
+                Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
             ViewData vd = viewDataMap[viewID];
             if (vd == null) {
-                Log.Warning("[ViewCountlyService] PauseViewWithIDInternal, view id:[" + viewID + "] has a 'null' value. This should not be happening, auto paused:[" + pausedAutomatically + "]");
+                Log.Warning($"[ViewCountlyService] PauseViewWithIDInternal, view id: [{viewID}] has a 'null' value. This should not be happening");
                 return;
             }
 
-            Log.Debug("[ViewCountlyService] PauseViewWithIDInternal, pausing view for ID:[" + viewID + "], name:[" + vd.ViewName + "]");
+            Log.Debug($"[ViewCountlyService] PauseViewWithIDInternal, pausing view for ID: [{viewID}], name: [{vd.ViewName}]");
 
-            if (vd.ViewStartTimeSeconds == 0) {
-                Log.Warning("[ViewCountlyService] PauseViewWithIDInternal, pausing a view that is already paused. ID:[" + viewID + "], name:[" + vd.ViewName + "]");
+            if (vd.WaitsForApp) {
+                // The view does not run in the background, and now waits for the app to resume it
+                vd.WaitsForApp = false;
                 return;
             }
 
-            vd.IsAutoPaused = pausedAutomatically;
+            if (vd.ViewStartTimeMs == 0) {
+                Log.Warning($"[ViewCountlyService] PauseViewWithIDInternal, pausing a view that is already paused. ID: [{viewID}], name: [{vd.ViewName}]");
+                Log.RecordLogCode("w731", HealthCheckCountlyService.AreaViews);
+                return;
+            }
+
             RecordViewEndEvent(vd, null, "PauseViewWithIDInternal");
-            vd.ViewStartTimeSeconds = 0;
+            vd.ViewStartTimeMs = 0;
         }
 
         /// <summary>
@@ -491,12 +703,12 @@ namespace Plugins.CountlySDK.Services
         {
             long lastElapsedDurationSeconds = 0;
 
-            if (vd.ViewStartTimeSeconds < 0) {
-                Log.Warning("[ViewCountlyService] " + viewRecordingSource + ", view start time value is not normal: [" + vd.ViewStartTimeSeconds + "], ignoring that duration");
-            } else if (vd.ViewStartTimeSeconds == 0) {
-                Log.Info("[ViewCountlyService] " + viewRecordingSource + ", view is either paused or didn't run, ignoring start timestamp");
+            if (vd.ViewStartTimeMs < 0) {
+                Log.Warning($"[ViewCountlyService] {viewRecordingSource}, view start time value is not normal: [{vd.ViewStartTimeMs}], ignoring that duration");
+            } else if (vd.ViewStartTimeMs == 0) {
+                Log.Info($"[ViewCountlyService] {viewRecordingSource}, view is either paused or didn't run, ignoring start timestamp");
             } else {
-                lastElapsedDurationSeconds = _utils.CurrentTimestampSeconds() - vd.ViewStartTimeSeconds;
+                lastElapsedDurationSeconds = (long)Math.Round((CurrentTimestampMs() - vd.ViewStartTimeMs) / 1000d, MidpointRounding.AwayFromZero);
             }
 
             if (vd.ViewName == null) {
@@ -558,36 +770,55 @@ namespace Plugins.CountlySDK.Services
 
             if (_utils.IsNullEmptyOrWhitespace(viewID)) {
                 Log.Warning("[ViewCountlyService] ResumeViewWithIDInternal, trying to record view with null or empty view ID, ignoring request");
+                Log.RecordLogCode("w700", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
+            viewID = FindKey(viewID);
             if (!viewDataMap.ContainsKey(viewID)) {
                 Log.Warning("[ViewCountlyService] ResumeViewWithIDInternal, there is no view with the provided view id to close");
+                Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
             ViewData vd = viewDataMap[viewID];
             if (vd == null) {
-                Log.Warning("[ViewCountlyService] ResumeViewWithIDInternal, view id:[" + viewID + "] has a 'null' value. This should not be happening");
+                Log.Warning($"[ViewCountlyService] ResumeViewWithIDInternal, view id: [{viewID}] has a 'null' value. This should not be happening");
                 return;
             }
 
-            Log.Debug("[ViewCountlyService] ResumeViewWithIDInternal, resuming view for ID:[" + viewID + "], name:[" + vd.ViewName + "]");
+            Log.Debug($"[ViewCountlyService] ResumeViewWithIDInternal, resuming view for ID: [{viewID}], name: [{vd.ViewName}]");
 
-            if (vd.ViewStartTimeSeconds > 0) {
-                Log.Warning("[ViewCountlyService] ResumeViewWithIDInternal, resuming a view that is already running. ID:[" + viewID + "], name:[" + vd.ViewName + "]");
+            if (vd.ViewStartTimeMs > 0) {
+                Log.Warning($"[ViewCountlyService] ResumeViewWithIDInternal, resuming a view that is already running. ID: [{viewID}], name: [{vd.ViewName}]");
+                Log.RecordLogCode("w731", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
-            vd.ViewStartTimeSeconds = _utils.CurrentTimestampSeconds();
-            vd.IsAutoPaused = false;
+            if (vd.ViewID != null) {
+                vd.WaitsForApp = false;
+                vd.ViewStartTimeMs = CurrentTimestampMs();
+            } else if (_isAppInBackground) {
+                vd.WaitsForApp = true;
+            } else {
+                RecordViewStartEvent(vd);
+            }
+        }
+
+        /// <summary>
+        /// Returns the current Unix timestamp in milliseconds. A view that is timed in whole seconds could count a second more
+        /// or less than it was shown.
+        /// </summary>
+        private static long CurrentTimestampMs()
+        {
+            return DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         }
 
         /// <summary>
         /// Stops all open views and records a segmentation if set.
         /// </summary>
         /// <param name="viewSegmentation"></param>
-        private void StopAllViewsInternal(Dictionary<string, object> viewSegmentation)
+        internal void StopAllViewsInternal(Dictionary<string, object> viewSegmentation)
         {
             if (!_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] StopAllViewsInternal, consent is not given, ignoring the request.");
@@ -607,12 +838,12 @@ namespace Plugins.CountlySDK.Services
         /// <param name="viewSegmentation"></param>
         private void SetGlobalViewSegmentationInternal(Dictionary<string, object> viewSegmentation)
         {
-            if (!_consentService.CheckConsentInternal(Consents.Views)) {
+            if (!_consentService.HasConsent(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] SetGlobalViewSegmentation, consent is not given, ignoring the request.");
                 return;
             }
 
-            Log.Debug("[ViewCountlyService] SetGlobalViewSegmentationInternal, with[" + (viewSegmentation == null ? "null" : viewSegmentation.Count.ToString()) + "] entries");
+            Log.Debug($"[ViewCountlyService] SetGlobalViewSegmentationInternal, with [{(viewSegmentation == null ? "null" : viewSegmentation.Count.ToString())}] entries");
             automaticViewSegmentation.Clear();
 
             if (viewSegmentation != null) {
@@ -636,17 +867,20 @@ namespace Plugins.CountlySDK.Services
 
             if (_utils.IsNullEmptyOrWhitespace(viewID) || viewSegmentation == null) {
                 Log.Warning("[ViewsCountlyService] AddSegmentationToViewWithIDInternal, null or empty parameters provided");
+                Log.RecordLogCode("w700", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
+            viewID = FindKey(viewID);
             if (!viewDataMap.ContainsKey(viewID)) {
                 Log.Warning("[ViewsCountlyService] AddSegmentationToViewWithIDInternal, there is no view with the provided view id");
+                Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
             ViewData vd = viewDataMap[viewID];
             if (vd == null) {
-                Log.Warning("[ViewsCountlyService] AddSegmentationToViewWithIDInternal, view id:[" + viewID + "] has a 'null' view data. This should not be happening");
+                Log.Warning($"[ViewsCountlyService] AddSegmentationToViewWithIDInternal, view id: [{viewID}] has a 'null' view data. This should not be happening");
                 return;
             }
 
@@ -656,7 +890,7 @@ namespace Plugins.CountlySDK.Services
             if (vd.ViewSegmentation == null) {
                 vd.ViewSegmentation = new Dictionary<string, object>(viewSegmentation);
             } else {
-                _utils.CopyDictionaryToDestination(vd.ViewSegmentation, vd.ViewSegmentation, Log);
+                _utils.CopyDictionaryToDestination(vd.ViewSegmentation, viewSegmentation, Log);
             }
         }
 
@@ -672,23 +906,14 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            string viewID = null;
-
-            foreach (var entry in viewDataMap) {
-                string key = entry.Key;
-                ViewData vd = entry.Value;
-
-                if (vd != null && viewName != null && viewName.Equals(vd.ViewName)) {
-                    viewID = key;
-                }
-            }
-
+            string viewID = FindKeyByName(viewName);
             if (viewID == null) {
-                Log.Warning("[ViewsCountlyService] AddSegmentationToViewWithNameInternal, no view entry found with the provided name :[" + viewName + "]");
+                Log.Warning($"[ViewsCountlyService] AddSegmentationToViewWithNameInternal, no view entry found with the provided name: [{viewName}]");
+                Log.RecordLogCode("w730", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
-            Log.Info("[ViewsCountlyService] AddSegmentationToViewWithNameInternal, will add segmentation for view: [" + viewName + "] with ID:[" + viewID + "]");
+            Log.Info($"[ViewsCountlyService] AddSegmentationToViewWithNameInternal, will add segmentation for view: [{viewName}] with ID: [{viewID}]");
 
             AddSegmentationToViewWithIDInternal(viewID, viewSegmentation);
         }
@@ -699,18 +924,18 @@ namespace Plugins.CountlySDK.Services
         /// <param name="viewSegmentation"></param>
         private void UpdateGlobalViewSegmentationInternal(Dictionary<string, object> viewSegmentation)
         {
-            if (!_consentService.CheckConsentInternal(Consents.Views)) {
+            if (!_consentService.HasConsent(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] UpdateGlobalViewSegmentationInternal, consent is not given, ignoring the request.");
                 return;
             }
 
             if (viewSegmentation == null) {
                 Log.Warning("[ViewCountlyService] UpdateGlobalViewSegmentationInternal, when updating segmentation values, they can't be 'null'. Ignoring request.");
+                Log.RecordLogCode("w700", HealthCheckCountlyService.AreaViews);
                 return;
             }
 
             viewSegmentation = (Dictionary<string, object>)RemoveSegmentInvalidDataTypes(viewSegmentation);
-            
             _utils.RemoveReservedKeysFromSegmentation(viewSegmentation, reservedSegmentationKeysViews, "[ViewsCountlyService] UpdateGlobalViewSegmentationInternal, ", Log);
             _utils.CopyDictionaryToDestination(automaticViewSegmentation, viewSegmentation, Log);
         }
@@ -730,13 +955,24 @@ namespace Plugins.CountlySDK.Services
         [Obsolete("RecordOpenViewAsync(string name, IDictionary<string, object> segmentation = null) is deprecated and will be removed in the future. Please use StartView instead.")]
         public async Task RecordOpenViewAsync(string name, IDictionary<string, object> segmentation = null)
         {
+            int visit = _consentService.Visit;
             if (!_consentService.CheckConsentInternal(Consents.Views)) {
                 Log.Debug("[ViewCountlyService] RecordOpenViewAsync, consent is not given, ignoring the request.");
                 return;
             }
 
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] RecordOpenViewAsync: name = " + name);
+                if (visit != _consentService.Visit) {
+                    return;
+                }
+
+                Log.Info($"[ViewCountlyService] RecordOpenViewAsync, name: [{name}]");
+                Log.Warning("[ViewCountlyService] RecordOpenViewAsync, this function is deprecated, use 'StartView' instead");
+                Log.RecordLogCode("w120");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "RecordOpenViewAsync:d");
+                if (IgnoreWhileScenesAreTracked(nameof(RecordOpenViewAsync))) {
+                    return;
+                }
                 StartViewInternal(name, (Dictionary<string, object>)segmentation, false);
             }
 
@@ -761,7 +997,13 @@ namespace Plugins.CountlySDK.Services
             }
 
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] RecordCloseViewAsync: name = " + name);
+                Log.Info($"[ViewCountlyService] RecordCloseViewAsync, name: [{name}]");
+                Log.Warning("[ViewCountlyService] RecordCloseViewAsync, this function is deprecated, use 'StopViewWithName' instead");
+                Log.RecordLogCode("w120");
+                Log.RecordUsage(HealthCheckCountlyService.AreaViews, "RecordCloseViewAsync:d");
+                if (IgnoreWhileScenesAreTracked(nameof(RecordCloseViewAsync))) {
+                    return;
+                }
                 StopViewWithNameInternal(name, null);
             }
 
@@ -785,14 +1027,14 @@ namespace Plugins.CountlySDK.Services
         public async Task ReportActionAsync(string type, int x, int y, int width, int height)
         {
             lock (LockObj) {
-                Log.Info("[ViewCountlyService] ReportActionAsync : type = " + type + ", x = " + x + ", y = " + y + ", width = " + width + ", height = " + height);
+                Log.Info($"[ViewCountlyService] ReportActionAsync, type: [{type}], x: [{x}], y: [{y}], width: [{width}], height: [{height}]");
 
                 if (!_consentService.CheckConsentInternal(Consents.Views)) {
                     Log.Debug("[ViewCountlyService] ReportActionAsync, consent is not given, ignoring the request.");
                     return;
                 }
 
-                IDictionary<string, object> segmentation = new Dictionary<string, object>()
+                IDictionary<string, object> segmentation = new Dictionary<string, object>
                 {
                     {"type", type},
                     {"x", x},
@@ -807,14 +1049,45 @@ namespace Plugins.CountlySDK.Services
         }
 
         #region override Methods
+        internal override void OnInitializationCompleted()
+        {
+            SceneManager.activeSceneChanged += ActiveSceneChanged;
+            StartViewOfScene();
+        }
+
+        internal override void DeviceIdWillChange()
+        {
+            StopAllViewsInternal(null);
+        }
+
+        internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+        {
+            if (updatedConsents.Contains(Consents.Views) && !newConsentValue) {
+                StopAllViewsInternal(null);
+            }
+        }
+
+        internal override void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action)
+        {
+            if (updatedConsents.Contains(Consents.Views) && newConsentValue) {
+                StartViewOfScene();
+            }
+        }
+
         internal override void DeviceIdChanged(string deviceId, bool merged)
         {
             if (!merged) {
                 _isFirstView = true;
+                StartViewOfScene();
             }
         }
-        #endregion
 
+        internal override void ForgetUser()
+        {
+            currentViewID = null;
+            _isFirstView = true;
+        }
+        #endregion
         #endregion
     }
 }

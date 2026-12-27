@@ -2,6 +2,7 @@
 using System.Collections.Generic;
 using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Helpers;
+using UnityEngine;
 
 namespace Plugins.CountlySDK.Models
 {
@@ -9,6 +10,7 @@ namespace Plugins.CountlySDK.Models
     public class CountlyConfigModel
     {
         public string Salt;
+        [Tooltip("Deprecated and has no effect. Every request is sent as an HTTP POST.")]
         public bool EnablePost;
         public bool EnableTestMode;
         public bool EnableConsoleLogging;
@@ -44,7 +46,6 @@ namespace Plugins.CountlySDK.Models
             EnableConsoleLogging = enableConsoleErrorLogging;
             NotificationMode = notificationMode;
             SessionDuration = sessionDuration;
-            //EnableManualSessionHandling = enableManualSessionHandling;
             EnableManualSessionHandling = false;
             EventQueueThreshold = eventQueueThreshold;
             StoredRequestLimit = storedRequestLimit;

@@ -65,9 +65,9 @@ namespace Plugins.CountlySDK.Services
                     DeviceIdType = (DeviceIdType)storedDIDType;
                 } else {
                     if (storedDIDType == DEVICE_TYPE_FALLBACK_VALUE) {
-                        Log.Error("[DeviceIdCountlyService] InitDeviceId: SDK doesn't have device ID type stored. There should have been one.");
+                        Log.Error("[DeviceIdCountlyService] InitDeviceId, SDK doesn't have device ID type stored. There should have been one.");
                     } else {
-                        Log.Error("[DeviceIdCountlyService] InitDeviceId: The stored device id type wasn't valid ['" + storedDeviceId + "']. SDK will assign a new type");
+                        Log.Error($"[DeviceIdCountlyService] InitDeviceId, The stored device id type wasn't valid storedDeviceId: [{storedDeviceId}]. SDK will assign a new type");
                     }
 
                     if (_countlyUtils.IsNullEmptyOrWhitespace(deviceId)) {
@@ -95,8 +95,8 @@ namespace Plugins.CountlySDK.Services
         public void SetId(string newDeviceId)
         {
             lock (LockObj) {
-                Log.Info("[DeviceIdCountlyService] SetId: deviceId = " + newDeviceId);
-                SetIdInternal(newDeviceId);
+                Log.Info($"[DeviceIdCountlyService] SetId, deviceId: [{newDeviceId}]");
+                _ = SetIdInternal(newDeviceId);
             }
         }
 
@@ -107,40 +107,56 @@ namespace Plugins.CountlySDK.Services
         /// Ends current session with old Device Id.
         /// Begins a new session with new Device Id
         /// </summary>
-        /// <param name="deviceId">new device id</param>
+        /// <param name="deviceId">new device id, a null or empty one is ignored</param>
         public async Task ChangeDeviceIdWithoutMerge(string deviceId)
         {
             lock (LockObj) {
-                Log.Info("[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge: deviceId = " + deviceId);
+                Log.Info($"[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, deviceId: [{deviceId}]");
+
+                if (_countlyUtils.IsNullEmptyOrWhitespace(deviceId)) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, Provided id is null or empty. Will be ignored.");
+                    return;
+                }
+
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithoutMerge, Countly.Instance.Init() has to be called first. The change of the device id is ignored.");
+                    return;
+                }
 
                 //Ignore call if new and old device id are same
                 if (DeviceId == deviceId) {
                     return;
                 }
 
+                foreach (AbstractBaseService listener in Listeners ?? new List<AbstractBaseService>()) {
+                    listener.DeviceIdWillChange();
+                }
+
                 //Add currently recorded events to request queue
-                _eventCountlyService.AddEventsToRequestQueue();
+                _eventCountlyService.AddEventsToRequestQueue(all: true);
 
                 //Cancel all timed events
                 _eventCountlyService.CancelAllTimedEvents();
 
-                //Ends current session
+                //Ends current session, also one that the app began itself, as it must not go on for the next user
                 //Do not dispose timer object
-                if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    _ = _sessionCountlyService.EndSessionAsync();
-                }
+                bool sessionWasRunning = _sessionCountlyService.IsSessionInitiated;
+                _ = _sessionCountlyService.EndSessionAsync();
 
                 //Update device id
                 UpdateDeviceIdAndDeviceIdType(deviceId, DeviceIdType.DeveloperProvided);
 
                 if (_consentService.RequiresConsent) {
                     _consentService.SetConsentInternal(_consentService.CountlyConsents.Keys.ToArray(), false, sendRequest: false, ConsentChangedAction.DeviceIDChangedNotMerged);
+                } else {
+                    _consentService.ForgetConsents();
                 }
+                _consentService.ForgetDecision();
 
                 //Begin new session with new device id
                 //Do not initiate timer again, it is already initiated
-                if (!_configuration.IsAutomaticSessionTrackingDisabled) {
-                    _ = _sessionCountlyService.BeginSessionAsync();
+                if (sessionWasRunning || (_consentService.IsUndecided && !_configuration.IsAutomaticSessionTrackingDisabled)) {
+                    _sessionCountlyService.BeginOnMainThread(() => _ = _sessionCountlyService.BeginSessionAsync());
                 }
 
                 NotifyListeners(false);
@@ -156,11 +172,21 @@ namespace Plugins.CountlySDK.Services
         /// Continues with the current session.
         /// Merges data for old and new Device Id.
         /// </summary>
-        /// <param name="deviceId">new device id</param>
+        /// <param name="deviceId">new device id, a null or empty one is ignored</param>
         public async Task ChangeDeviceIdWithMerge(string deviceId)
         {
             lock (LockObj) {
-                Log.Info("[DeviceIdCountlyService] ChangeDeviceIdWithMerge: deviceId = " + deviceId);
+                Log.Info($"[DeviceIdCountlyService] ChangeDeviceIdWithMerge, deviceId: [{deviceId}]");
+
+                if (_countlyUtils.IsNullEmptyOrWhitespace(deviceId)) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithMerge, Provided id is null or empty. Will be ignored.");
+                    return;
+                }
+
+                if (_configuration.IsBeforeInit) {
+                    Log.Warning("[DeviceIdCountlyService] ChangeDeviceIdWithMerge, Countly.Instance.Init() has to be called first. The change of the device id is ignored.");
+                    return;
+                }
 
                 //Ignore call if new and old device id are same
                 if (DeviceId == deviceId) {
@@ -188,12 +214,12 @@ namespace Plugins.CountlySDK.Services
         private async Task SetIdInternal(string newDeviceId)
         {
             if (_countlyUtils.IsNullEmptyOrWhitespace(newDeviceId)) {
-                Log.Warning("[DeviceIdCountlyService] SetId: Provided id to SetId method is null or empty. Will be ignored");
+                Log.Warning("[DeviceIdCountlyService] SetId, Provided id to SetId method is null or empty. Will be ignored.");
                 return;
             }
 
             if (DeviceId == newDeviceId) {
-                Log.Warning("[DeviceIdCountlyService] SetId: Same id provided to SetId method. Will be ignored.");
+                Log.Warning("[DeviceIdCountlyService] SetId, Same id provided to SetId method. Will be ignored.");
                 return;
             }
 
@@ -222,11 +248,14 @@ namespace Plugins.CountlySDK.Services
             DeviceId = newDeviceId;
             DeviceIdType = type;
 
-            //Updating Cache
-            PlayerPrefs.SetString(Constants.DeviceIDKey, DeviceId);
-            PlayerPrefs.SetInt(Constants.DeviceIDTypeKey, (int)DeviceIdType);
+            //Updating Cache, which Unity allows only on the main thread. The id itself is in use at once, so that what the
+            //calling thread records next belongs to the new user. The id can change again before the main thread stores it.
+            CountlyMainThreadHandler.Instance.RunOnMainThread(() => {
+                PlayerPrefs.SetString(Constants.DeviceIDKey, DeviceId);
+                PlayerPrefs.SetInt(Constants.DeviceIDTypeKey, (int)DeviceIdType);
+            });
 
-            Log.Debug("[DeviceIdCountlyService] UpdateDeviceId: " + newDeviceId);
+            Log.Debug($"[DeviceIdCountlyService] UpdateDeviceId, new device id: [{newDeviceId}]");
         }
 
         /// <summary>

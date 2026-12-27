@@ -1,0 +1,2 @@
+# The Unity part of the SDK calls these classes by their names.
+-keep class ly.count.unity.push.** { *; }

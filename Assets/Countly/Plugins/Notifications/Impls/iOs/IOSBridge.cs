@@ -70,8 +70,9 @@ public class IOSBridge : MonoBehaviour
 
         JObject item = JObject.Parse(pushData);
 
-        MessageId = (string)item["c"]["i"];
-        ButtonIndex = (string)item["action_index"];
+        //A tap that starts the app comes as the Countly part of the message alone, without the tapped part
+        MessageId = (string)(item["c"] ?? item)["i"];
+        ButtonIndex = (string)item["action_index"] ?? "0";
 
         _OnNotificationClickResult?.Invoke(pushData, int.Parse(ButtonIndex));
 

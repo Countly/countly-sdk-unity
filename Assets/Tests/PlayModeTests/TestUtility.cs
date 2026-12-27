@@ -1,9 +1,13 @@
 ﻿using Newtonsoft.Json.Linq;
 using System.Collections.Generic;
+using System.Collections.Specialized;
 using Plugins.CountlySDK;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK.Persistance.Entities;
 using Plugins.CountlySDK.Enums;
+using Plugins.CountlySDK.Services;
+using System.Net.Sockets;
+using System.Reflection;
 using System.Text.RegularExpressions;
 using UnityEngine;
 using NUnit.Framework;
@@ -16,7 +20,7 @@ namespace Assets.Tests.PlayModeTests
     /// <summary>
     /// Utility class for creating Countly configurations, clearing SDK queues, and managing log helpers.
     /// </summary>
-    public class TestUtility
+    public static class TestUtility
     {
         readonly static string SERVER_URL = "https://xyz.com/";
         readonly static string APP_KEY = "772c091355076ead703f987fee94490";
@@ -27,8 +31,12 @@ namespace Assets.Tests.PlayModeTests
         /// <returns>CountlyConfiguration object representing the basic configuration.</returns>
         public static CountlyConfiguration CreateBaseConfig()
         {
+            // The health check and the fetch of the behavior settings are off here, so no init sends them to the test host.
+            // HealthCheckTests and BehaviorSettingsFetchTests have their own configuration.
             CountlyConfiguration configuration = new CountlyConfiguration(SERVER_URL, APP_KEY)
-                .SetDeviceId(DEVICE_ID);
+                .SetDeviceId(DEVICE_ID)
+                .DisableHealthCheck()
+                .DisableSDKBehaviorSettingsUpdates();
             return configuration;
         }
 
@@ -66,7 +74,7 @@ namespace Assets.Tests.PlayModeTests
             CountlyConfiguration configuration = CreateBaseConfig()
                 .SetRequiresConsent(true);
             configuration.SafeViewIDGenerator = customIdProvider;
-            configuration.GiveConsent(new Consents[] { Consents.Views });
+            configuration.GiveConsent(new Consents[] { Consents.Views, Consents.Sessions });
 
             return configuration;
         }
@@ -211,6 +219,42 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
+        /// Waits for the next connection of a server, until the server stops. The wait has many short steps, because Unity can
+        /// fail to end a thread that waits for a connection without a limit, and a built app does not close then.
+        /// </summary>
+        internal static Socket NextConnection(TcpListener server)
+        {
+            const int stepInMicroseconds = 20000;
+            bool hasConnection = false;
+            while (server.Server.IsBound && !hasConnection) {
+                hasConnection = server.Server.Poll(stepInMicroseconds, SelectMode.SelectRead);
+            }
+            return server.AcceptSocket();
+        }
+
+        /// <summary>
+        /// Lets frames pass until the condition is met, and fails when that takes longer than 20 seconds.
+        /// </summary>
+        /// <param name="condition">what to wait for</param>
+        /// <param name="description">the same in words, for a failure</param>
+        internal static IEnumerator Until(Func<bool> condition, string description)
+        {
+            DateTime timeout = DateTime.UtcNow.AddSeconds(20);
+            while (!condition()) {
+                Assert.Less(DateTime.UtcNow, timeout, "timed out: " + description);
+                yield return null;
+            }
+        }
+
+        /// <summary>
+        /// The push token in a request, empty when the request removes it. Its parameter has the name of the platform.
+        /// </summary>
+        internal static string PushToken(NameValueCollection request)
+        {
+            return request["android_token"] ?? request["ios_token"];
+        }
+
+        /// <summary>
         /// Cleans up test environment by clearing Countly storage and destroying its instance.
         /// </summary>
         public static void TestCleanup()
@@ -244,7 +288,7 @@ namespace Assets.Tests.PlayModeTests
             if (isStart) {
                 segmentation.Add("start", 1);
             }
-            segmentation.Add("segment", Application.platform.ToString().ToLower());
+            segmentation.Add("segment", Application.platform == RuntimePlatform.IPhonePlayer ? "iOS" : Application.platform.ToString().ToLower());
 
             return segmentation;
         }
@@ -285,7 +329,7 @@ namespace Assets.Tests.PlayModeTests
                     if (expectedValue is Array || expectedValue is IList) {
                         // Convert expected value to JArray for comparison
                         JArray expectedArray = JArray.FromObject(expectedValue);
-                        JArray actualArray = (JArray)actualValue;
+                        JArray actualArray = JArray.FromObject(actualValue);
 
                         for (int i = 0; i < actualArray.Count; i++) {
                             Assert.AreEqual(expectedArray[i].ToString(), actualArray[i].ToString());
@@ -325,6 +369,24 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(expEQSize, events.Length);
         }
 
+        /// <summary>
+        /// Checks that the session timer runs with the given delay, then stops it and runs its elapsed handler once on the
+        /// calling thread. The timer raises the handler on a thread pool thread, which can start it many seconds late
+        /// while network requests of earlier tests keep the pool busy.
+        /// </summary>
+        /// <param name="cly">initialized SDK whose session timer elapses</param>
+        /// <param name="delayInSeconds">expected update session timer delay</param>
+        public static void ElapseSessionTimer(Countly cly, int delayInSeconds)
+        {
+            System.Timers.Timer timer = cly.Session._sessionTimer;
+            Assert.IsTrue(timer.Enabled);
+            Assert.AreEqual(delayInSeconds * 1000d, timer.Interval);
+            timer.Stop();
+
+            MethodInfo onElapsed = typeof(SessionCountlyService).GetMethod("SessionTimerOnElapsedAsync", BindingFlags.NonPublic | BindingFlags.Instance);
+            onElapsed.Invoke(cly.Session, new object[] { timer, null });
+        }
+
         // Extracts user profile request from the provided requests
         public static Dictionary<string, object> ExtractAndDeserializeUserDetails(IEnumerable<CountlyRequestModel> requests)
         {
@@ -343,7 +405,7 @@ namespace Assets.Tests.PlayModeTests
             foreach (var request in requests) {
                 var match = Regex.Match(request.RequestData, @"user_details=([^&]+)");
                 if (match.Success) {
-                    string userDetailsJson = System.Web.HttpUtility.UrlDecode(match.Groups[1].Value);
+                    string userDetailsJson = Uri.UnescapeDataString(match.Groups[1].Value);
 
                     try {
                         var userDetailsObj = JObject.Parse(userDetailsJson);

@@ -76,9 +76,9 @@ BOOL countlyRunTimeDidFinishLaunching(id self, SEL _cmd, id application, id laun
 	}
     
     NSDictionary *notification =[launchOptions objectForKey:UIApplicationLaunchOptionsRemoteNotificationKey];
-         if (notification) {
+    NSDictionary * payload = notification[kCountlyPNKeyCountlyPayload];
+         if (payload) {
              NSError *error;
-             NSDictionary * payload = notification[kCountlyPNKeyCountlyPayload];
              NSData *jsonData = [NSJSONSerialization dataWithJSONObject:payload
                                                                 options:NSJSONWritingPrettyPrinted
                                                                   error:&error];
@@ -176,6 +176,11 @@ void countlyRunTimeDidReceiveRemoteNotification(id self, SEL _cmd, id applicatio
     
     NSError *error;
     NSDictionary* countlyPayload = userInfo[kCountlyPNKeyCountlyPayload];
+    if (!countlyPayload)
+    {
+        return;
+    }
+
     NSData *jsonData = [NSJSONSerialization dataWithJSONObject:countlyPayload
                                                        options:NSJSONWritingPrettyPrinted
                                                          error:&error];

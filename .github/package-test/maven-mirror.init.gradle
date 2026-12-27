@@ -1,0 +1,7 @@
+// Puts Google's mirror of Maven Central before the repositories that Unity gives to an Android app. Maven Central refuses
+// to answer GitHub's runners ("429") when many jobs start at once. The other repositories still have what the mirror lacks.
+beforeSettings { settings ->
+    [settings.pluginManagement, settings.dependencyResolutionManagement].each { management ->
+        management.repositories.maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+    }
+}

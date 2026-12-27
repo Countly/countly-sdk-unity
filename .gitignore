@@ -70,3 +70,7 @@ sysinfo.txt
 *.apk
 *.unitypackage
 UserSettings/EditorUserSettings.asset
+
+# Gradle keeps these when the list of the Android libraries is made on a PC
+/.github/android-libraries/.gradle/
+/.github/android-libraries/build/

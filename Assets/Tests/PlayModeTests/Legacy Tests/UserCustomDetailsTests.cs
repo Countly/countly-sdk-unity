@@ -1,9 +1,13 @@
 ﻿using System.Collections.Generic;
+using System.Linq;
 using System.Collections.Specialized;
-using System.Web;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
+using Plugins.CountlySDK.Enums;
+using UnityEngine.TestTools;
+using System.Collections;
+using System.Threading.Tasks;
 using Plugins.CountlySDK.Models;
 
 namespace Assets.Tests.PlayModeTests.LegacyTests
@@ -35,8 +39,8 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
         // 'SetUserDetailsAsync' method in Countly.Instance.UserDetails
         // We call the method first with a null value then a valid user details value
         // Null value shouldn't record anything, valid values should be recorded correctly
-        [Test]
-        public async void SetUserDetailsAsync()
+        [UnityTest]
+        public IEnumerator SetUserDetailsAsync()
         {
             Countly.Instance.Init(TestUtility.CreateBaseConfig());
             Assert.IsNotNull(Countly.Instance.UserDetails);
@@ -46,7 +50,7 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
 
             CountlyUserDetailsModel userDetails = null;
 
-            await Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails);
+            yield return Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails).AsCoroutine();
             TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
 
             userDetails = new CountlyUserDetailsModel("Full Name", "username", "useremail@email.com", "Organization",
@@ -57,22 +61,28 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
                         { "Hair", "Black" },
                         { "Height", "5.9" },
                     });
-            await Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails);
+            yield return Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails).AsCoroutine();
 
             TestUtility.ValidateRQEQSize(Countly.Instance, 1, 0);
             CountlyRequestModel requestModel = Countly.Instance.RequestHelper._requestRepo.Dequeue();
 
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
             AssertlUserDetailRequest(collection, userDetails, userDetails.Custom);
         }
 
         // 'SetUserDetailAsync' method in Countly.Instance.UserDetails
         // We pass invalid URLs to the user profiles property as null, empty and non url string
         // Nothing should break and picture url should be recorded
-        [TestCase("Invalid URL", "Invalid URL")]
-        [TestCase(null, null)]
-        [TestCase("", "")]
-        public async void SetPicturePath(string setPictureUrl, string expectedValue)
+        [UnityTest]
+        public IEnumerator SetPicturePath_InvalidUrl() { yield return SetPicturePathImpl("Invalid URL", "Invalid URL"); }
+
+        [UnityTest]
+        public IEnumerator SetPicturePath_Null() { yield return SetPicturePathImpl(null, null); }
+
+        [UnityTest]
+        public IEnumerator SetPicturePath_Empty() { yield return SetPicturePathImpl("", ""); }
+
+        private IEnumerator SetPicturePathImpl(string setPictureUrl, string expectedValue)
         {
             Countly.Instance.Init(TestUtility.CreateBaseConfig());
             Countly.Instance.RequestHelper._requestRepo.Clear();
@@ -83,7 +93,7 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
 
             // Attempt to set user details with a null user model
             CountlyUserDetailsModel userDetails = null;
-            await Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails);
+            yield return Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails).AsCoroutine();
             TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
 
             // Initialize userDetails and assign an invalid picture URL to the user model
@@ -95,12 +105,12 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
                         { "Song", "Billie Jean" },
                         { "Team", "Arsenal" },
                     });
-            await Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails);
+            yield return Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails).AsCoroutine();
 
             // Ensure that a request is added, retrieve and parse it for verification
             TestUtility.ValidateRQEQSize(Countly.Instance, 1, 0);
             CountlyRequestModel requestModel = Countly.Instance.RequestHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             // Parse the "user_details" JSON from the request data
             JObject userDetailJson = JObject.Parse(collection["user_details"]);
@@ -115,8 +125,8 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
         // 'SetUserDetailAsync' method in Countly.Instance.UserDetails
         // We check configuration limits for user profile fields
         // Nothing should break and values should be recorded within limits
-        [Test]
-        public async void TestUserProfileFieldsLimits()
+        [UnityTest]
+        public IEnumerator TestUserProfileFieldsLimits()
         {
             CountlyConfiguration configuration = TestUtility.CreateBaseConfig()
                 .SetMaxValueSize(3);
@@ -129,7 +139,7 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
 
             CountlyUserDetailsModel userDetails = null;
 
-            await Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails);
+            yield return Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails).AsCoroutine();
             TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
             
             userDetails = new CountlyUserDetailsModel("Full Name", "username", "useremail@email.com", "Organization",
@@ -145,11 +155,11 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
                         { "Hair", "Black" },
                         { "Height", "5.9" },
                     });
-            await Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails);
+            yield return Countly.Instance.UserDetails.SetUserDetailsAsync(userDetails).AsCoroutine();
             TestUtility.ValidateRQEQSize(Countly.Instance, 1, 0);
             
             CountlyRequestModel requestModel = Countly.Instance.RequestHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             userDetails = new CountlyUserDetailsModel("Ful", "use", "use", "Org",
                    "222",
@@ -187,7 +197,7 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             TestUtility.ValidateRQEQSize(Countly.Instance, 1, 0);
 
             CountlyRequestModel requestModel = Countly.Instance.RequestHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
             AssertlUserDetailRequest(collection, null, userCustomDetail);
         }
 
@@ -220,7 +230,7 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             TestUtility.ValidateRQEQSize(Countly.Instance, 1, 0);
 
             CountlyRequestModel requestModel = Countly.Instance.RequestHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
             JObject custom = JObject.Parse(collection["user_details"]);
 
             Assert.AreEqual("Black_", custom["custom"]["Hair"].ToString());
@@ -271,18 +281,18 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             string height = (string)Countly.Instance.UserDetails.RetrieveCustomDataValue("Set");
             Assert.AreEqual("6000", height);
 
-            Countly.Instance.UserDetails.Pull("Pull", new string[] { "50KM", "100KM" });
+            Countly.Instance.UserDetails.Pull("Pull", new[] { "50KM", "100KM" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Pull"));
             dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Pull") as Dictionary<string, object>;
             Assert.AreEqual("50KM", ((string[])dic["$pull"])[0]);
             Assert.AreEqual("100K", ((string[])dic["$pull"])[1]);
 
-            Countly.Instance.UserDetails.PushUnique("PushUnique", new string[] { "2900.0" });
+            Countly.Instance.UserDetails.PushUnique("PushUnique", new[] { "2900.0" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("PushU"));
             dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("PushU") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "2900" }, dic["$addToSet"]);
+            Assert.AreEqual(new[] { "2900" }, dic["$addToSet"]);
 
-            Countly.Instance.UserDetails.Push("Push", new string[] { "6000.0" });
+            Countly.Instance.UserDetails.Push("Push", new[] { "6000.0" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Push"));
             dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Push") as Dictionary<string, object>;
             Assert.AreEqual("6000", ((string[])dic["$push"])[0]);
@@ -306,8 +316,8 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
         // User detail methods in Countly.Instance.UserDetails
         // We validate custom user detail methods with invalid keys
         // Nothing should be recorded and nothing should break
-        [Test]
-        public async void CustomUserDetailInvalidKeys()
+        [UnityTest]
+        public IEnumerator CustomUserDetailInvalidKeys()
         {
             CountlyConfiguration configuration = TestUtility.CreateBaseConfig()
                 .SetMaxKeyLength(5)
@@ -324,9 +334,9 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Countly.Instance.UserDetails.Increment("");
             Countly.Instance.UserDetails.SetOnce("", "100KM");
             Countly.Instance.UserDetails.Set("", "6000.0");
-            Countly.Instance.UserDetails.Pull("", new string[] { "50KM", "100KM" });
-            Countly.Instance.UserDetails.PushUnique("", new string[] { "2900.0" });
-            Countly.Instance.UserDetails.Push("", new string[] { "6000.0" });
+            Countly.Instance.UserDetails.Pull("", new[] { "50KM", "100KM" });
+            Countly.Instance.UserDetails.PushUnique("", new[] { "2900.0" });
+            Countly.Instance.UserDetails.Push("", new[] { "6000.0" });
             Countly.Instance.UserDetails.Min("", 10.0);
             Countly.Instance.UserDetails.Max("", 10000.0);
             Countly.Instance.UserDetails.Multiply("", 10.0);
@@ -335,14 +345,14 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Countly.Instance.UserDetails.Increment(null);
             Countly.Instance.UserDetails.SetOnce(null, "100KM");
             Countly.Instance.UserDetails.Set(null, "6000.0");
-            Countly.Instance.UserDetails.Pull(null, new string[] { "50KM", "100KM" });
-            Countly.Instance.UserDetails.PushUnique(null, new string[] { "2900.0" });
-            Countly.Instance.UserDetails.Push(null, new string[] { "6000.0" });
+            Countly.Instance.UserDetails.Pull(null, new[] { "50KM", "100KM" });
+            Countly.Instance.UserDetails.PushUnique(null, new[] { "2900.0" });
+            Countly.Instance.UserDetails.Push(null, new[] { "6000.0" });
             Countly.Instance.UserDetails.Min(null, 10.0);
             Countly.Instance.UserDetails.Max(null, 10000.0);
             Countly.Instance.UserDetails.Multiply(null, 10.0);
 
-            await Countly.Instance.UserDetails.SaveAsync();
+            yield return Countly.Instance.UserDetails.SaveAsync().AsCoroutine();
             TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
         }
 
@@ -404,10 +414,10 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Assert.IsNotNull(Countly.Instance.UserDetails);
             TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
 
-            Countly.Instance.UserDetails.Pull("Distance", new string[] { "5" });
+            Countly.Instance.UserDetails.Pull("Distance", new[] { "5" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Distance"));
             Dictionary<string, object> dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Distance") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "5" }, dic["$pull"]);
+            Assert.AreEqual(new[] { "5" }, dic["$pull"]);
         }
 
         // 'PushUnique' and 'Push' methods in Countly.Instance.UserDetails
@@ -422,15 +432,15 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Assert.IsNotNull(Countly.Instance.UserDetails);
             TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
 
-            Countly.Instance.UserDetails.PushUnique("Age", new string[] { "29" });
+            Countly.Instance.UserDetails.PushUnique("Age", new[] { "29" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Age"));
             Dictionary<string, object> dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Age") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "29" }, dic["$addToSet"]);
+            Assert.AreEqual(new[] { "29" }, dic["$addToSet"]);
 
-            Countly.Instance.UserDetails.Push("Height", new string[] { "6" });
+            Countly.Instance.UserDetails.Push("Height", new[] { "6" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Height"));
             Dictionary<string, object> dic2 = Countly.Instance.UserDetails.RetrieveCustomDataValue("Height") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "6" }, dic2["$push"]);
+            Assert.AreEqual(new[] { "6" }, dic2["$push"]);
         }
 
         // 'Min' and 'Max' methods in Countly.Instance.UserDetails
@@ -459,8 +469,8 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
         // 'SaveAsync' method in Countly.Instance.UserDetails
         // We validate the user's custom properties before and after calling 'SaveAsync'.
         // Nothing should break, values should be recorded correctly
-        [Test]
-        public async void UserDetailService_SaveAsync()
+        [UnityTest]
+        public IEnumerator UserDetailService_SaveAsync()
         {
             // Initialize, ensure that the UserDetails instance is not null and request repository is empty
             Countly.Instance.Init(TestUtility.CreateBaseConfig());
@@ -473,15 +483,70 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Dictionary<string, object> dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Distance") as Dictionary<string, object>;
             Assert.AreEqual(2, dic["$mul"]);
 
-            Countly.Instance.UserDetails.Push("Age", new string[] { "29" });
+            Countly.Instance.UserDetails.Push("Age", new[] { "29" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Age"));
             Dictionary<string, object> dic2 = Countly.Instance.UserDetails.RetrieveCustomDataValue("Age") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "29" }, dic2["$push"]);
+            Assert.AreEqual(new[] { "29" }, dic2["$push"]);
 
-            await Countly.Instance.UserDetails.SaveAsync();
+            yield return Countly.Instance.UserDetails.SaveAsync().AsCoroutine();
 
             Assert.AreEqual(false, Countly.Instance.UserDetails.ContainsCustomDataKey("Age"));
             Assert.AreEqual(false, Countly.Instance.UserDetails.ContainsCustomDataKey("Distance"));
+
+            string request = Countly.Instance.RequestHelper._requestRepo.Models.Single().RequestData;
+            Assert.AreEqual("{\"custom\":{\"Distance\":{\"$mul\":2.0},\"Age\":{\"$push\":[\"29\"]}}}", CountlyUtils.ParseQueryString(request)["user_details"]);
+        }
+
+        // Changing Device ID without merge while there are custom properties 'SaveAsync' did not send yet
+        // They belong to the user who leaves, so they should be saved with the old device id
+        [Test]
+        public void UserDetailService_ChangeDeviceIdWithoutMerge()
+        {
+            CountlyConfiguration config = TestUtility.CreateBaseConfig().SetDeviceId("alice");
+            config.DisableAutomaticSessionTracking();
+            Countly.Instance.Init(config);
+            Countly.Instance.RequestHelper._requestRepo.Clear();
+
+            Countly.Instance.UserDetails.Set("Clan", "Red");
+            _ = Countly.Instance.Device.ChangeDeviceIdWithoutMerge("bob");
+
+            Assert.AreEqual(false, Countly.Instance.UserDetails.ContainsCustomDataKey("Clan"));
+            string request = Countly.Instance.RequestHelper._requestRepo.Models.Single().RequestData;
+            Assert.AreEqual("alice", CountlyUtils.ParseQueryString(request)["device_id"]);
+            Assert.AreEqual("{\"custom\":{\"Clan\":\"Red\"}}", CountlyUtils.ParseQueryString(request)["user_details"]);
+        }
+
+        // Removing the consent for users while there are custom properties 'SaveAsync' did not send yet
+        // They were set with the consent that is gone, so they should not be sent, also when it is given again
+        [Test]
+        public void UserDetailService_RemovedConsentDropsThePendingProperties()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfigConsent(new[] { Consents.Users, Consents.Events }));
+            Countly.Instance.UserDetails.Set("Clan", "Red");
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Events });
+            Assert.AreEqual(true, Countly.Instance.UserDetails.ContainsCustomDataKey("Clan"));
+
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Users });
+            Assert.AreEqual(false, Countly.Instance.UserDetails.ContainsCustomDataKey("Clan"));
+            Countly.Instance.Consents.GiveConsent(new[] { Consents.Users });
+            _ = Countly.Instance.UserDetails.SaveAsync();
+            Assert.IsFalse(Countly.Instance.RequestHelper._requestRepo.Models.Any(request => request.RequestData.Contains("user_details")));
+        }
+
+        // 'SetCustomUserDetails' and 'SetUserDetailsAsync' methods in Countly.Instance.UserDetails
+        // We provide a value that has no JSON form
+        // Nothing should be sent, and the app should not get an exception
+        [Test]
+        public void UserDetailService_ValueWithoutJsonForm()
+        {
+            Countly.Instance.Init(TestUtility.CreateBaseConfig());
+            Countly.Instance.RequestHelper._requestRepo.Clear();
+            Dictionary<string, object> custom = new Dictionary<string, object> { { "position", new UnityEngine.Vector3(1, 2, 3) } };
+
+            Assert.DoesNotThrow(() => Countly.Instance.UserDetails.SetCustomUserDetails(custom));
+            Assert.IsNull(Countly.Instance.UserDetails.SetUserDetailsAsync(new CountlyUserDetailsModel(custom)).Exception);
+
+            TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
         }
 
         [SetUp]

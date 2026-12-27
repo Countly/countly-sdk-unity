@@ -82,7 +82,19 @@ namespace Plugins.CountlySDK.Models
         [JsonIgnore] public const string PushActionEvent = "[CLY]_push_action";
 
         [JsonIgnore] public const string OrientationEvent = "[CLY]_orientation";
+
+        // Segmentation keys the SDK injects into view events; exempt from the segmentation-count cap.
+        [JsonIgnore] public static readonly string[] ReservedViewSegmentationKeys = { "name", "visit", "start", "segment" };
         #endregion
+
+        /// <summary>
+        /// Whether a key belongs to an event of the SDK itself. Any other key is a custom event, also with the prefix "[CLY]_".
+        /// </summary>
+        internal static bool IsInternalEvent(string key)
+        {
+            return key == NPSEvent || key == SurveyEvent || key == StarRatingEvent || key == OrientationEvent
+                || key == ViewEvent || key == PushActionEvent || key == ViewActionEvent;
+        }
 
         public override string ToString()
         {

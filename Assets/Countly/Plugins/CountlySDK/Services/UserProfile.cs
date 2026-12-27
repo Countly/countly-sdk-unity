@@ -59,8 +59,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="key">string with property name to increment</param>
     public void Increment(string key)
     {
-        Log.Info($"[UserProfile] Increment, with key: [{key}]");
-        IncrementInternal(key, 1);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Increment, with key: [{key}]");
+            IncrementInternal(key, 1);
+        }
     }
 
     /// <summary>
@@ -70,8 +72,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value by which to increment</param>
     public void IncrementBy(string key, double value)
     {
-        Log.Info($"[UserProfile] IncrementBy, with key: [{key}] and value: [{value}]");
-        IncrementInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] IncrementBy, with key: [{key}] and value: [{value}]");
+            IncrementInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -81,8 +85,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value to check for max</param>
     public void SaveMax(string key, double value)
     {
-        Log.Info($"[UserProfile] Max, with key: [{key}] and value: [{value}]");
-        MaxInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Max, with key: [{key}] and value: [{value}]");
+            MaxInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -92,8 +98,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value to check for min</param>
     public void SaveMin(string key, double value)
     {
-        Log.Info($"[UserProfile] Min, with key: [{key}] and value: [{value}]");
-        MinInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Min, with key: [{key}] and value: [{value}]");
+            MinInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -103,8 +111,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value by which to multiply</param>
     public void Multiply(string key, double value)
     {
-        Log.Info($"[UserProfile] Multiply, with key: [{key}] and value: [{value}]");
-        MultiplyInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Multiply, with key: [{key}] and value: [{value}]");
+            MultiplyInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -115,8 +125,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">string with value to remove from array</param>
     public void Pull(string key, string value)
     {
-        Log.Info($"[UserProfile] Pull, with key: [{key}] and value: [{value}]");
-        PullInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Pull, with key: [{key}] and value: [{value}]");
+            PullInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -127,8 +139,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">string with value to add to array</param>
     public void Push(string key, string value)
     {
-        Log.Info($"[UserProfile] Push, with key: [{key}] and value: [{value}]");
-        PushInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] Push, with key: [{key}] and value: [{value}]");
+            PushInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -139,8 +153,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">string with value to add to array</param>
     public void PushUnique(string key, string value)
     {
-        Log.Info($"[UserProfile] PushUnique, with key: [{key}] and value: [{value}]");
-        PushUniqueInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] PushUnique, with key: [{key}] and value: [{value}]");
+            PushUniqueInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -148,8 +164,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// </summary>
     public void Save()
     {
-        Log.Info("[UserProfile] Save");
-        SaveInternal();
+        lock (LockObj) {
+            Log.Info("[UserProfile] Save");
+            SaveInternal();
+        }
     }
 
     /// <summary>
@@ -159,8 +177,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value string value to set</param>
     public void SetOnce(string key, string value)
     {
-        Log.Info($"[UserProfile] SetOnce, with key: [{key}] and value: [{value}]");
-        SetOnceInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] SetOnce, with key: [{key}] and value: [{value}]");
+            SetOnceInternal(key, value);
+        }
     }
 
     /// <summary>
@@ -170,8 +190,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="data">Dictionary with data to set</param>
     public void SetProperties(Dictionary<string, object> data)
     {
-        LogSegmentation(data, "[UserProfile] SetProperties,");
-        SetPropertiesInternal(data);
+        lock (LockObj) {
+            LogSegmentation(data, "[UserProfile] SetProperties,");
+            SetPropertiesInternal(data);
+        }
     }
 
     /// <summary>
@@ -181,8 +203,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     /// <param name="value">value for the user property to be set. The value should be the allowed data type.</param>
     public void SetProperty(string key, object value)
     {
-        Log.Info($"[UserProfile] SetProperty, with key: [{key}] and value: [{value}]");
-        SetPropertyInternal(key, value);
+        lock (LockObj) {
+            Log.Info($"[UserProfile] SetProperty, with key: [{key}] and value: [{value}]");
+            SetPropertyInternal(key, value);
+        }
     }
     #endregion
     #region Internal Calls
@@ -280,7 +304,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
         try {
             jsonData = JsonConvert.SerializeObject(cachedUserData);
         } catch (JsonException ex) {
-            Log.Error($"[UserProfile] SaveInternal, failed to serialize cached user data: {ex.Message}");
+            Log.Error($"[UserProfile] SaveInternal, failed to serialize cached user data: [{ex.Message}]");
             return;
         }
 
@@ -337,14 +361,9 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
 
         if (userData.TryGetValue(PICTURE_KEY, out object pictureValue) && pictureValue is string pictureUrl) {
             if (utils.IsPictureValid(pictureUrl)) {
-                if (pictureUrl.Length > 4096) {
-                    Log.Warning($"[UserDetailsCountlyService] SetDataInternal, Provided PictureURL length is more than 4096. Will be cropped.");
-                    PictureUrl = pictureUrl.Substring(0, 4096);
-                } else {
-                    PictureUrl = pictureUrl.Trim();
-                }
+                PictureUrl = TrimPictureUrl(pictureUrl.Trim());
             } else {
-                Log.Warning($"[UserDetailsCountlyService] SetDataInternal, Picture format for URL '{pictureUrl}' is not as expected. Expected formats are .png, .gif, or .jpeg");
+                Log.Warning($"[UserDetailsCountlyService] SetDataInternal, Picture format for URL [{pictureUrl}] is not as expected. Expected formats are .png, .gif, or .jpeg");
             }
         }
 
@@ -364,7 +383,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             return;
         }
 
-        if (!_consentService.CheckConsentInternal(Consents.Users)) {
+        if (IgnoreWhileTrackingIsOff("SetPropertiesInternal", Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
             Log.Debug("[UserProfile] SetPropertiesInternal, Consent is not given, ignoring the request.");
             return;
         }
@@ -383,24 +402,33 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
         foreach (KeyValuePair<string, object> kvp in data) {
             if (NamedFields.Contains(value: kvp.Key) && kvp.Value != null) {
                 namedFields.Add(kvp.Key, kvp.Value);
-            } else if (!NamedFields.Contains(kvp.Key) && kvp.Value != null) {
+            } else if (!NamedFields.Contains(kvp.Key) && kvp.Value != null && IsPropertyAllowed(kvp.Key)) {
                 customFields.Add(kvp.Key, kvp.Value);
             }
         }
 
         // set user data
         if (namedFields.Count > 0) {
-            FixSegmentKeysAndValues(namedFields);
             SetDataInternal(namedFields);
         }
 
         // set custom data
         if (customFields.Count > 0) {
-            FixSegmentKeysAndValues(customFields);
+            customFields = (Dictionary<string, object>)FixSegmentKeysAndValues(customFields);
+            if (customFields.Keys.Any(CustomMods.ContainsKey)) {
+                SaveBeforeDifferentChange();
+            }
+
             foreach (KeyValuePair<string, object> item in customFields) {
+                // One request can hold only this many custom properties
+                if (CustomDataProperties.Count >= config.GetMaxSegmentationValues() && !CustomDataProperties.ContainsKey(item.Key)) {
+                    SaveInternal();
+                }
                 CustomDataProperties[item.Key] = item.Value;
             }
         }
+
+        SaveAtCacheLimit();
     }
 
     private void SetPropertyInternal(string key, object value)
@@ -443,9 +471,18 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
                 return;
             }
 
+            if (value is double number && (double.IsNaN(number) || double.IsInfinity(number))) {
+                Log.Warning($"[UserProfile] ModifyCustomData, Provided value: [{value}], for key: [{key}] is not a number. Will be ignored.");
+                return;
+            }
+
             string trimmedKey = key.Trim();
             if (key != trimmedKey) {
                 Log.Verbose($"[UserProfile] ModifyCustomData, Provided key: [{key}], for value: [{value}] has been trimmed.");
+            }
+
+            if (!IsPropertyAllowed(trimmedKey)) {
+                return;
             }
 
             string truncatedKey = TrimKey(trimmedKey);
@@ -463,25 +500,88 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
 
             CustomMods ??= new Dictionary<string, JObject>();
 
-            JObject ob;
-            if (mod != "$pull" && mod != "$push" && mod != "$addToSet") {
-                ob = new JObject { [mod] = JToken.FromObject(truncatedValue) };
-            } else {
-                if (CustomMods.ContainsKey(truncatedKey)) {
-                    ob = CustomMods[truncatedKey];
-                } else {
-                    ob = new JObject();
-                }
-
-                if (ob[mod] is JArray existingArray) {
-                    existingArray.Add(JToken.FromObject(truncatedValue));
-                } else {
-                    ob[mod] = new JArray(truncatedValue);
-                }
+            if (CustomDataProperties.ContainsKey(truncatedKey) || (CustomMods.ContainsKey(truncatedKey) && CustomMods[truncatedKey][mod] == null)) {
+                SaveBeforeDifferentChange();
             }
-            CustomMods[truncatedKey] = ob;
+
+            if (!CustomMods.TryGetValue(truncatedKey, out JObject ob)) {
+                ob = new JObject();
+                CustomMods[truncatedKey] = ob;
+            }
+
+            if (ob[mod] is JArray existingArray) {
+                existingArray.Add(JToken.FromObject(truncatedValue));
+            } else if (mod == "$pull" || mod == "$push" || mod == "$addToSet") {
+                ob[mod] = new JArray(truncatedValue);
+            } else {
+                ob[mod] = ob[mod] == null ? JToken.FromObject(truncatedValue) : CombineChanges(mod, ob[mod], truncatedValue);
+            }
+
+            SaveAtCacheLimit();
         } catch (Exception e) {
-            Log.Error($"[UserProfile] ModifyCustomData, An exception occured during modifying the custom data. Exception: {e}");
+            Log.Error($"[UserProfile] ModifyCustomData, Exception occured during modifying the custom data. Exception: [{e}]");
+        }
+    }
+
+    /// <summary>
+    /// Whether the server's settings let a custom property through.
+    /// </summary>
+    /// <param name="key">name of the property</param>
+    private bool IsPropertyAllowed(string key)
+    {
+        bool isAllowed = config.BehaviorSettings.AllowsUserProperty(key);
+        if (!isAllowed) {
+            Log.Debug($"[UserProfile] IsPropertyAllowed, the server's settings filter out the property: [{key}]");
+        }
+        return isAllowed;
+    }
+
+    /// <summary>
+    /// Saves the pending values once there are as many changes as the cache limit.
+    /// </summary>
+    private void SaveAtCacheLimit()
+    {
+        int pending = new object[] { Name, Username, Email, Organization, Phone, PictureUrl, Gender }.Count(value => value != null)
+            + (BirthYear > 0 ? 1 : 0)
+            + CustomDataProperties.Count
+            + CustomMods.Values.Sum(property => property.PropertyValues().Sum(change => change is JArray values ? values.Count : 1));
+
+        if (pending >= config.BehaviorSettings.UserPropertyCacheLimit) {
+            Log.Debug($"[UserProfile] SaveAtCacheLimit, saving the pending changes: [{pending}]");
+            SaveInternal();
+        }
+    }
+
+    /// <summary>
+    /// Saves the pending values because a property that already has a change gets a different one. The server applies only one
+    /// change per property and request.
+    /// </summary>
+    private void SaveBeforeDifferentChange()
+    {
+        Log.Debug("[UserProfile] SaveBeforeDifferentChange, a property with a pending change gets a different one. Saving the pending values first.");
+        SaveInternal();
+    }
+
+    /// <summary>
+    /// Combines a change with the pending one of the same kind and property, so that one request has the effect of both.
+    /// </summary>
+    /// <param name="mod">kind of the change</param>
+    /// <param name="pending">value of the pending change</param>
+    /// <param name="value">value of the new change</param>
+    private JToken CombineChanges(string mod, JToken pending, object value)
+    {
+        switch (mod) {
+            case "$inc":
+                return (double)pending + (double)value;
+            case "$mul":
+                return (double)pending * (double)value;
+            case "$max":
+                return Math.Max((double)pending, (double)value);
+            case "$min":
+                return Math.Min((double)pending, (double)value);
+            default:
+                // "$setOnce" keeps the first value
+                return pending;
         }
     }
 
@@ -531,7 +631,13 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
 
             if (CustomDataProperties.Count > 0) {
                 utils.TruncateSegmentationValues(CustomDataProperties, config.GetMaxSegmentationValues(), "[UserProfile] ConvertToJSON", Log);
-                ob = JObject.FromObject(CustomDataProperties);
+                foreach (KeyValuePair<string, object> property in CustomDataProperties) {
+                    try {
+                        ob[property.Key] = JToken.FromObject(property.Value);
+                    } catch (JsonException e) {
+                        Log.Warning($"[UserProfile] ConvertToJSON, Value of the property [{property.Key}] has no JSON form, will be skipped: [{e.Message}]");
+                    }
+                }
             }
 
             if (CustomMods.Count > 0) {
@@ -545,7 +651,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             }
 
         } catch (JsonException e) {
-            Log.Warning($"[UserProfile] ConvertToJSON, Got exception converting an UserData to JSON. Exception:{e}");
+            Log.Warning($"[UserProfile] ConvertToJSON, Got exception converting an UserData to JSON. Exception: [{e}]");
         }
 
         if (json.Count > 0) {
@@ -560,10 +666,10 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
         string json = ConvertToJSON();
         if (json != null) {
             try {
-                Dictionary<string, object> data = JsonConvert.DeserializeObject<Dictionary<string, object>>(json);
+                Dictionary<string, object> data = JsonConvert.DeserializeObject<Dictionary<string, object>>(json, Converter.DatesAsText);
                 return data;
             } catch (JsonException ex) {
-                Log.Error($"[UserProfile] GetDataForRequest, Failed to deserialize cached user data: {ex.Message}");
+                Log.Error($"[UserProfile] GetDataForRequest, Failed to deserialize cached user data: [{ex.Message}]");
                 return new Dictionary<string, object>();
             }
         }
@@ -577,7 +683,7 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
             return false;
         }
 
-        if (!_consentService.CheckConsentInternal(Consents.Users)) {
+        if (IgnoreWhileTrackingIsOff(caller, Consents.Users) || !_consentService.CheckConsentInternal(Consents.Users)) {
             Log.Debug($"[UserProfile] {caller}, Consent is not given, ignoring the request.");
             return false;
         }
@@ -591,6 +697,13 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
     }
     #endregion
     #region Override Methods
+    internal override void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue)
+    {
+        if (updatedConsents.Contains(Consents.Users) && !newConsentValue) {
+            ClearInternal();
+        }
+    }
+
     internal override void OnInitializationCompleted()
     {
         if (config.GetUserProperties().Count() > 0) {
@@ -600,10 +713,19 @@ public class UserProfile : AbstractBaseService, IUserProfileModule
         }
     }
 
-    internal override void DeviceIdChanged(string deviceId, bool merged)
+    /// <summary>
+    /// Saves the pending values for the leaving user. What cannot be saved, for example without consent, is dropped, so that
+    /// it does not reach the next user.
+    /// </summary>
+    internal override void DeviceIdWillChange()
     {
-        Log.Info($"[UserProfile] DeviceIdChanged, DeviceId change has occured. New DeviceId: [{deviceId}], Merged: [{merged}]. Calling Save");
-        SaveInternal();
+        Log.Info("[UserProfile] DeviceIdWillChange, Calling Save for the current user.");
+        try {
+            SaveInternal();
+        } catch (Exception ex) {
+            Log.Warning($"[UserProfile] DeviceIdWillChange, The pending values can not be saved and are dropped: [{ex.Message}]");
+        }
+        ClearInternal();
     }
     #endregion
 }

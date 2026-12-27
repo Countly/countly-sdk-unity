@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.Specialized;
 using System.Data;
+using System.IO;
 using System.Linq;
 using iBoxDB.LocalServer;
 using Newtonsoft.Json;
@@ -12,7 +13,6 @@ using Plugins.CountlySDK.Persistance.Repositories;
 using Plugins.CountlySDK.Persistance.Repositories.Impls;
 using Plugins.iBoxDB;
 using UnityEngine;
-using System.Web;
 using System.Text;
 using UnityEngine.Networking;
 using Plugins.CountlySDK.Enums;
@@ -27,13 +27,17 @@ namespace Plugins.CountlySDK.Helpers
 
     internal class StorageAndMigrationHelper
     {
+        /// <summary>
+        /// Folder of the database file, set by tests. By default it is the data folder of the app.
+        /// </summary>
+        internal static string DatabaseFolder { get; set; }
         private DB _db;
-        internal int CurrentVersion = 0;
+        internal int CurrentVersion;
         private const long _dbNumber = 3;
         internal readonly int SchemaVersion = 3;
         public const string key_from_2_to_3_custom_id_set = "2_3_custom_id_set";
 
-        private CountlyLogHelper _logHelper;
+        private readonly CountlyLogHelper _logHelper;
         private readonly RequestBuilder _requestBuilder;
         internal SegmentDao EventSegmentDao { get; private set; }
 
@@ -60,13 +64,10 @@ namespace Plugins.CountlySDK.Helpers
         }
 
         /// <summary>
-        /// Create database and tables
+        /// Create the tables of a database
         /// </summary>
-        private DB BuildDatabase(long dbNumber)
+        private DB BuildDatabase(DB db)
         {
-            DB.Root(Application.persistentDataPath);
-            DB db = new DB(dbNumber);
-
             db.GetConfig().EnsureTable<SegmentEntity>(EntityType.Configs.ToString(), "Id");
             db.GetConfig().EnsureTable<RequestEntity>(EntityType.Requests.ToString(), "Id");
             db.GetConfig().EnsureTable<EventEntity>(EntityType.NonViewEvents.ToString(), "Id");
@@ -87,12 +88,7 @@ namespace Plugins.CountlySDK.Helpers
         internal void OpenDB()
         {
             _logHelper.Debug("[CountlyStorageHelper] OpenDB");
-
-            _db = BuildDatabase(_dbNumber);
-            DB.AutoBox auto = _db.Open();
-
-            _logHelper.Debug("[CountlyStorageHelper] OpenDB path: " + Application.persistentDataPath + "/db3.box");
-
+            DB.AutoBox auto = OpenFile() ?? OpenInMemory();
             EventSegmentDao = new SegmentDao(auto, EntityType.NonViewEventSegments.ToString(), _logHelper);
 
             ConfigDao = new Dao<ConfigEntity>(auto, EntityType.Configs.ToString(), _logHelper);
@@ -101,20 +97,78 @@ namespace Plugins.CountlySDK.Helpers
 
             if (CurrentVersion < 1) {
                 EventNrInSameSessionDao = new Dao<EventNumberInSameSessionEntity>(auto, EntityType.EventNumberInSameSessions.ToString(), _logHelper);
-
                 Dao<EventEntity> viewDao = new Dao<EventEntity>(auto, EntityType.ViewEvents.ToString(), _logHelper);
                 SegmentDao viewSegmentDao = new SegmentDao(auto, EntityType.ViewEventSegments.ToString(), _logHelper);
-
                 ViewRepo = new ViewEventRepository(viewDao, viewSegmentDao, _logHelper);
                 ViewRepo.Initialize();
             }
 
             RequestRepo = new RequestRepository(RequestDao, _logHelper);
             EventRepo = new NonViewEventRepository(EventDao, EventSegmentDao, _logHelper);
-
             EventRepo.Initialize();
             RequestRepo.Initialize();
+        }
 
+        /// <summary>
+        /// Opens the database file. A damaged one is deleted at the next start, as the library does not release it before.
+        /// </summary>
+        /// <returns>the database, or null when its file is damaged or cannot be used now</returns>
+        private DB.AutoBox OpenFile()
+        {
+            string folder = DatabaseFolder ?? Application.persistentDataPath;
+            string file = Path.Combine(folder, "db" + _dbNumber + ".box");
+            _logHelper.Debug($"[CountlyStorageHelper] OpenFile, path: [{file}]");
+
+            try {
+                if (PlayerPrefs.HasKey(Constants.DatabaseDamaged)) {
+                    File.Delete(file);
+                    File.Delete(file + ".swp");
+                    PlayerPrefs.DeleteKey(Constants.DatabaseDamaged);
+                }
+
+                if (File.Exists(file)) {
+                    // Fails when a second copy of the app has the file open. That file is not damaged.
+                    new FileStream(file, FileMode.Open, FileAccess.ReadWrite, FileShare.None).Dispose();
+                }
+
+                DB.Root(folder);
+                _db = BuildDatabase(new DB(_dbNumber));
+                return _db.Open();
+            } catch (Exception ex) when (IsFileInUse(ex)) {
+                _logHelper.Warning($"[CountlyStorageHelper] OpenFile, The database file cannot be used now: [{ex.Message}]");
+                return null;
+            } catch (Exception ex) {
+                _logHelper.Error($"[CountlyStorageHelper] OpenFile, The database is damaged, the next start replaces it: [{ex.Message}]");
+                PlayerPrefs.SetInt(Constants.DatabaseDamaged, 1);
+                PlayerPrefs.Save();
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Checks if a database could not be opened because its files cannot be used now, for example because a second copy of the
+        /// app uses them. The database is not damaged then.
+        /// </summary>
+        private static bool IsFileInUse(Exception ex)
+        {
+            for (; ex != null; ex = ex.InnerException) {
+                // On Linux and macOS, only the database library notices the second copy, and reports it in the text
+                if (ex is IOException || ex is UnauthorizedAccessException || ex.Message.Contains("File Opened Twice")) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Opens a database that is lost when the app ends.
+        /// </summary>
+        private DB.AutoBox OpenInMemory()
+        {
+            _logHelper.Warning("[CountlyStorageHelper] OpenInMemory, The SDK keeps its data in memory until the app ends.");
+            _db = BuildDatabase(new DB(new byte[0]));
+            return _db.Open();
         }
 
         /// <summary>
@@ -123,7 +177,6 @@ namespace Plugins.CountlySDK.Helpers
         internal void CloseDB()
         {
             _logHelper.Debug("[CountlyStorageHelper] CloseDB");
-
             _db.Close();
         }
 
@@ -132,7 +185,7 @@ namespace Plugins.CountlySDK.Helpers
         /// </summary>
         internal void RunMigration(IDictionary<string, object> migrationParams)
         {
-            _logHelper.Verbose("[CountlyStorageHelper] RunMigration : currentVersion = " + CurrentVersion);
+            _logHelper.Verbose($"[CountlyStorageHelper] RunMigration, currentVersion: [{CurrentVersion}]");
 
             /*
              * Schema Version = 1 :
@@ -181,7 +234,6 @@ namespace Plugins.CountlySDK.Helpers
                 EventRepo.Enqueue(ViewRepo.Dequeue());
             }
             _logHelper.Verbose("[CountlyStorageHelper] Migration_CopyViewDataIntoEventData");
-
         }
 
         /// <summary>
@@ -201,7 +253,7 @@ namespace Plugins.CountlySDK.Helpers
                     // remove the checksum and then write the request back as a string
                     int index = request.RequestUrl.IndexOf('?');
                     string uri = request.RequestUrl.Substring(index);
-                    NameValueCollection collection = HttpUtility.ParseQueryString(uri);
+                    NameValueCollection collection = CountlyUtils.ParseQueryString(uri);
 
                     Dictionary<string, object> queryParams = collection.AllKeys.ToDictionary(t => t, t => (object)collection[t]);
                     queryParams.Remove("checksum256");
@@ -221,7 +273,7 @@ namespace Plugins.CountlySDK.Helpers
 
                 bool result = RequestRepo.Update(request);
                 if (!result) {
-                    _logHelper.Warning("[CountlyStorageHelper] Migration_MigrateOldRequests: updating the request failed");
+                    _logHelper.Warning("[CountlyStorageHelper] Migration_MigrateOldRequests, Updating the request has failed!");
                     //we failed to update the old request,
 
                     RequestRepo.DeleteEntry(request);

@@ -3,9 +3,9 @@ using UnityEngine;
 
 namespace Plugins.CountlySDK.Helpers
 {
-    internal class Constants
+    internal static class Constants
     {
-        public const string SdkVersion = "24.8.0";
+        public const string SdkVersion = "26.12.0";
 
 #if UNITY_EDITOR
         public const string SdkName = "csharp-unity-editor";
@@ -26,9 +26,9 @@ namespace Plugins.CountlySDK.Helpers
 #elif UNITY_WSA_10_0
          public const string SdkName = "csharp-unity-uwp";
 #elif UNITY_PS4
-         public const string SdkName = "csharp-unity-ps4"
+         public const string SdkName = "csharp-unity-ps4";
 #elif UNITY_XBOXONE
-         public const string SdkName = "csharp-unity-xboxone"
+         public const string SdkName = "csharp-unity-xboxone";
 #else
          public const string SdkName = "generic";
 #endif
@@ -39,6 +39,7 @@ namespace Plugins.CountlySDK.Helpers
 
 
         public const string SchemaVersion = "Countly.SchemaVersion";
+        public const string DatabaseDamaged = "Countly.DatabaseDamaged";
         public const string FirstAppLaunch = "Countly.FirstAppLaunch";
         public const string FirstAppLaunchSegment = "firstAppLaunch";
 

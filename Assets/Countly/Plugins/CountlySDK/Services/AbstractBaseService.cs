@@ -23,17 +23,41 @@ namespace Plugins.CountlySDK.Services
             _consentService = consentService;
         }
 
-        protected IDictionary<string, object> RemoveSegmentInvalidDataTypes(IDictionary<string, object> segments)
+        /// <summary>
+        /// Ignores a call that would record something while the SDK behavior settings turn tracking off. A call with consent is
+        /// logged, and counted for the health check.
+        /// </summary>
+        /// <param name="call">name of the call, for the log</param>
+        /// <param name="consent">the consent that the call needs</param>
+        /// <returns>whether the call has to be ignored</returns>
+        internal bool IgnoreWhileTrackingIsOff(string call, Consents consent)
+        {
+            if (_configuration.BehaviorSettings.Tracking != false) {
+                return false;
+            }
+
+            if (_consentService.IsConsentGiven(consent)) {
+                Log.Warning($"[{GetType().Name}] {call}, the server's settings turn tracking off, ignoring the call.");
+                Log.RecordLogCode("w505");
+            }
+            return true;
+        }
+
+        protected IDictionary<string, object> RemoveSegmentInvalidDataTypes(IDictionary<string, object> segments, ICollection<string> reservedKeys = null)
         {
             if (segments == null || segments.Count == 0) {
                 return segments;
             }
 
+            // Work on a copy so the caller-supplied dictionary is never mutated in place.
+            segments = new Dictionary<string, object>(segments);
+
             string moduleName = GetType().Name;
             int i = 0;
             List<string> toRemove = new List<string>();
             foreach (KeyValuePair<string, object> item in segments) {
-                if (++i > _configuration.GetMaxSegmentationValues()) {
+                // Reserved (SDK-injected) keys do not count toward the cap and are never dropped by it.
+                if ((reservedKeys == null || !reservedKeys.Contains(item.Key)) && ++i > _configuration.GetMaxSegmentationValues()) {
                     toRemove.Add(item.Key);
                     continue;
                 }
@@ -127,7 +151,33 @@ namespace Plugins.CountlySDK.Services
             return v;
         }
 
+        /// <summary>
+        /// Cuts the picture URL of the user to its length limit, which is another one than that of the other values.
+        /// </summary>
+        /// <param name="url">URL of the picture, or null</param>
+        /// <returns>the URL that fits the limit</returns>
+        internal string TrimPictureUrl(string url)
+        {
+            if (url != null && url.Length > _configuration.MaxValueSizePicture) {
+                Log.Warning($"[{GetType().Name}][TrimPictureUrl]: Max allowed length of the picture URL is {_configuration.MaxValueSizePicture}. It will be truncated.");
+                url = url.Substring(0, _configuration.MaxValueSizePicture);
+            }
+
+            return url;
+        }
+
         protected IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments)
+        {
+            return FixSegmentKeysAndValues(segments, null, false);
+        }
+
+        /// <summary>
+        /// Cuts the keys and the texts of a segmentation to their length limits.
+        /// </summary>
+        /// <param name="segments">the segmentation, which is not changed</param>
+        /// <param name="reservedKeys">keys of the SDK itself, which are not cut, as the server needs them</param>
+        /// <param name="keepsReservedValues">true when the SDK gives the values of these keys too, so that they are not cut either</param>
+        internal IDictionary<string, object> FixSegmentKeysAndValues(IDictionary<string, object> segments, ICollection<string> reservedKeys, bool keepsReservedValues)
         {
             if (segments == null || segments.Count == 0) {
                 return segments;
@@ -146,17 +196,49 @@ namespace Plugins.CountlySDK.Services
                     Log.Warning($"[{GetType().Name}][FixSegmentKeysAndValues]: Provided value for '[{k}]' is null, will be skipped.");
                     continue;
                 }
+                if (!IsFinite(v)) {
+                    Log.Warning($"[{GetType().Name}][FixSegmentKeysAndValues]: Provided value for '[{k}]' is or has NaN or infinity, will be skipped.");
+                    continue;
+                }
 
-                k = TrimKey(k);
+                bool isReserved = reservedKeys != null && reservedKeys.Contains(k);
+                if (!isReserved) {
+                    k = TrimKey(k);
+                }
 
-                if (v.GetType() == typeof(string)) {
+                if (v.GetType() == typeof(string) && !(isReserved && keepsReservedValues)) {
                     v = TrimValue(k, (string)v);
                 }
 
-                segmentation.Add(k, v);
+                if (segmentation.ContainsKey(k)) {
+                    Log.Warning($"[{GetType().Name}][FixSegmentKeysAndValues]: More than one key is [{k}] after the cut to the key length limit, the last value stays.");
+                }
+
+                segmentation[k] = v;
             }
 
             return segmentation;
+        }
+
+        /// <summary>
+        /// Tells whether the server can read the numbers of a value: JSON has no NaN and no infinity.
+        /// </summary>
+        /// <param name="value">the value, also an array or a list</param>
+        /// <returns>false when it is or has a number that is not finite</returns>
+        internal static bool IsFinite(object value)
+        {
+            switch (value) {
+                case double number:
+                    return !double.IsNaN(number) && !double.IsInfinity(number);
+                case float number:
+                    return !float.IsNaN(number) && !float.IsInfinity(number);
+                case IEnumerable<double> numbers:
+                    return numbers.All(number => IsFinite(number));
+                case IEnumerable<float> numbers:
+                    return numbers.All(number => IsFinite(number));
+                default:
+                    return true;
+            }
         }
 
         protected void LogSegmentation(Dictionary<string, object> data, string prefix)
@@ -196,8 +278,24 @@ namespace Plugins.CountlySDK.Services
         }
 
         internal virtual void OnInitializationCompleted() { }
+
+        /// <summary>
+        /// Called before a device ID change without merge, while requests still belong to the leaving user.
+        /// </summary>
+        internal virtual void DeviceIdWillChange() { }
         internal virtual void DeviceIdChanged(string deviceId, bool merged) { }
+
+        /// <summary>
+        /// Called before consents change, while the old values still apply.
+        /// </summary>
+        internal virtual void ConsentWillChange(List<Consents> updatedConsents, bool newConsentValue) { }
         internal virtual void ConsentChanged(List<Consents> updatedConsents, bool newConsentValue, ConsentChangedAction action) { }
+
+        /// <summary>
+        /// Called when what was recorded before the user decided about the consent is deleted, and when a user refuses or leaves.
+        /// The feature drops what it still holds of the user. Used with the temporary consent mode only.
+        /// </summary>
+        internal virtual void ForgetUser() { }
     }
 
     internal enum ConsentChangedAction

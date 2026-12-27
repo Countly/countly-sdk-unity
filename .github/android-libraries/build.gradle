@@ -1,0 +1,28 @@
+// Finds the libraries that the push library of the SDK brings into an Android app. Every line of the output has a library
+// and one that it needs: "<group>:<name>:<version> <group>:<name>:<version>". The push library itself is "sdk".
+def pushLibrary = file('../../Assets/Countly/Plugins/Android/Notifications.androidlib/build.gradle')
+
+configurations {
+    libraries {
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+        }
+    }
+}
+
+dependencies {
+    pushLibrary.text.eachMatch(/implementation '([^']+)'/) { match -> libraries match[1] }
+}
+
+tasks.register('list') {
+    def result = configurations.libraries.incoming.resolutionResult
+    doLast {
+        result.allDependencies.each { dependency ->
+            if (dependency instanceof UnresolvedDependencyResult) {
+                throw dependency.failure
+            }
+            def from = dependency.from.id instanceof ProjectComponentIdentifier ? 'sdk' : dependency.from.id
+            println "${from} ${dependency.selected.id}"
+        }
+    }
+}

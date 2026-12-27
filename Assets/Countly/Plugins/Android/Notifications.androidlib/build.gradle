@@ -1,0 +1,34 @@
+apply plugin: 'com.android.library'
+
+// Unity adds this folder to its Gradle project below its own library module. The SDK and build tool versions are the
+// ones Unity uses there, so that they fit the Unity version and the player settings of the app.
+evaluationDependsOn(parent.path)
+def unity = parent.android
+def unityCompileSdk = unity.hasProperty('compileSdk') ? unity.compileSdk : unity.compileSdkVersion
+
+dependencies {
+    implementation 'com.google.firebase:firebase-messaging:23.1.2'
+}
+
+android {
+    compileSdkVersion unityCompileSdk.toString().replace('android-', '') as int
+    buildToolsVersion = unity.buildToolsVersion
+
+    defaultConfig {
+        minSdkVersion unity.defaultConfig.minSdkVersion.apiLevel
+        consumerProguardFiles 'proguard-rules.txt'
+    }
+
+    sourceSets {
+        main {
+            manifest.srcFile 'AndroidManifest.xml'
+            java.srcDirs = ['java']
+            res.srcDirs = ['res']
+        }
+    }
+}
+
+// The Android Gradle Plugin of Unity 2020.3 takes the namespace from the manifest and does not know this property.
+if (android.hasProperty('namespace')) {
+    android.namespace = 'ly.count.unity.push'
+}

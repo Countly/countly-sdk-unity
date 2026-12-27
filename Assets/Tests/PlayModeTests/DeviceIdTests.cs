@@ -2,7 +2,10 @@ using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK;
-using System.Web;
+using UnityEngine.TestTools;
+using System.Collections;
+using System.Threading;
+using System.Threading.Tasks;
 using System.Collections.Specialized;
 using Plugins.CountlySDK.Enums;
 using Newtonsoft.Json.Linq;
@@ -73,8 +76,8 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// It validates the working of methods 'ChangeDeviceIdWithMerge' and 'ChangeDeviceIdWithoutMerge' on giving same device id.
         /// </summary>
-        [Test]
-        public async void TestSameDeviceIdLogic()
+        [UnityTest]
+        public IEnumerator TestSameDeviceIdLogic()
         {
             ConfigureAndInitSDK("device_id");
 
@@ -83,11 +86,11 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(DeviceIdType.DeveloperProvided, Countly.Instance.Device.DeviceIdType);
 
             Countly.Instance.Device._requestCountlyHelper._requestRepo.Clear();
-            await Countly.Instance.Device.ChangeDeviceIdWithMerge("device_id");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithMerge("device_id").AsCoroutine();
             Assert.AreEqual(0, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
             Assert.AreEqual(DeviceIdType.DeveloperProvided, Countly.Instance.Device.DeviceIdType);
 
-            await Countly.Instance.Device.ChangeDeviceIdWithoutMerge("device_id");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithoutMerge("device_id").AsCoroutine();
             Assert.AreEqual(0, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
             Assert.AreEqual(DeviceIdType.DeveloperProvided, Countly.Instance.Device.DeviceIdType);
 
@@ -97,8 +100,8 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// It validates the functionality of method 'ChangeDeviceIdWithoutMerge'.
         /// </summary>
-        [Test]
-        public async void TestDeviceServiceMethod_ChangeDeviceIdWithoutMerge()
+        [UnityTest]
+        public IEnumerator TestDeviceServiceMethod_ChangeDeviceIdWithoutMerge()
         {
             ConfigureAndInitSDK();
             Assert.IsNotNull(Countly.Instance.Consents);
@@ -106,19 +109,19 @@ namespace Assets.Tests.PlayModeTests
 
             string oldDeviceId = Countly.Instance.Device.DeviceId;
             Countly.Instance.CrashReports._requestCountlyHelper._requestRepo.Clear();
-            await Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new_device_id");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new_device_id").AsCoroutine();
             //RQ will have begin session and end session requests
             Assert.AreEqual(2, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
             Assert.AreEqual(DeviceIdType.DeveloperProvided, Countly.Instance.Device.DeviceIdType);
 
             CountlyRequestModel requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             Assert.AreEqual("1", collection.Get("t"));
             AssertSessionRequest(collection, "end_session", oldDeviceId, true);
 
             requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
-            collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             Assert.AreEqual("0", collection.Get("t"));
             AssertSessionRequest(collection, "begin_session", "new_device_id");
@@ -127,22 +130,22 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// It validates the consent removal after changing the device id without merging.
         /// </summary>
-        [Test]
-        public async void TestConsentRemoval_ChangeDeviceIdWithoutMerge()
+        [UnityTest]
+        public IEnumerator TestConsentRemoval_ChangeDeviceIdWithoutMerge()
         {
-            ConfigureAndInitSDK(null, true, new Consents[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback });
+            ConfigureAndInitSDK(consentRequired: true, consents: new[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback });
             Assert.IsNotNull(Countly.Instance.Consents);
             Assert.AreEqual(DeviceIdType.SDKGenerated, Countly.Instance.Device.DeviceIdType);
 
             Countly.Instance.CrashReports._requestCountlyHelper._requestRepo.Clear();
             string oldDeviceId = Countly.Instance.Device.DeviceId;
-            await Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new_device_id_1");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new_device_id_1").AsCoroutine();
             //RQ will have end session request
             Assert.AreEqual(1, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
             Assert.AreEqual(DeviceIdType.DeveloperProvided, Countly.Instance.Device.DeviceIdType);
 
             CountlyRequestModel requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             Assert.AreEqual("1", collection.Get("t"));
             AssertSessionRequest(collection, "end_session", oldDeviceId, true);
@@ -158,8 +161,8 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// It validates functionality of method 'ChangeDeviceIdWithMerge'.
         /// </summary>
-        [Test]
-        public async void TestConset_ChangeDeviceIdWithMerge()
+        [UnityTest]
+        public IEnumerator TestConset_ChangeDeviceIdWithMerge()
         {
             ConfigureAndInitSDK();
 
@@ -168,13 +171,13 @@ namespace Assets.Tests.PlayModeTests
 
             string oldDeviceId = Countly.Instance.Device.DeviceId;
             Countly.Instance.CrashReports._requestCountlyHelper._requestRepo.Clear();
-            await Countly.Instance.Device.ChangeDeviceIdWithMerge("new_device_id");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithMerge("new_device_id").AsCoroutine();
             //RQ will have begin session and end session requests
             Assert.AreEqual(1, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
             Assert.AreEqual(DeviceIdType.DeveloperProvided, Countly.Instance.Device.DeviceIdType);
 
             CountlyRequestModel requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             Assert.AreEqual("0", collection.Get("t"));
             Assert.AreEqual(oldDeviceId, collection.Get("old_device_id"));
@@ -185,22 +188,22 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// It validates the functionality of method 'ChangeDeviceIdWithoutMerge' when automatic session tracking is enabled.
         /// </summary>
-        [Test]
-        public async void TestMethod_ChangeDeviceIdWithoutMerge_WhenAutomaticSessionTrackingEnabled()
+        [UnityTest]
+        public IEnumerator TestMethod_ChangeDeviceIdWithoutMerge_WhenAutomaticSessionTrackingEnabled()
         {
-            ConfigureAndInitSDK(null, true, new Consents[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback });
+            ConfigureAndInitSDK(consentRequired: true, consents: new[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback });
             Assert.IsNotNull(Countly.Instance.Consents);
             Assert.AreEqual(DeviceIdType.SDKGenerated, Countly.Instance.Device.DeviceIdType);
 
             string oldDeviceId = Countly.Instance.Device.DeviceId;
             Countly.Instance.CrashReports._requestCountlyHelper._requestRepo.Clear();
-            await Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new_device_id");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new_device_id").AsCoroutine();
             //RQ will have end session request
             Assert.AreEqual(1, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
             Assert.AreEqual(DeviceIdType.DeveloperProvided, Countly.Instance.Device.DeviceIdType);
 
             CountlyRequestModel requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             Assert.AreEqual("1", collection.Get("t"));
             Assert.AreEqual(oldDeviceId, collection.Get("device_id"));
@@ -212,13 +215,13 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(2, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
 
             requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
-            collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             JObject consentObj = JObject.Parse(collection.Get("consent"));
-            AssertConsentKeys(consentObj, new string[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
+            AssertConsentKeys(consentObj, new[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
 
             requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
-            collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             AssertSessionRequest(collection, "begin_session", "new_device_id");
 
@@ -229,16 +232,16 @@ namespace Assets.Tests.PlayModeTests
         /// <summary>
         /// It validates the functionality of method 'ChangeDeviceIdWithoutMerge' when automatic session tracking is disabled.
         /// </summary>
-        [Test]
-        public async void TestMethod_ChangeDeviceIdWithoutMerge_WhenAutomaticSessionTrackingIsDisabled()
+        [UnityTest]
+        public IEnumerator TestMethod_ChangeDeviceIdWithoutMerge_WhenAutomaticSessionTrackingIsDisabled()
         {
-            ConfigureAndInitSDK(null, true, new Consents[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback }, true);
+            ConfigureAndInitSDK(consentRequired: true, consents: new[] { Consents.Crashes, Consents.Events, Consents.Clicks, Consents.StarRating, Consents.Views, Consents.Users, Consents.Sessions, Consents.Push, Consents.RemoteConfig, Consents.Location, Consents.Feedback }, isAutomaticSessionTrackingDisabled: true);
 
             Assert.IsNotNull(Countly.Instance.Consents);
             Assert.AreEqual(DeviceIdType.SDKGenerated, Countly.Instance.Device.DeviceIdType);
 
             Countly.Instance.CrashReports._requestCountlyHelper._requestRepo.Clear();
-            await Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new_device_id");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new_device_id").AsCoroutine();
             //Since automatic session tracking is disabled, RQ will be empty
             Assert.AreEqual(0, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
             Assert.AreEqual(DeviceIdType.DeveloperProvided, Countly.Instance.Device.DeviceIdType);
@@ -248,10 +251,10 @@ namespace Assets.Tests.PlayModeTests
             //RQ will have only consent request
             Assert.AreEqual(1, Countly.Instance.Device._requestCountlyHelper._requestRepo.Count);
             CountlyRequestModel requestModel = Countly.Instance.Device._requestCountlyHelper._requestRepo.Dequeue();
-            NameValueCollection collection = HttpUtility.ParseQueryString(requestModel.RequestData);
+            NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             JObject consentObj = JObject.Parse(collection.Get("consent"));
-            AssertConsentKeys(consentObj, new string[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
+            AssertConsentKeys(consentObj, new[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
 
             Assert.IsTrue(Countly.Instance.Configuration.IsAutomaticSessionTrackingDisabled);
         }
@@ -444,6 +447,130 @@ namespace Assets.Tests.PlayModeTests
 
             CountlyRequestModel[] requests = Countly.Instance.Device._requestCountlyHelper._requestRepo.Models.ToArray();
             Assert.AreEqual(true, ValidateMergeOccured(requests));
+        }
+
+        // 'ChangeDeviceIdWithMerge' and 'ChangeDeviceIdWithoutMerge' methods in DeviceIdCountlyService
+        // We provide null, empty and whitespace ids, over a developer provided and an sdk generated id
+        // Nothing should change: not the id, its type, the consent or a timed event, and no request should be queued
+        [TestCase(null, "device_id")]
+        [TestCase("", "device_id")]
+        [TestCase(" ", "device_id")]
+        [TestCase("", null)]
+        public void ChangeDeviceId_EmptyIdIsIgnored(string emptyId, string currentId)
+        {
+            Countly cly = ConfigureAndInitSDK(currentId, true, new Consents[] { Consents.Events });
+            string deviceId = cly.Device.DeviceId;
+            DeviceIdType type = cly.Device.DeviceIdType;
+            cly.Events.StartEvent("timed_event");
+            cly.RequestHelper._requestRepo.Clear();
+
+            _ = cly.Device.ChangeDeviceIdWithMerge(emptyId);
+            _ = cly.Device.ChangeDeviceIdWithoutMerge(emptyId);
+
+            ValidateDeviceIDAndType(cly, deviceId, type);
+            Assert.AreEqual(deviceId, PlayerPrefs.GetString("DeviceID"));
+            Assert.IsTrue(cly.Consents.CheckConsent(Consents.Events));
+            Assert.IsTrue(cly.Events._timedEvents.ContainsKey("timed_event"));
+            Assert.AreEqual(0, cly.RequestHelper._requestRepo.Count);
+        }
+
+        // Device id changes from a background thread, for example in the callback of a login
+        // The new id should be in use at once, so that what the thread records next belongs to the new user
+        // Unity stores values and reads device metrics on the main thread only, so the id is stored and the session begins there
+        [UnityTest]
+        public IEnumerator ChangeDeviceId_FromABackgroundThread()
+        {
+            Countly cly = ConfigureAndInitSDK();
+            string generatedId = cly.Device.DeviceId;
+            cly.RequestHelper._requestRepo.Clear();
+
+            Task login = Task.Factory.StartNew(() => {
+                cly.Device.ChangeDeviceIdWithMerge("first_user").Wait();
+                cly.Device.SetId("second_user");
+                cly.UserProfile.SetProperty("name", "Second");
+                cly.UserProfile.Save();
+            }, TaskCreationOptions.LongRunning);
+            System.DateTime timeout = System.DateTime.UtcNow.AddSeconds(20);
+            while (!(login.IsCompleted && cly.RequestHelper._requestRepo.Count >= 4) && System.DateTime.UtcNow < timeout) {
+                yield return null;
+            }
+
+            Assert.IsNull(login.Exception);
+            ValidateDeviceIDAndType(cly, "second_user", DeviceIdType.DeveloperProvided);
+            Assert.AreEqual("second_user", PlayerPrefs.GetString("DeviceID"));
+            NameValueCollection[] requests = cly.RequestHelper._requestRepo.Models.Select(r => CountlyUtils.ParseQueryString(r.RequestData)).ToArray();
+            Assert.AreEqual(new[] { "first_user", "first_user", "second_user", "second_user" }, requests.Select(r => r["device_id"]).ToArray());
+            Assert.AreEqual(generatedId, requests[0]["old_device_id"]);
+            Assert.AreEqual("1", requests[1]["end_session"]);
+            // The session of the new user begins on the main thread, before or after the thread saves the name
+            Assert.AreEqual(1, requests.Count(r => r["user_details"] == "{\"name\":\"Second\"}"));
+            Assert.AreEqual(1, requests.Count(r => r["begin_session"] == "1"));
+        }
+
+        // Device id changes on a background thread, and again on the main thread before the next frame
+        // The id that is in use should be the stored one, because the next start uses the stored one
+        [UnityTest]
+        public IEnumerator ChangeDeviceId_TwiceInOneFrameStoresTheLastOne()
+        {
+            Countly cly = ConfigureAndInitSDK("alice");
+
+            Task.Factory.StartNew(() => { _ = cly.Device.ChangeDeviceIdWithoutMerge("bob"); }, TaskCreationOptions.LongRunning).Wait();
+            _ = cly.Device.ChangeDeviceIdWithoutMerge("carol");
+            yield return null;
+            yield return null;
+
+            Assert.AreEqual("carol", cly.Device.DeviceId);
+            Assert.AreEqual("carol", PlayerPrefs.GetString("DeviceID"));
+        }
+
+        // Device id changes on a background thread that goes on using the sdk, while the main thread begins the new session
+        // The session should begin under the lock of the sdk, because two threads that add a request at once damage the queue
+        [Test]
+        public void ChangeDeviceId_FromABackgroundThreadBeginsTheSessionUnderTheLock()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig().SetDeviceId("alice").DisableAutoSendUserPropertiesOnSessions());
+            cly.RequestHelper._requestRepo.Clear();
+            ManualResetEventSlim changed = new ManualResetEventSlim();
+
+            Task<int> thread = Task.Factory.StartNew(() => {
+                lock (cly.Device.LockObj) {
+                    _ = cly.Device.ChangeDeviceIdWithoutMerge("bob");
+                    changed.Set();
+                    SpinWait.SpinUntil(() => cly.RequestHelper._requestRepo.Count > 1, 1000);
+                    return cly.RequestHelper._requestRepo.Count;
+                }
+            }, TaskCreationOptions.LongRunning);
+            changed.Wait();
+            CountlyMainThreadHandler.Instance.SendMessage("Update");
+
+            Assert.AreEqual(1, thread.Result);
+            Assert.AreEqual(2, cly.RequestHelper._requestRepo.Count);
+        }
+
+        // Request queue at init
+        // Earlier versions queued requests without a device id, which the server refuses, so no later request was sent
+        // They should be removed at the next init, from memory and from the database, and all others should stay in order
+        [Test]
+        public void StoredRequestsWithoutDeviceId_AreRemovedAtInit()
+        {
+            Countly cly = ConfigureAndInitSDK("device_id", isAutomaticSessionTrackingDisabled: true);
+            foreach (string stored in new[] {
+                "app_key=a&device_id=first&t=0&events=%5B%5D",
+                "app_key=a&device_id=&t=0&begin_session=1",
+                "app_key=a&t=0&old_device_id=first",
+                "app_key=a&device_id=&t=0&old_device_id=first",
+                "device_id=second&app_key=a&t=0",
+                "app_key=a&t=0&device_id=" }) {
+                cly.RequestHelper.AddRequestToQueue(new CountlyRequestModel(null, stored));
+            }
+
+            CloseDBConnectionAndDestroyInstance();
+            cly = ConfigureAndInitSDK(isAutomaticSessionTrackingDisabled: true);
+
+            string[] expected = { "app_key=a&device_id=first&t=0&events=%5B%5D", "device_id=second&app_key=a&t=0" };
+            Assert.AreEqual(expected, cly.RequestHelper._requestRepo.Models.Select(r => r.RequestData.Split(new[] { "&rr=" }, System.StringSplitOptions.None)[0]).ToArray());
+            Assert.AreEqual(2, cly.StorageHelper.RequestDao.LoadAll().Count);
         }
 
         private bool ValidateMergeOccured(CountlyRequestModel[] requestModels)

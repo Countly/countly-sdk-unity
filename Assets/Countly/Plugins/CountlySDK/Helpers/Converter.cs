@@ -13,6 +13,11 @@ namespace Plugins.CountlySDK.Helpers
     public static class Converter
     {
         /// <summary>
+        /// Reads a text that looks like a date as a text. As a date, it would be written in another form later.
+        /// </summary>
+        internal static readonly JsonSerializerSettings DatesAsText = new JsonSerializerSettings { DateParseHandling = DateParseHandling.None };
+
+        /// <summary>
         /// Converts an EventEntity object to a CountlyEventModel object.
         /// </summary>
         /// <returns>
@@ -22,24 +27,24 @@ namespace Plugins.CountlySDK.Helpers
         {
             // Check if the input EventEntity is null
             if (entity == null) {
-                L?.Warning("[Converter] 'ConvertEventEntityToEventModel': EventEntity variable is null");
+                L?.Warning("[Converter] ConvertEventEntityToEventModel, EventEntity variable is null");
                 return null;
             }
             if (string.IsNullOrEmpty(entity.Json)) {
-                L?.Warning("[Converter] 'ConvertEventEntityToEventModel': EventEntity.Json variable is null or empty");
+                L?.Warning("[Converter] ConvertEventEntityToEventModel, EventEntity.Json variable is null or empty");
                 return null;
             }
 
             try {
 
-                CountlyEventModel model = JsonConvert.DeserializeObject<CountlyEventModel>(entity.Json);
+                CountlyEventModel model = JsonConvert.DeserializeObject<CountlyEventModel>(entity.Json, DatesAsText);
                 model.Id = entity.Id;
 
                 return model;
 
             } catch (Exception ex) {
                 // Handle JSON serialization error
-                L?.Warning($"[Converter] 'ConvertEventEntityToEventModel': JSON serialization error: {ex.Message}");
+                L?.Warning($"[Converter] ConvertEventEntityToEventModel, JSON serialization error: {ex.Message}");
                 return null;
             }
         }
@@ -119,7 +124,7 @@ namespace Plugins.CountlySDK.Helpers
         public static Dictionary<string, object> ConvertJsonToDictionary(string json, CountlyLogHelper L)
         {
             if (json == null) {
-                L?.Warning("[Converter] 'ConvertJsonToDictionary': Provided Json is null");
+                L?.Warning("[Converter] ConvertJsonToDictionary, Provided Json is null");
                 return null;
             }
 

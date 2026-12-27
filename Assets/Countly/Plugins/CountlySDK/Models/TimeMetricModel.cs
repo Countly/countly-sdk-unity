@@ -16,8 +16,11 @@ namespace Plugins.CountlySDK.Models
         [JsonProperty("tz")]
         public string Timezone { get; set; }
 
-        //variable to hold last used timestamp
-        private DateTimeOffset _lastMilliSecTimeStamp = DateTimeOffset.UtcNow;
+        // A clock that goes back by more than this was set back, by less it was only corrected
+        private const long ClockSetBackMs = 1000;
+        private static readonly object _timestampLock = new object();
+        private static long _lastClockMs;
+        private static long _lastTimestamp;
 
         static TimeMetricModel() { }
         private TimeMetricModel() { }
@@ -34,22 +37,19 @@ namespace Plugins.CountlySDK.Models
             };
         }
 
-        private long GetUniqueMilliSecTimeStamp(DateTime? requestedDatetime = null)
+        /// <summary>
+        /// Gives every request and event its own millisecond, in the order of the calls. Many calls in one millisecond run ahead
+        /// of the clock, until it passes them.
+        /// </summary>
+        /// <param name="clockMs">time of the device clock as a Unix timestamp in milliseconds</param>
+        internal static long GetUniqueMilliSecTimeStamp(long clockMs)
         {
-            //get current timestamp in miliseconds
-            DateTimeOffset currentMilliSecTimeStamp = DateTimeOffset.UtcNow;
-
-            if (requestedDatetime.HasValue) {
-                currentMilliSecTimeStamp = requestedDatetime.Value;
-
-                _lastMilliSecTimeStamp = _lastMilliSecTimeStamp >= currentMilliSecTimeStamp
-                                        ? _lastMilliSecTimeStamp.AddMilliseconds(1)
-                                        : _lastMilliSecTimeStamp = currentMilliSecTimeStamp;
-            } else {
-                _lastMilliSecTimeStamp = currentMilliSecTimeStamp;
+            lock (_timestampLock) {
+                bool clockWasSetBack = _lastClockMs - clockMs > ClockSetBackMs;
+                _lastTimestamp = clockWasSetBack ? clockMs : Math.Max(clockMs, _lastTimestamp + 1);
+                _lastClockMs = clockMs;
+                return _lastTimestamp;
             }
-
-            return _lastMilliSecTimeStamp.ToUnixTimeMilliseconds();
         }
 
         internal static TimeMetricModel GetTimeZoneInfoForRequest()
@@ -62,7 +62,7 @@ namespace Plugins.CountlySDK.Models
                     Timezone = TimeZone.CurrentTimeZone.GetUtcOffset(currentDateTime).TotalMinutes.ToString(CultureInfo.InvariantCulture)
                 };
 
-            model.Timestamp = model.GetUniqueMilliSecTimeStamp(currentDateTime);
+            model.Timestamp = GetUniqueMilliSecTimeStamp(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
             return model;
         }
     }

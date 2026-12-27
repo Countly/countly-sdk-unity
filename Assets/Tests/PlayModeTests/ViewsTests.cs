@@ -3,6 +3,9 @@ using NUnit.Framework;
 using UnityEngine;
 using Plugins.CountlySDK.Models;
 using Plugins.CountlySDK;
+using UnityEngine.TestTools;
+using System.Collections;
+using System.Threading.Tasks;
 using Plugins.CountlySDK.Enums;
 using Plugins.CountlySDK.Services;
 using System.Threading;
@@ -35,8 +38,8 @@ namespace Assets.Tests.PlayModeTests
         // 'RecordOpenViewAsync' method in ViewCountlyService
         // Validating how Views Service performs if no "views" consent is given.
         // If no consent is given, Views Service shouldn't record anything
-        [Test]
-        public async void ViewsConsent()
+        [UnityTest]
+        public IEnumerator ViewsConsent()
         {
             CountlyConfiguration config = TestUtility.CreateNoConsentConfig();
             Countly cly = Countly.Instance;
@@ -44,41 +47,41 @@ namespace Assets.Tests.PlayModeTests
             cly.Init(config);
             TestUtility.ValidateRQEQSize(cly, 2, 0);
 
-            await cly.Views.RecordOpenViewAsync(viewNames[0]);
+            yield return cly.Views.RecordOpenViewAsync(viewNames[0]).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 0);
 
-            await cly.Views.RecordCloseViewAsync(viewNames[0]);
+            yield return cly.Views.RecordCloseViewAsync(viewNames[0]).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 0);
         }
 
         // 'RecordCloseViewAsync' method in ViewCountlyService.
         // We try to close a view that's not existing
         // If view does not exist nothing should be recorded, nothing should crash
-        [Test]
-        public async void RecordCloseViewAsync_NoOpenView()
+        [UnityTest]
+        public IEnumerator RecordCloseViewAsync_NoOpenView()
         {
             CountlyConfiguration config = TestUtility.CreateViewConfig(new CustomIdProvider());
             Countly cly = Countly.Instance;
             cly.Init(config);
 
             TestUtility.ValidateRQEQSize(cly, 2, 0);
-            await cly.Views.RecordCloseViewAsync(viewNames[0]);
+            yield return cly.Views.RecordCloseViewAsync(viewNames[0]).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 0);
         }
 
         // 'RecordCloseViewAsync' method in ViewCountlyService. 
         // Close a view, verify that the event is correctly recorded in the Views repository
         // If a null view name is provided, it shouldn't be recorded. 
-        [Test]
-        public async void RecordCloseViewAsync_NullAndEmptyViewName()
+        [UnityTest]
+        public IEnumerator RecordCloseViewAsync_NullAndEmptyViewName()
         {
             CountlyConfiguration config = TestUtility.CreateViewConfig(new CustomIdProvider());
             Countly cly = Countly.Instance;
             cly.Init(config);
             TestUtility.ValidateRQEQSize(cly, 2, 0);
 
-            await cly.Views.RecordCloseViewAsync(null);
-            await cly.Views.RecordCloseViewAsync("");
+            yield return cly.Views.RecordCloseViewAsync(null).AsCoroutine();
+            yield return cly.Views.RecordCloseViewAsync("").AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 0);
         }
 
@@ -86,16 +89,16 @@ namespace Assets.Tests.PlayModeTests
         // Open a view and verify that the event is correctly recorded in the Views repository
         // If a valid view name is provided, it should be recorded and EventModel should be validated
         // It's possible to open 2 views at the same time
-        [Test]
-        public async void RecordOpenViewAsync()
+        [UnityTest]
+        public IEnumerator RecordOpenViewAsync()
         {
             CountlyConfiguration config = TestUtility.CreateViewConfig(new CustomIdProvider());
             Countly cly = Countly.Instance;
             cly.Init(config);
 
             TestUtility.ValidateRQEQSize(cly, 2, 0);
-            await cly.Views.RecordOpenViewAsync(viewNames[0]);
-            await cly.Views.RecordCloseViewAsync(viewNames[1]);
+            yield return cly.Views.RecordOpenViewAsync(viewNames[0]).AsCoroutine();
+            yield return cly.Views.RecordCloseViewAsync(viewNames[1]).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 1);
 
             CountlyEventModel model = cly.Events._eventRepo.Dequeue();
@@ -105,24 +108,24 @@ namespace Assets.Tests.PlayModeTests
         // 'RecordOpenViewAsync' method in ViewCountlyService.
         // Open a view and verify that the event is correctly recorded in the Views repository
         // If an null view name is provided, it shouldn't be recorded. 
-        [Test]
-        public async void RecordOpenViewAsync_NullAndEmptyViewName()
+        [UnityTest]
+        public IEnumerator RecordOpenViewAsync_NullAndEmptyViewName()
         {
             CountlyConfiguration config = TestUtility.CreateViewConfig(new CustomIdProvider());
             Countly cly = Countly.Instance;
             cly.Init(config);
             TestUtility.ValidateRQEQSize(cly, 2, 0);
 
-            await cly.Views.RecordOpenViewAsync(null);
-            await cly.Views.RecordOpenViewAsync("");
+            yield return cly.Views.RecordOpenViewAsync(null).AsCoroutine();
+            yield return cly.Views.RecordOpenViewAsync("").AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 0);
         }
 
         // 'RecordOpenViewAsync' method in ViewCountlyService.
         // Open a view with segmentation  and verify that verifies the event is correctly recorded in the Views repository 
         // If a valid view name and segmentation is provided, it should be recorded and EventModel should be validated
-        [Test]
-        public async void RecordOpenViewAsyncWithSegment()
+        [UnityTest]
+        public IEnumerator RecordOpenViewAsyncWithSegment()
         {
             CountlyConfiguration config = TestUtility.CreateViewConfig(new CustomIdProvider());
             Countly cly = Countly.Instance;
@@ -140,7 +143,7 @@ namespace Assets.Tests.PlayModeTests
                 { "key1", "value1" },
             };
 
-            await Countly.Instance.Views.RecordOpenViewAsync(viewNames[0], providedSegmentations);
+            yield return Countly.Instance.Views.RecordOpenViewAsync(viewNames[0], providedSegmentations).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 1);
             CountlyEventModel model = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(model, 1, 0, null, expectedSegmentations, "idv1", "", null, null, TestUtility.TestTimeMetrics());
@@ -149,7 +152,7 @@ namespace Assets.Tests.PlayModeTests
             Assert.IsFalse(model.Segmentation.ContainsKey("key2"));
             Assert.IsFalse(model.Segmentation.ContainsKey(""));
 
-            await Countly.Instance.Views.RecordOpenViewAsync(viewNames[1]);
+            yield return Countly.Instance.Views.RecordOpenViewAsync(viewNames[1]).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 1);
             model = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(model, 1, 0, null, TestUtility.BaseViewTestSegmentation(viewNames[1], false, false), "idv2", "idv1", null, null, TestUtility.TestTimeMetrics());
@@ -158,8 +161,8 @@ namespace Assets.Tests.PlayModeTests
         // 'RecordOpenViewAsync' method in ViewCountlyService.
         // We set an EventQueueThreshold limit before initialization and add events.
         // Once we reach the treshold, all events in the EQ should be written out to the RQ
-        [Test]
-        public async void EventQueueThreshold_Limit()
+        [UnityTest]
+        public IEnumerator EventQueueThreshold_Limit()
         {
             CountlyConfiguration config = TestUtility.CreateViewConfig(new CustomIdProvider())
                 .SetEventQueueSizeToSend(1);
@@ -167,19 +170,19 @@ namespace Assets.Tests.PlayModeTests
             cly.Init(config);
 
             TestUtility.ValidateRQEQSize(cly, 2, 0);
-            await Countly.Instance.Views.RecordOpenViewAsync(viewNames[0]);
+            yield return Countly.Instance.Views.RecordOpenViewAsync(viewNames[0]).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 3, 0);
-            await Countly.Instance.Views.RecordCloseViewAsync(viewNames[0]);
+            yield return Countly.Instance.Views.RecordCloseViewAsync(viewNames[0]).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 4, 0);
-            await Countly.Instance.Views.ReportActionAsync("action", 10, 10, 100, 100);
+            yield return Countly.Instance.Views.ReportActionAsync("action", 10, 10, 100, 100).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 5, 0);
         }
 
         // 'ReportActionAsync' method in ViewCountlyService.
         // We report a particular action with the specified details
         // The action should be recorded and its fields are validated.
-        [Test]
-        public async void ReportActionAsync()
+        [UnityTest]
+        public IEnumerator ReportActionAsync()
         {
             CountlyConfiguration config = TestUtility.CreateViewConfig(new CustomIdProvider());
             Countly cly = Countly.Instance;
@@ -194,7 +197,7 @@ namespace Assets.Tests.PlayModeTests
                 { "height", 100 }
             };
 
-            await Countly.Instance.Views.ReportActionAsync("action", 10, 20, 100, 100);
+            yield return Countly.Instance.Views.ReportActionAsync("action", 10, 20, 100, 100).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 1);
             CountlyEventModel model = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(model, 1, null, null, action, null, null, null, null, TestUtility.TestTimeMetrics(), true);
@@ -209,37 +212,36 @@ namespace Assets.Tests.PlayModeTests
         // 'RecordOpenViewAsync' method in ViewCountlyService and 'ChangeDeviceIdWithoutMerge' method in DeviceIdCountlyService.
         // We validate the behavior of the "isFirstView" and view event recording after changing the device ID without merging
         // When a view is started afterwards, it should be count as first view
-        [Test]
-        public async void StartField_AfterDeviceIdChangeWithoutMerge()
+        // The view that was open ends with the old user, so closing it afterwards records nothing
+        [UnityTest]
+        public IEnumerator StartField_AfterDeviceIdChangeWithoutMerge()
         {
             CountlyConfiguration config = TestUtility.CreateViewConfig(new CustomIdProvider());
             Countly cly = Countly.Instance;
             cly.Init(config);
             TestUtility.ValidateRQEQSize(cly, 2, 0);
 
-            await Countly.Instance.Views.RecordOpenViewAsync(viewNames[0]);
+            yield return Countly.Instance.Views.RecordOpenViewAsync(viewNames[0]).AsCoroutine();
             TestUtility.ValidateRQEQSize(cly, 2, 1);
             CountlyEventModel model = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(model, 1, 0, null, TestUtility.BaseViewTestSegmentation(viewNames[0], true, true), "idv1", "", null, null, TestUtility.TestTimeMetrics());
 
-            await Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new device id");
+            yield return Countly.Instance.Device.ChangeDeviceIdWithoutMerge("new device id").AsCoroutine();
             Countly.Instance.Consents.GiveConsentAll();
 
-            await Countly.Instance.Views.RecordOpenViewAsync(viewNames[1]);
-            TestUtility.ValidateRQEQSize(cly, 4, 1);
+            yield return Countly.Instance.Views.RecordOpenViewAsync(viewNames[1]).AsCoroutine();
+            TestUtility.ValidateRQEQSize(cly, 6, 1);
             CountlyEventModel secondModel = cly.Events._eventRepo.Dequeue();
             // BaseViewTestSegmentation(string viewName, bool isVisit, bool isStart) passing true in here means that this is first view
             TestUtility.ViewEventValidator(secondModel, 1, 0, null, TestUtility.BaseViewTestSegmentation(viewNames[1], true, true), "idv2", "idv1", null, null, TestUtility.TestTimeMetrics());
 
             Thread.Sleep(1000);
 
-            await Countly.Instance.Views.RecordCloseViewAsync(viewNames[0]);
-            TestUtility.ValidateRQEQSize(cly, 4, 1);
-            CountlyEventModel resultStop = cly.Events._eventRepo.Dequeue();
-            TestUtility.ViewEventValidator(resultStop, 1, 0, 1, TestUtility.BaseViewTestSegmentation(viewNames[0], false, false), "idv1", "idv1", null, null, TestUtility.TestTimeMetrics());
+            yield return Countly.Instance.Views.RecordCloseViewAsync(viewNames[0]).AsCoroutine();
+            TestUtility.ValidateRQEQSize(cly, 6, 0);
 
-            await Countly.Instance.Views.RecordCloseViewAsync(viewNames[1]);
-            TestUtility.ValidateRQEQSize(cly, 4, 1);
+            yield return Countly.Instance.Views.RecordCloseViewAsync(viewNames[1]).AsCoroutine();
+            TestUtility.ValidateRQEQSize(cly, 6, 1);
             CountlyEventModel resultStop2 = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(resultStop2, 1, 0, 1, TestUtility.BaseViewTestSegmentation(viewNames[1], false, false), "idv2", "idv1", null, null, TestUtility.TestTimeMetrics());
         }
@@ -973,20 +975,20 @@ namespace Assets.Tests.PlayModeTests
                 { "Message", "Test message" },
                 { "Average", 75.5 },
                 { "LargeNumber", 12345678901234L },
-                { "IntArray", new int[] { 1, 2, 3 } },
-                { "BoolArray", new bool[] { true, false, true } },
-                { "FloatArray", new float[] { 1.1f, 2.2f, 3.3f } },
-                { "DoubleArray", new double[] { 1.1, 2.2, 3.3 } },
-                { "StringArray", new string[] { "a", "b", "c" } },
-                { "LongArray", new long[] { 10000000000L, 20000000000L, 30000000000L } },
+                { "IntArray", new[] { 1, 2, 3 } },
+                { "BoolArray", new[] { true, false, true } },
+                { "FloatArray", new[] { 1.1f, 2.2f, 3.3f } },
+                { "DoubleArray", new[] { 1.1, 2.2, 3.3 } },
+                { "StringArray", new[] { "a", "b", "c" } },
+                { "LongArray", new[] { 10000000000L, 20000000000L, 30000000000L } },
                 { "IntList", new List<int> { 1, 2, 3 } },
                 { "BoolList", new List<bool> { true, false, true } },
                 { "FloatList", new List<float> { 1.1f, 2.2f, 3.3f } },
                 { "DoubleList", new List<double> { 1.1, 2.2, 3.3 } },
                 { "StringList", new List<string> { "a", "b", "c" } },
                 { "LongList", new List<long> { 10000000000L, 20000000000L, 30000000000L } },
-                { "MixedList", new List<object> { 1, "string", 2.3, true, new int[] { 1, 2, 3 }, new object(), Countly.Instance } }, // mixed list
-                { "MixedArray", new object[] { 1, "string", 2.3, true, new int[] { 1, 2, 3 }, new object(), Countly.Instance } }, // mixed array
+                { "MixedList", new List<object> { 1, "string", 2.3, true, new[] { 1, 2, 3 }, new object(), Countly.Instance } }, // mixed list
+                { "MixedArray", new object[] { 1, "string", 2.3, true, new[] { 1, 2, 3 }, new object(), Countly.Instance } }, // mixed array
                 { "Unsupported Object", new object() }, // invalid
                 { "Unsupported Dictionary", new Dictionary<string, object>() } // invalid
             };
@@ -1000,12 +1002,12 @@ namespace Assets.Tests.PlayModeTests
                 { "Message", "Test message" },
                 { "Average", 75.5 },
                 { "LargeNumber", 12345678901234L },
-                { "IntArray", new int[] { 1, 2, 3 } },
-                { "BoolArray", new bool[] { true, false, true } },
-                { "FloatArray", new float[] { 1.1f, 2.2f, 3.3f } },
-                { "DoubleArray", new double[] { 1.1, 2.2, 3.3 } },
-                { "StringArray", new string[] { "a", "b", "c" } },
-                { "LongArray", new long[] { 10000000000L, 20000000000L, 30000000000L } },
+                { "IntArray", new[] { 1, 2, 3 } },
+                { "BoolArray", new[] { true, false, true } },
+                { "FloatArray", new[] { 1.1f, 2.2f, 3.3f } },
+                { "DoubleArray", new[] { 1.1, 2.2, 3.3 } },
+                { "StringArray", new[] { "a", "b", "c" } },
+                { "LongArray", new[] { 10000000000L, 20000000000L, 30000000000L } },
                 { "IntList", new List<int> { 1, 2, 3 } },
                 { "BoolList", new List<bool> { true, false, true } },
                 { "FloatList", new List<float> { 1.1f, 2.2f, 3.3f } },
@@ -1053,6 +1055,27 @@ namespace Assets.Tests.PlayModeTests
             TestUtility.ValidateRQEQSize(cly, 2, 1);
             CountlyEventModel view3Stop = cly.Events._eventRepo.Dequeue();
             TestUtility.ViewEventValidator(view3Stop, 1, 0, 1, expectedSegm, viewId3, viewId2, null, null, TestUtility.TestTimeMetrics());
+        }
+
+        // The duration of a view is the rounded time between its start and its stop
+        // We start a view shortly before the clock goes to the next second, and stop it right after
+        // It should not count as a whole second
+        [Test]
+        public void ViewDuration_ShortViewOverTheChangeOfTheSecond()
+        {
+            Countly cly = Countly.Instance;
+            cly.Init(TestUtility.CreateBaseConfig());
+
+            while (System.DateTime.UtcNow.Millisecond < 950) {
+                Thread.Sleep(1);
+            }
+            string viewID = cly.Views.StartView("short_view");
+            while (System.DateTime.UtcNow.Millisecond >= 950) {
+                Thread.Sleep(1);
+            }
+            cly.Views.StopViewWithID(viewID);
+
+            Assert.AreEqual(0, cly.Events._eventRepo.Models.ToArray()[1].Duration);
         }
 
         [SetUp]

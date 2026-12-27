@@ -1,0 +1,5 @@
+<linker>
+  <!-- JSON, the database and the native push code reach the classes of the SDK by their names. Unity does not see that, and
+       removes what looks unused from a game with a high "Managed Stripping Level". -->
+  <assembly fullname="Countly.Core" preserve="all" ignoreIfMissing="1"/>
+</linker>

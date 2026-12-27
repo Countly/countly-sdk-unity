@@ -12,7 +12,6 @@ namespace Notifications.Impls.iOs
     public class IOsNotificationsService : INotificationsService
     {
         private readonly CountlyLogHelper Log;
-        private readonly Transform _countlyGameObject;
         private readonly Action<IEnumerator> _startCoroutine;
         private readonly EventCountlyService _eventCountlyService;
         public bool IsInitializedWithoutError { get; set; }
@@ -24,11 +23,10 @@ namespace Notifications.Impls.iOs
         {
             Log = log;
             _startCoroutine = startCoroutine;
-            _countlyGameObject = countlyGameObject;
             _eventCountlyService = eventCountlyService;
 
             GameObject gameObject = new GameObject(BridgeName);
-            gameObject.transform.parent = _countlyGameObject;
+            gameObject.transform.parent = countlyGameObject;
 
             _bridge = gameObject.AddComponent<IOSBridge>();
             _bridge.Log = log;
@@ -39,27 +37,15 @@ namespace Notifications.Impls.iOs
 
         public void GetToken(Action<string> result)
         {
-            // _startCoroutine.Invoke(RequestAuthorization(result));
             _bridge.ListenTokenResult(result);
             _bridge.GetToken();
         }
 
         public async Task<CountlyResponse> ReportPushActionAsync()
         {
-            string mesageId = _bridge.MessageId;
-            string identifier = _bridge.ButtonIndex;
-
             if (_bridge.MessageId != null) {
-                IDictionary<string, object> segment = new Dictionary<string, object>()
-                {
-                    {"b", mesageId},
-                    {"i", identifier},
-                    {"p", "i"}
-                };
-
-                Log.Debug("[IOsNotificationsService] ReportPushActionAsync key: " + CountlyEventModel.PushActionEvent + ", segments: " + segment);
-
-                CountlyEventModel eventModel = new CountlyEventModel(CountlyEventModel.PushActionEvent, segment);
+                CountlyEventModel eventModel = PushCountlyService.PushActionEvent(_bridge.MessageId, int.Parse(_bridge.ButtonIndex), "i");
+                Log.Debug("[IOsNotificationsService] ReportPushActionAsync, event: " + eventModel);
                 await _eventCountlyService.RecordEventAsync(eventModel);
             }
 
