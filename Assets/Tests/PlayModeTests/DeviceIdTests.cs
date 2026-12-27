@@ -254,7 +254,7 @@ namespace Assets.Tests.PlayModeTests
             NameValueCollection collection = CountlyUtils.ParseQueryString(requestModel.RequestData);
 
             JObject consentObj = JObject.Parse(collection.Get("consent"));
-            AssertConsentKeys(consentObj, new string[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
+            AssertConsentKeys(consentObj, new[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
 
             Assert.IsTrue(Countly.Instance.Configuration.IsAutomaticSessionTrackingDisabled);
         }

@@ -146,7 +146,7 @@ namespace Assets.Tests.PlayModeTests
             JObject consentObj = JObject.Parse(collection.Get("consent"));
 
             Assert.AreEqual(11, consentObj.Count);
-            AssertConsentKeys(consentObj, new string[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
+            AssertConsentKeys(consentObj, new[] { "push", "users", "views", "clicks", "events", "crashes", "sessions", "location", "feedback", "star-rating", "remote-config" }, true);
         }
 
         /// <summary>
@@ -291,7 +291,7 @@ namespace Assets.Tests.PlayModeTests
 
             configuration.CreateConsentGroup(groupA, new Consents[] { Consents.Sessions, Consents.Location });
 
-            configuration.GiveConsentToGroup(new string[] { groupA });
+            configuration.GiveConsentToGroup(new[] { groupA });
 
             Countly.Instance.Init(configuration);
 
@@ -431,7 +431,7 @@ namespace Assets.Tests.PlayModeTests
             configuration.CreateConsentGroup(groupA, new Consents[] { Consents.Sessions, Consents.Location });
             configuration.CreateConsentGroup(groupB, new Consents[] { Consents.RemoteConfig, Consents.Users });
 
-            configuration.GiveConsentToGroup(new string[] { groupA });
+            configuration.GiveConsentToGroup(new[] { groupA });
 
             Countly.Instance.Init(configuration);
 
@@ -471,7 +471,7 @@ namespace Assets.Tests.PlayModeTests
             Countly.Instance.Consents.GiveConsentAll();
             AssertConsentAll(expectedValue: true);
 
-            Countly.Instance.Consents.RemoveConsentOfGroup(new string[] { groupA });
+            Countly.Instance.Consents.RemoveConsentOfGroup(new[] { groupA });
             AssertConsentArray(new Consents[] { Consents.Sessions, Consents.Location, Consents.Users, Consents.RemoteConfig, Consents.Events, Consents.Crashes, Consents.StarRating }, true);
             AssertConsentArray(new Consents[] { Consents.Views, Consents.Clicks }, false);
 
@@ -623,7 +623,7 @@ namespace Assets.Tests.PlayModeTests
             consentCountlyService.GiveConsent(new Consents[] { Consents.Push, Consents.Views });
             Assert.IsTrue(listener.Validate(2, new Consents[] { Consents.Push, Consents.Views }, true));
 
-            consentCountlyService.GiveConsentToGroup(new string[] { groupA });
+            consentCountlyService.GiveConsentToGroup(new[] { groupA });
             Assert.IsTrue(listener.Validate(3, new Consents[] { Consents.Clicks }, true));
         }
 
@@ -656,7 +656,7 @@ namespace Assets.Tests.PlayModeTests
 
             consentCountlyService.Listeners = new List<AbstractBaseService> { listener };
 
-            consentCountlyService.GiveConsentToGroup(new string[] { groupA });
+            consentCountlyService.GiveConsentToGroup(new[] { groupA });
             Assert.IsTrue(listener.Validate(0, new Consents[] { Consents.Clicks, Consents.Views }, true));
 
 
