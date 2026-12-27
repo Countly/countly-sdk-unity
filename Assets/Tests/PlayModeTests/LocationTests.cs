@@ -1,4 +1,5 @@
-﻿using System.Collections.Specialized;
+﻿using System;
+using System.Collections.Specialized;
 using System.Linq;
 using NUnit.Framework;
 using UnityEngine;
@@ -122,6 +123,65 @@ namespace Assets.Tests.PlayModeTests
             Assert.AreEqual(city, begin["city"]);
             Assert.AreEqual(city == null, begin["country_code"] == null && begin["location"] == null && begin["ip_address"] == null);
             Assert.IsFalse(requests.Any(request => request["location"] == ""));
+        }
+
+        /// <summary>
+        /// The location of the configuration waits for its consent, and no request has it before. Then it goes with the session that
+        /// begins, or in a request of its own. Without the consent for sessions, none will begin. When the user takes the consent
+        /// away, when the app turns the location off, also before the consent, or when another user comes, the SDK forgets it.
+        /// </summary>
+        [TestCase("Sessions Location", "", "begin Berlin")]
+        [TestCase("", "+Sessions Location", "location erased, begin Berlin")]
+        [TestCase("Sessions", "+Location", "begin erased, location Berlin")]
+        [TestCase("", "+Location", "location erased, location Berlin")]
+        [TestCase("", "+Location, +Sessions", "location erased, location Berlin, begin Berlin")]
+        [TestCase("manual Sessions", "+Location", "location erased, location Berlin")]
+        [TestCase("Sessions", "+Events", "begin erased")]
+        [TestCase("Sessions", "+Location, -Location, +Location", "begin erased, location Berlin, location erased")]
+        [TestCase("Sessions", "off, +Location", "begin erased, location erased")]
+        [TestCase("off Sessions", "+Location", "begin erased")]
+        [TestCase("", "next user, +Sessions Location", "location erased, begin without")]
+        [TestCase("", "log in, +Sessions Location", "location erased, begin Berlin")]
+        public void ConfiguredLocation_WaitsForItsConsent(string start, string calls, string expected)
+        {
+            CountlyConfiguration configuration = TestUtility.CreateBaseConfig().SetRequiresConsent(true).SetLocation("DE", "Berlin", null, null);
+            configuration.GiveConsent(ConsentsIn(start));
+            if (start.Contains("manual")) {
+                configuration.DisableAutomaticSessionTracking();
+            }
+            if (start.Contains("off")) {
+                configuration.DisableLocation();
+            }
+            Countly cly = Countly.Instance;
+            cly.Init(configuration);
+
+            foreach (string call in calls.Split(new[] { ", " }, StringSplitOptions.RemoveEmptyEntries)) {
+                if (call == "off") {
+                    cly.Location.DisableLocation();
+                } else if (call == "next user") {
+                    _ = cly.Device.ChangeDeviceIdWithoutMerge("next");
+                } else if (call == "log in") {
+                    _ = cly.Device.ChangeDeviceIdWithMerge("player");
+                } else if (call[0] == '+') {
+                    cly.Consents.GiveConsent(ConsentsIn(call));
+                } else {
+                    cly.Consents.RemoveConsent(ConsentsIn(call));
+                }
+            }
+
+            string[] sent = cly.RequestHelper._requestRepo.Models.Select(request => CountlyUtils.ParseQueryString(request.RequestData))
+                .Where(request => request["begin_session"] != null || request["city"] != null || request["location"] != null)
+                .Select(request => (request["begin_session"] != null ? "begin " : "location ") + (request["city"] ?? (request["location"] == "" ? "erased" : "without")))
+                .ToArray();
+            Assert.AreEqual(expected, string.Join(", ", sent));
+        }
+
+        /// <summary>
+        /// The features that a text names.
+        /// </summary>
+        private static Consents[] ConsentsIn(string text)
+        {
+            return new[] { Consents.Sessions, Consents.Location, Consents.Events }.Where(consent => text.Contains(consent.ToString())).ToArray();
         }
 
         [SetUp]

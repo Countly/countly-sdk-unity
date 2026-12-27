@@ -244,6 +244,10 @@ namespace Plugins.CountlySDK.Services
                 _ = _consentService.SendConsentChanges();
             }
 
+            if (!settings.Allows(Consents.Location)) {
+                // Also a location that waits for its consent
+                _cly.Location.ForgetUser();
+            }
             NotifyListeners(turnedOff, false);
             NotifyListeners(turnedOn, true);
             if (wereScenesTracked != _configuration.IsAutomaticViewTrackingEnabled && !turnedOn.Contains(Consents.Views)) {

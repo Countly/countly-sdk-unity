@@ -343,7 +343,7 @@ namespace Plugins.CountlySDK.Models
         }
 
         /// <summary>
-        /// Set location parameters that will be used during init.
+        /// Set location parameters that will be used from init on. When consent is required, they wait for the "Location" consent.
         /// </summary>
         /// <param name="countryCode">ISO Country code for the user's country</param>
         /// <param name="city">Name of the user's city</param>
