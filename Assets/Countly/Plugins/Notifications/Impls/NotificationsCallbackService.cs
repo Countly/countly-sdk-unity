@@ -8,7 +8,7 @@ namespace Notifications
 {
     public class NotificationsCallbackService
     {
-        CountlyLogHelper _logHelper;
+        private readonly CountlyLogHelper _logHelper;
         private readonly CountlyConfiguration _configuration;
         private readonly List<INotificationListener> _listeners;
         internal NotificationsCallbackService(CountlyConfiguration configuration, CountlyLogHelper logHelper)

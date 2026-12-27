@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json;
@@ -55,28 +56,23 @@ namespace Plugins.CountlySDK.Services
 
         private string ManipulateStackTrace(string stackTrace)
         {
-            string result = null;
-            if (!string.IsNullOrEmpty(stackTrace)) {
-                string[] lines = stackTrace.Split('\n');
+            if (string.IsNullOrEmpty(stackTrace)) {
+                return null;
+            }
 
-                int limit = lines.Length;
+            string[] lines = stackTrace.Split('\n');
+            int limit = Math.Min(lines.Length, _configuration.GetMaxStackTraceLinesPerThread());
+            StringBuilder result = new StringBuilder();
 
-                if (limit > _configuration.GetMaxStackTraceLinesPerThread()) {
-                    limit = _configuration.GetMaxStackTraceLinesPerThread();
-                }
+            for (int i = 0; i < limit; ++i) {
+                result.Append(TrimLine(lines[i]));
 
-                for (int i = 0; i < limit; ++i) {
-                    string line = TrimLine(lines[i]);
-
-                    if (i + 1 != limit) {
-                        line += '\n';
-                    }
-
-                    result += line;
+                if (i + 1 != limit) {
+                    result.Append('\n');
                 }
             }
 
-            return result;
+            return limit > 0 ? result.ToString() : null;
         }
         #endregion
 

@@ -12,7 +12,7 @@ namespace Plugins.CountlySDK.Services
 {
     public class EventCountlyService : AbstractBaseService
     {
-        private bool isQueueBeingProcessed = false;
+        private bool isQueueBeingProcessed;
         private const int MinEventsPerRequest = 100;
         private const int MaxEventsInQueue = 1000;
         string previousEventID = "";
@@ -269,7 +269,6 @@ namespace Plugins.CountlySDK.Services
                     return;
                 }
 
-                TimeMetricModel timeModel = TimeMetricModel.GetTimeZoneInfoForRequest();
                 _timedEvents.Add(key, DateTime.UtcNow);
             }
         }

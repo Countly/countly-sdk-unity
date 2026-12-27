@@ -86,7 +86,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
                 _dao?.Remove(model.Id);
             }
 
-            Log.Verbose("[Repository] Dequeue, TModel: " + model.ToString());
+            Log.Verbose("[Repository] Dequeue, TModel: " + model);
             return model;
         }
 
@@ -179,8 +179,6 @@ namespace Plugins.CountlySDK.Persistance.Repositories
                     continue;
                 }
 
-                // Log.Verbose("[Repository] Loaded model: " + model.ToString());
-
                 Models.Enqueue(model);
             }
             Log.Verbose("[Repository] Loaded entities of type " + typeof(TEntity).Name + " from db:" + entities.Count);
@@ -214,7 +212,7 @@ namespace Plugins.CountlySDK.Persistance.Repositories
         public virtual void DeleteEntry(TModel model)
         {
             _dao.Remove(model.Id);
-            Log.Verbose("[Repository] DeleteEntry, TModel: " + model.ToString());
+            Log.Verbose("[Repository] DeleteEntry, TModel: " + model);
         }
 
 

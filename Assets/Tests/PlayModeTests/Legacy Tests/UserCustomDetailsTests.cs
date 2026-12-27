@@ -281,18 +281,18 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             string height = (string)Countly.Instance.UserDetails.RetrieveCustomDataValue("Set");
             Assert.AreEqual("6000", height);
 
-            Countly.Instance.UserDetails.Pull("Pull", new string[] { "50KM", "100KM" });
+            Countly.Instance.UserDetails.Pull("Pull", new[] { "50KM", "100KM" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Pull"));
             dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Pull") as Dictionary<string, object>;
             Assert.AreEqual("50KM", ((string[])dic["$pull"])[0]);
             Assert.AreEqual("100K", ((string[])dic["$pull"])[1]);
 
-            Countly.Instance.UserDetails.PushUnique("PushUnique", new string[] { "2900.0" });
+            Countly.Instance.UserDetails.PushUnique("PushUnique", new[] { "2900.0" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("PushU"));
             dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("PushU") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "2900" }, dic["$addToSet"]);
+            Assert.AreEqual(new[] { "2900" }, dic["$addToSet"]);
 
-            Countly.Instance.UserDetails.Push("Push", new string[] { "6000.0" });
+            Countly.Instance.UserDetails.Push("Push", new[] { "6000.0" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Push"));
             dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Push") as Dictionary<string, object>;
             Assert.AreEqual("6000", ((string[])dic["$push"])[0]);
@@ -334,9 +334,9 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Countly.Instance.UserDetails.Increment("");
             Countly.Instance.UserDetails.SetOnce("", "100KM");
             Countly.Instance.UserDetails.Set("", "6000.0");
-            Countly.Instance.UserDetails.Pull("", new string[] { "50KM", "100KM" });
-            Countly.Instance.UserDetails.PushUnique("", new string[] { "2900.0" });
-            Countly.Instance.UserDetails.Push("", new string[] { "6000.0" });
+            Countly.Instance.UserDetails.Pull("", new[] { "50KM", "100KM" });
+            Countly.Instance.UserDetails.PushUnique("", new[] { "2900.0" });
+            Countly.Instance.UserDetails.Push("", new[] { "6000.0" });
             Countly.Instance.UserDetails.Min("", 10.0);
             Countly.Instance.UserDetails.Max("", 10000.0);
             Countly.Instance.UserDetails.Multiply("", 10.0);
@@ -345,9 +345,9 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Countly.Instance.UserDetails.Increment(null);
             Countly.Instance.UserDetails.SetOnce(null, "100KM");
             Countly.Instance.UserDetails.Set(null, "6000.0");
-            Countly.Instance.UserDetails.Pull(null, new string[] { "50KM", "100KM" });
-            Countly.Instance.UserDetails.PushUnique(null, new string[] { "2900.0" });
-            Countly.Instance.UserDetails.Push(null, new string[] { "6000.0" });
+            Countly.Instance.UserDetails.Pull(null, new[] { "50KM", "100KM" });
+            Countly.Instance.UserDetails.PushUnique(null, new[] { "2900.0" });
+            Countly.Instance.UserDetails.Push(null, new[] { "6000.0" });
             Countly.Instance.UserDetails.Min(null, 10.0);
             Countly.Instance.UserDetails.Max(null, 10000.0);
             Countly.Instance.UserDetails.Multiply(null, 10.0);
@@ -414,10 +414,10 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Assert.IsNotNull(Countly.Instance.UserDetails);
             TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
 
-            Countly.Instance.UserDetails.Pull("Distance", new string[] { "5" });
+            Countly.Instance.UserDetails.Pull("Distance", new[] { "5" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Distance"));
             Dictionary<string, object> dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Distance") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "5" }, dic["$pull"]);
+            Assert.AreEqual(new[] { "5" }, dic["$pull"]);
         }
 
         // 'PushUnique' and 'Push' methods in Countly.Instance.UserDetails
@@ -432,15 +432,15 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Assert.IsNotNull(Countly.Instance.UserDetails);
             TestUtility.ValidateRQEQSize(Countly.Instance, 0, 0);
 
-            Countly.Instance.UserDetails.PushUnique("Age", new string[] { "29" });
+            Countly.Instance.UserDetails.PushUnique("Age", new[] { "29" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Age"));
             Dictionary<string, object> dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Age") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "29" }, dic["$addToSet"]);
+            Assert.AreEqual(new[] { "29" }, dic["$addToSet"]);
 
-            Countly.Instance.UserDetails.Push("Height", new string[] { "6" });
+            Countly.Instance.UserDetails.Push("Height", new[] { "6" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Height"));
             Dictionary<string, object> dic2 = Countly.Instance.UserDetails.RetrieveCustomDataValue("Height") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "6" }, dic2["$push"]);
+            Assert.AreEqual(new[] { "6" }, dic2["$push"]);
         }
 
         // 'Min' and 'Max' methods in Countly.Instance.UserDetails
@@ -483,10 +483,10 @@ namespace Assets.Tests.PlayModeTests.LegacyTests
             Dictionary<string, object> dic = Countly.Instance.UserDetails.RetrieveCustomDataValue("Distance") as Dictionary<string, object>;
             Assert.AreEqual(2, dic["$mul"]);
 
-            Countly.Instance.UserDetails.Push("Age", new string[] { "29" });
+            Countly.Instance.UserDetails.Push("Age", new[] { "29" });
             Assert.IsTrue(Countly.Instance.UserDetails.ContainsCustomDataKey("Age"));
             Dictionary<string, object> dic2 = Countly.Instance.UserDetails.RetrieveCustomDataValue("Age") as Dictionary<string, object>;
-            Assert.AreEqual(new string[] { "29" }, dic2["$push"]);
+            Assert.AreEqual(new[] { "29" }, dic2["$push"]);
 
             yield return Countly.Instance.UserDetails.SaveAsync().AsCoroutine();
 

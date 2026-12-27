@@ -138,14 +138,14 @@ namespace Plugins.CountlySDK.Models
         internal bool AutoSendUserPropertiesOnSessions = true;
         internal bool IsTempConsentModeEnabled;
 
-        internal ISafeIDGenerator SafeViewIDGenerator = null;
-        internal ISafeIDGenerator SafeEventIDGenerator = null;
+        internal ISafeIDGenerator SafeViewIDGenerator;
+        internal ISafeIDGenerator SafeEventIDGenerator;
 
-        internal string City = null;
-        internal string Location = null;
-        internal string IPAddress = null;
-        internal string CountryCode = null;
-        internal bool IsLocationDisabled = false;
+        internal string City;
+        internal string Location;
+        internal string IPAddress;
+        internal string CountryCode;
+        internal bool IsLocationDisabled;
         internal readonly Dictionary<string, string> CustomNetworkRequestHeaders = new Dictionary<string, string>();
         internal int RequestTimeoutDuration = 30;
         internal int FailedRequestCooldown = 60;
@@ -153,8 +153,8 @@ namespace Plugins.CountlySDK.Models
         internal int MaxValueSizePicture = Countly.MaxValueSizePictureDefault;
         internal bool IsRequestCompressionEnabled;
         internal bool IsBackoffMechanismDisabled;
-        private bool _isAutomaticSessionTrackingDisabled = false;
-        internal Action<string, LogLevel> LogListener = null;
+        private bool _isAutomaticSessionTrackingDisabled;
+        internal Action<string, LogLevel> LogListener;
         internal GlobalCrashFilterCallback CrashFilter;
         internal bool HealthCheckEnabled = true;
         internal bool RestartViews = true;

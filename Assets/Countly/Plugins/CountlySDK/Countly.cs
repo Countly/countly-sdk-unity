@@ -125,9 +125,9 @@ namespace Plugins.CountlySDK
         internal BehaviorSettingsCountlyService BehaviorSettings { get; private set; }
         internal readonly object lockObj = new object();
         private bool _logSubscribed;
-        private List<AbstractBaseService> _listeners = new List<AbstractBaseService>();
+        private readonly List<AbstractBaseService> _listeners = new List<AbstractBaseService>();
         private CountlyLogHelper _logHelper;
-        private static Countly _instance = null;
+        private static Countly _instance;
         private PushCountlyService _push;
         private CountlyMainThreadHandler countlyMainThreadHandler;
 
@@ -357,7 +357,7 @@ namespace Plugins.CountlySDK
             StorageHelper = new StorageAndMigrationHelper(_logHelper, requestBuilder);
             StorageHelper.OpenDB();
 
-            IDictionary<string, object> migrationParams = new Dictionary<string, object>()
+            IDictionary<string, object> migrationParams = new Dictionary<string, object>
             {
                 {StorageAndMigrationHelper.key_from_2_to_3_custom_id_set, configuration.GetDeviceId() != null },
             };

@@ -73,6 +73,8 @@ public class CountlyPushPlugin {
             case VERBOSE:
                 Log.v(TAG, message, tr);
                 break;
+            default:
+                break;
         }
     }
 

@@ -244,7 +244,7 @@ namespace Plugins.CountlySDK.Services
                 return;
             }
 
-            RecordLogCode(code, 1);
+            RecordLogCode(code);
         }
 
         /// <summary>
