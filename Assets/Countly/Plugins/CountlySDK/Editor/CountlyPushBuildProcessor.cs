@@ -15,7 +15,8 @@ namespace Plugins.CountlySDK.Editor
     /// </summary>
     internal class CountlyPushBuildProcessor : IPreprocessBuildWithReport, IPostGenerateGradleAndroidProject
     {
-        private const string Library = "/Plugins/Android/Notifications.androidlib";
+        // The ID of the folder Notifications.androidlib. A game can have a library with the same name
+        private const string LibraryId = "cc1acac2b82f492fb288ae1ab2198f4d";
         private const string AndroidX = "android.useAndroidX";
 
         public int callbackOrder { get { return 0; } }
@@ -27,7 +28,7 @@ namespace Plugins.CountlySDK.Editor
         public void OnPreprocessBuild(BuildReport report)
         {
             bool enabled = IsPushEnabled();
-            foreach (PluginImporter plugin in PluginImporter.GetAllImporters().Where(p => p.assetPath.EndsWith(Library))) {
+            foreach (PluginImporter plugin in PluginImporter.GetAllImporters().Where(p => AssetDatabase.AssetPathToGUID(p.assetPath) == LibraryId)) {
                 plugin.SetIncludeInBuildDelegate(path => enabled);
             }
         }
