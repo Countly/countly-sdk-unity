@@ -69,7 +69,7 @@
 * Fixed a bug where closing a desktop app did not end its session, so that a short session counted as 0 seconds.
 * Fixed a bug where giving or removing the "Sessions" consent did not begin or end the session right away.
 * Fixed a bug where the session was not extended, and data was not sent regularly, until the server had answered the first request.
-* Fixed a bug where a change of the time of the device, for example to summer time, made a session longer or shorter.
+* Fixed a bug where a change of the time of the device, for example to summer time, made a session or a timed event longer or shorter.
 * Fixed a bug where only the first view after the initialization was marked as the first view of a session, also when no session was running.
 * Fixed a bug where the duration of a view could be a second too long or too short.
 * Fixed a bug where an open view went on for the next user after a device ID change without merge, and after the "Views" consent was removed.
