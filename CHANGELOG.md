@@ -93,6 +93,7 @@
 * Fixed a bug where custom user properties were dropped when an app set more than 100 of them before saving.
 * Fixed a bug where the user picture was dropped when its URL was longer than 256 characters. The limit is now 4096 characters.
 * Fixed a bug where the deprecated "UserDetails.SaveAsync" sent nothing.
+* Fixed a bug where a text that looks like a date, for example in the segmentation of an event, could reach the server in another form and time zone.
 * Fixed a bug where a text cut in the middle of an emoji lost the user property or crash report it was in, or stopped the events of a user.
 * Fixed a bug where the "_locale" metric held the name of the device language, such as "German", instead of its code, such as "de".
 

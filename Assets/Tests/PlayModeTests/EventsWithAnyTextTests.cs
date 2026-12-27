@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Newtonsoft.Json.Linq;
 using NUnit.Framework;
 using Plugins.CountlySDK;
@@ -65,6 +66,30 @@ namespace Assets.Tests.PlayModeTests
             StringAssert.Contains(new string('x', 255) + "\uFFFD", sent);
             StringAssert.Contains("\"later\"", sent);
             Assert.AreEqual(0, cly.Events._eventRepo.Count);
+        }
+
+        /// <summary>
+        /// A text that looks like a date is sent as the app gave it, also after a restart. It could get another time zone otherwise.
+        /// </summary>
+        [TestCase("2026-12-27T10:00:00+02:00")]
+        [TestCase("2026-12-27T10:00:00.120Z")]
+        [TestCase("2026-12-27T10:00:00")]
+        public void TextThatLooksLikeADate_StaysAsItIs(string text)
+        {
+            Countly cly = InitSDK();
+            cly.UserProfile.SetProperty("joined", text);
+            cly.UserProfile.SetProperties(new Dictionary<string, object> { { "name", text } });
+            _ = cly.Events.RecordEventAsync("visit", new Dictionary<string, object> { { "at", text } });
+            cly = RestartSDK();
+            cly.UserProfile.Push("visits", text);
+            cly.UserProfile.Save();
+            cly.Events.AddEventsToRequestQueue();
+
+            string sent = string.Join(" ", cly.RequestHelper._requestRepo.Models.Select(r => Regex.Replace(Uri.UnescapeDataString(r.RequestData), "\\s", "")));
+            StringAssert.Contains("\"at\":\"" + text + "\"", sent);
+            StringAssert.Contains("\"visits\":{\"$push\":[\"" + text + "\"]}", sent);
+            StringAssert.Contains("\"joined\":\"" + text + "\"", sent);
+            StringAssert.Contains("\"name\":\"" + text + "\"", sent);
         }
 
         /// <summary>
