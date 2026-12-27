@@ -61,17 +61,16 @@ namespace Assets.Tests.PlayModeTests
         [UnityTest]
         public IEnumerator HealthCheck_LetsTheRequestOfAnEarlierStartGoFirst(string stored)
         {
-            _server.Down = true;
-            Countly cly = Start();
+            // No server has the address of the earlier start, so nothing of it is on its way to the server of the new one
+            Countly cly = Start("http://127.0.0.1:1");
             _ = cly.Events.RecordEventAsync("last event");
             End(cly, stored == "too old");
             _healthChecks = 0;
 
-            int before = _server.Count;
             _server.Down = stored == "refused";
             _server.Hold();
             Start();
-            yield return TestUtility.Until(() => _server.Count > before, "a request of the new start");
+            yield return TestUtility.Until(() => _server.Count > 0, "a request of the new start");
             Assert.AreEqual(0, _healthChecks);
 
             _server.Release();
@@ -120,9 +119,13 @@ namespace Assets.Tests.PlayModeTests
             Start();
         }
 
-        private Countly Start()
+        /// <summary>
+        /// Starts the SDK.
+        /// </summary>
+        /// <param name="url">another address than the one of the server</param>
+        private Countly Start(string url = null)
         {
-            Countly.Instance.Init(new CountlyConfiguration("app_key", _server.Url).SetDeviceId("alice").DisableSDKBehaviorSettingsUpdates().SetRequestDropAgeHours(1));
+            Countly.Instance.Init(new CountlyConfiguration("app_key", url ?? _server.Url).SetDeviceId("alice").DisableSDKBehaviorSettingsUpdates().SetRequestDropAgeHours(1));
             return Countly.Instance;
         }
 
