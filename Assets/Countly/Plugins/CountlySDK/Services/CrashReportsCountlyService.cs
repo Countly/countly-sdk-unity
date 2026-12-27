@@ -472,6 +472,8 @@ namespace Plugins.CountlySDK.Services
         {
             if (merged) {
                 Interlocked.Increment(ref _merges);
+            } else {
+                ClearBreadcrumbs();
             }
         }
 

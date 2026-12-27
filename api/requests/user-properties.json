@@ -14,7 +14,6 @@
       "tz": "<masked>",
       "user_details": {
         "custom": {
-          "broken": "NaN",
           "city": "",
           "colors": {
             "$push": [

@@ -267,6 +267,9 @@ namespace Assets.Tests.PlayModeTests
             Countly.Instance.Events.EndEvent("timed");
             Countly.Instance.UserProfile.Save();
             yield return Countly.Instance.CrashReports.SendCrashReportAsync("after all", "after all\n  at the scenario", null, true).AsCoroutine();
+            Countly.Instance.Consents.RemoveConsent(new[] { Consents.Sessions });
+            Countly.Instance.Consents.GiveConsent(new[] { Consents.Sessions });
+            yield return Countly.Instance.Session.BeginSessionAsync().AsCoroutine();
             yield return Countly.Instance.Session.EndSessionAsync().AsCoroutine();
             AssertRequests("consent-removed");
         }

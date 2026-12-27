@@ -213,7 +213,7 @@
         "_cpu": "<masked>",
         "_device": "<masked>",
         "_error": "<masked>",
-        "_logs": "step of the old user",
+        "_logs": "",
         "_name": "of the new user",
         "_nonfatal": true,
         "_online": "<masked>",
