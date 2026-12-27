@@ -20,6 +20,8 @@ namespace Assets.Tests.PlayModeTests
     /// its method, path, query, content type, body and "Expect" header under the "__" keys.
     /// "/i" accepts every request with a result, except one for a variant of an A/B test that it does not know; only "/o/sdk"
     /// answers a request for data.
+    /// The connection stays open after every answer, also after an error. HttpListener closes it after some errors, 400 and 503
+    /// for example, and IL2CPP on Apple systems can lose an answer that comes together with the end of the connection.
     /// </summary>
     internal sealed class MockServer : IDisposable
     {
@@ -126,7 +128,7 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// Records each request and answers it, or answers with 503 when the server was down as the request arrived.
+        /// Records each request and answers it, or answers with 502 when the server was down as the request arrived.
         /// </summary>
         private void Serve()
         {
@@ -169,7 +171,7 @@ namespace Assets.Tests.PlayModeTests
                         context.Response.RedirectLocation = redirect.Item1 + parameters[PathKey];
                     }
                     byte[] body = Encoding.UTF8.GetBytes(answer);
-                    context.Response.StatusCode = down ? 503 : status;
+                    context.Response.StatusCode = down ? 502 : status;
                     context.Response.ContentType = "application/json";
                     context.Response.ContentLength64 = body.Length;
                     context.Response.OutputStream.Write(body, 0, body.Length);
@@ -207,7 +209,7 @@ namespace Assets.Tests.PlayModeTests
             }
             if (answer == null) {
                 answer = "{\"result\":\"Error while fetching remote config data.\"}";
-                return 400;
+                return 404;
             }
             return 200;
         }

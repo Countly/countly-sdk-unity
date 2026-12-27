@@ -206,7 +206,7 @@ namespace Assets.Tests.PlayModeTests
             _server.Answers["ab_fetch_variants"] = null;
             cly.RemoteConfigs.TestingDownloadVariantInformation(Note);
             yield return UntilResults(3);
-            StringAssert.Contains("(400)", _results[2]);
+            StringAssert.Contains("(404)", _results[2]);
             Assert.AreEqual(2, cly.RemoteConfigs.TestingGetAllVariants().Count);
 
             _server.Answers["ab_fetch_variants"] = "{}";

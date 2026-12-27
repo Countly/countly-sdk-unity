@@ -195,7 +195,7 @@ namespace Assets.Tests.PlayModeTests
             Task<CountlyResponse> refused = cly.RemoteConfigs.Update();
             yield return refused.AsCoroutine();
             Assert.IsFalse(refused.Result.IsSuccess);
-            StringAssert.Contains("(503)", refused.Result.ErrorMessage);
+            StringAssert.Contains("(502)", refused.Result.ErrorMessage);
             Assert.AreEqual(5, cly.RemoteConfigs.Configs.Single().Value);
         }
 
@@ -476,7 +476,7 @@ namespace Assets.Tests.PlayModeTests
             _server.RemoteConfig = null;
             cly.RemoteConfigs.DownloadAllKeys(Note);
             yield return UntilDownloads(3);
-            StringAssert.Contains("(400)", _downloads[2].Error);
+            StringAssert.Contains("(404)", _downloads[2].Error);
 
             _server.RemoteConfig = "[1]";
             cly.RemoteConfigs.DownloadAllKeys(Note);
