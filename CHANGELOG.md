@@ -1,3 +1,6 @@
+## XX.XX.XX
+* ! Minor breaking change ! With "EnableManualSessionControl", the SDK no longer begins a session for the next user after a device ID change without merge. Call "BeginSession" for this user.
+
 ## 26.12.0
 * ! Minor breaking change ! Push notifications on Android now need the scripting define symbol "COUNTLY_ENABLE_ANDROID_PUSH" in the Android player settings.
 * ! Minor breaking change ! The Android push library moved to "Assets/Countly/Plugins/Android/Notifications.androidlib". Put the "google-services.xml" of your Firebase project into its "res/values" folder, and delete the old "Notifications" folder.

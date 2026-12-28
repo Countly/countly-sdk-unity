@@ -288,6 +288,7 @@ namespace Assets.Tests.PlayModeTests
                         Calls.Add("the next player is d" + id);
                         SaveProperties();
                         _playerOfDevice.Add("d" + id, ++_player);
+                        _manualSessionRuns = false;
                         UsedConsents.ToList().ForEach(Lose);
                         _openViews = 0;
                         _ = cly.Device.ChangeDeviceIdWithoutMerge("d" + id);
