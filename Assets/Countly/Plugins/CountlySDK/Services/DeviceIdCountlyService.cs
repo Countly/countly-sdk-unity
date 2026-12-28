@@ -105,7 +105,7 @@ namespace Plugins.CountlySDK.Services
         /// Adds currently recorded but not queued events to request queue.
         /// Clears all started timed-events
         /// Ends current session with old Device Id.
-        /// Begins a new session with new Device Id
+        /// Begins a new session with new Device Id, unless the app controls the sessions itself
         /// </summary>
         /// <param name="deviceId">new device id, a null or empty one is ignored</param>
         public async Task ChangeDeviceIdWithoutMerge(string deviceId)
@@ -153,9 +153,9 @@ namespace Plugins.CountlySDK.Services
                 }
                 _consentService.ForgetDecision();
 
-                //Begin new session with new device id
+                //Begin new session with new device id, unless the app controls the sessions, which then begins the one of the next user
                 //Do not initiate timer again, it is already initiated
-                if (sessionWasRunning || (_consentService.IsUndecided && !_configuration.IsAutomaticSessionTrackingDisabled)) {
+                if (!_configuration.IsAutomaticSessionTrackingDisabled && (sessionWasRunning || _consentService.IsUndecided)) {
                     _sessionCountlyService.BeginOnMainThread(() => _ = _sessionCountlyService.BeginSessionAsync());
                 }
 

@@ -404,12 +404,12 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// A session belongs to one user. A change without merge ends the running one for the leaving user, and begins one for the
-        /// next user when that needs no new consent. After a change with merge it is still the same user.
+        /// A session belongs to one user. A change without merge ends the running one for the leaving user, and the app begins the one
+        /// of the next user. After a change with merge it is still the same user.
         /// </summary>
         [TestCase(false, "begin, old_device_id of merged, end 5 of merged, begin of next, end 0 of next")]
         [TestCase(true, "begin, old_device_id of merged, end 5 of merged")]
-        public void ChangedUser_GetsAnotherSession(bool isConsentRequired, string requests)
+        public void ChangedUser_LeavesTheNextSessionToTheApp(bool isConsentRequired, string requests)
         {
             Countly cly = InitSDK(config => config.SetRequiresConsent(isConsentRequired).GiveConsent(new[] { Consents.Sessions }));
             cly.RequestHelper._requestRepo.Clear();
@@ -417,7 +417,9 @@ namespace Assets.Tests.PlayModeTests
             LetTimePass(5);
             _ = cly.Device.ChangeDeviceIdWithMerge("merged");
             _ = cly.Device.ChangeDeviceIdWithoutMerge("next");
+            Assert.IsFalse(cly.Session.IsSessionInitiated);
             cly.Sessions.EndSession();
+            cly.Sessions.BeginSession();
             _ = cly.Device.ChangeDeviceIdWithoutMerge("last");
             Assert.AreEqual(requests, Requests());
         }
@@ -441,11 +443,11 @@ namespace Assets.Tests.PlayModeTests
         }
 
         /// <summary>
-        /// An end is done before the next call of the same thread, so that no session begins for the next user or app. After it, the
-        /// app can end the session that began for the next one.
+        /// An end is done before the next call of the same thread, so that no session begins for the next app. After it, the app can
+        /// end the session that began for the next one. None begins for the next user.
         /// </summary>
         [TestCase(false, true, "begin, end 0", ExpectedResult = null)]
-        [TestCase(false, false, "begin, end 0, begin of guest, end 0 of guest", ExpectedResult = null)]
+        [TestCase(false, false, "begin, end 0", ExpectedResult = null)]
         [TestCase(true, true, "begin, end 0", ExpectedResult = null)]
         [TestCase(true, false, "begin, end 0, begin, end 0", ExpectedResult = null)]
         [UnityTest]
